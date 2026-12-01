@@ -8,6 +8,7 @@
 #endif
 #include "wardrive.h"
 #include "wardrive_upload.h"
+#include "bluejay.h"
 #include "personal_theme.h"
 #include "notebook.h"
 #include "vendor_registry.h"
@@ -176,6 +177,10 @@ static void command(const String& c){
   if(wardriveCommand(c))return;
   if(wardriveBusy()&&c!="status"&&c!="scan status"&&c!="memory status"&&c!="loop diagnostics"&&c!="screen wardrive"&&c!="ui status"&&c!="touch status"&&c!="amoled status"){
     Serial.println("WARDRIVE_BUSY stop wardriving and wait for SD save first");return;
+  }
+  if(bluejayCommand(c))return;
+  if(bluejayBusy()&&c!="status"&&c!="scan status"&&c!="memory status"&&c!="loop diagnostics"&&c!="screen bluejay"&&c!="ui status"&&c!="touch status"&&c!="amoled status"&&!c.startsWith("bluejay ")){
+    Serial.println("BLUEJAY_BUSY close BlueJay first: bluejay close");return;
   }
 #ifdef BOARD_WAVESHARE_P4_KNOB
   if(c=="install layout"){printP4InstallLayout();return;}
@@ -404,7 +409,7 @@ void setup(){
 #ifndef BOARD_WAVESHARE_P4_KNOB
   radioBegin();
 #endif
-  bleLabBegin();reconBegin();wardriveBegin();wardriveUploadBegin();nodeBegin();badusbBegin();Serial.println("DRAGON READY");health();
+  bleLabBegin();reconBegin();wardriveBegin();wardriveUploadBegin();bluejayBegin();nodeBegin();badusbBegin();Serial.println("DRAGON READY");health();
   if(badusbKeyboardMode())uiShow("badusb");
 }
 void loop(){

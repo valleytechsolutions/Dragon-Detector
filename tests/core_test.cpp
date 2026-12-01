@@ -21,6 +21,7 @@ static Match ble(const std::vector<uint8_t>& p){auto f=parseBle(p.data(),p.size(
 #include "p4_contact_label_test.h"
 #include "wearable_test.h"
 #include "wardrive_test.h"
+#include "bluejay_test.h"
 #include "axon_test.h"
 #include "ble_profile_test.h"
 #include "recon_test.h"
@@ -57,6 +58,7 @@ int main(){
   rotaryInputTests();
   beeperSessionTests();
   wardriveTests();
+  bluejayTests();
   personalThemeTests();
   dinoRunnerTests();
   liteControlsTests();

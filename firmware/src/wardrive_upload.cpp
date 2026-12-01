@@ -2,6 +2,7 @@
 #if defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_185B)
 #include "wardrive_upload_format.h"
 #include "wardrive.h"
+#include "bluejay.h"
 #include "app.h"
 #include "recon.h"
 #include "ble_lab.h"
@@ -203,7 +204,7 @@ void wardriveUploadBegin(){
 }
 bool wardriveUploadStart(bool wdg,bool onlyJobs,bool retry){
   if(owned)return false;
-  if(wardriveBusy()||reconOwnsRadio()||reconStorageBusy()||bleLabOwnsRadio()||captureEnabled||stopwatch.running||foxTransmit()){note("Stop recording, timers and other radio sessions first");return false;}
+  if(wardriveBusy()||bluejayBusy()||reconOwnsRadio()||reconStorageBusy()||bleLabOwnsRadio()||captureEnabled||stopwatch.running||foxTransmit()){note("Stop recording, timers and other radio sessions first");return false;}
   if(!readConfig())return false;
   if(!networkConfigured(config)){note("Add home WiFi or a saved profile to /wardriver.cfg");memset(&config,0,sizeof(config));return false;}
   if(!(wdg?*config.wdg:*config.wigle)){note(wdg?"Set wdgwarsApiKey in /wardriver.cfg":"Set wigleBasicToken in /wardriver.cfg");memset(&config,0,sizeof(config));return false;}
