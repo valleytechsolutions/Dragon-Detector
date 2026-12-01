@@ -9,6 +9,7 @@
 #include "ble_lab.h"
 #include "wardrive.h"
 #include "wardrive_upload.h"
+#include "bluejay.h"
 #include "badusb.h"
 #include <Preferences.h>
 #include <esp_system.h>
@@ -116,6 +117,7 @@ bool startSession(NodeKind kind){
     if(stopwatch.running){say("Stop the stopwatch first");return false;}
     if(wardriveBusy()){say("Finish the GPS wardrive first");return false;}
     if(wardriveUploadBusy()){say("Wait for the upload to finish");return false;}
+    if(bluejayBusy()){say("Close BlueJay first");return false;}
     // Everything else a node replaces ends here: BLE Lab (a repeating beeper between
     // its attempts too), recipes, missions, radio tools and a capture still recording.
     bleLabStop();recipeStop();

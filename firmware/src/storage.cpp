@@ -30,7 +30,7 @@ static const char* prepareCard(){
 #ifdef BOARD_WAVESHARE_P4_KNOB
     "/audio",
 #endif
-    "/dragon/captures","/dragon/profiles","/dragon/events","/dragon/surveys","/dragon/missions","/dragon/wardrive","/dragon/resources"};
+    "/dragon/captures","/dragon/profiles","/dragon/events","/dragon/surveys","/dragon/missions","/dragon/wardrive","/dragon/bluejay","/dragon/resources"};
   for(const char* path:dirs){if(!CardFS.exists(path)&&!CardFS.mkdir(path)){Serial.printf("SD: cannot create %s; storage disabled\n",path);return "cannot create Dragon's folders";}}
 
   char s[40];snprintf(s,sizeof(s),"/dragon/session-%08lx",(unsigned long)esp_random());sessionPath=s;
