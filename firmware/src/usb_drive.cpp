@@ -30,6 +30,7 @@
 #include "node_mode.h"
 #include "wardrive.h"
 #include "wardrive_upload.h"
+#include "bluejay.h"
 #include "sd_resources.h"
 #include "dragon_version.h"
 #include "voice_recorder.h"   // voiceBusy/voiceShutdown (declared only when BOARD_HAS_MIC)
@@ -241,6 +242,7 @@ bool usbDriveStart(char* out,size_t length){
   if(!card)return no("No TF card found. Insert a FAT32 card and restart.");
   if(nodeBusy())return no("Stop the node first.");
   if(wardriveBusy()||wardriveUploadBusy())return no("Finish the wardrive first.");
+  if(bluejayBusy())return no("Close BlueJay first.");
   // Everything that writes the card stops here; what is still saving is waited for.
   bleLabStop();recipeStop();missionStop();reconStop();setCapture(false);audioStop();
 #ifdef BOARD_WAVESHARE_P4_KNOB
