@@ -8,6 +8,10 @@ Thanks to **[Colonel Panic](https://colonelpanic.tech/)** for [OUI Spy](https://
 
 The direct reference for the Flock prefix union and protocol facts is the owner's **[Flock Noir](https://git.churchofmalware.org/Valleytech/Flock-Noir)** snapshot `0559417e4f5e96f615ca4c4b42c3e0f0d56e2337`, particularly `radio_protocol.h`, `alert_tones.h`, the RTTTL web configuration workflow and its attribution ledger. [Its MIT notice is retained](docs/licenses/FLOCK-NOIR-LICENSE.txt). Continued research credits include **NitekryDPaul**, **DeFlockJoplin**, and **[Will Greenberg / wgreenberg](https://github.com/wgreenberg/flock-you)**. No endorsement or field-validation claim is implied.
 
+## JazzActual / BlueJay
+
+**[JazzActual / bluejay](https://github.com/JazzActual/bluejay)** supplied the manual ALPR/Flock GPS sighting workflow, CSV/GeoJSON export shape and map-viewer compatibility used by Dragon Detector's BlueJay tool. Dragon reuses its own wardrive NMEA stack and SD paths; StickS3/AtomS3R hardware ports and SoftAP export are not included. [User guide](docs/BLUEJAY.md).
+
 ## JustCallMeKoko / ESP32 Marauder
 
 **[JustCallMeKoko](https://github.com/justcallmekoko)** and [ESP32 Marauder](https://github.com/justcallmekoko/ESP32Marauder) supplied references for the existing passive Wi-Fi/BLE detectors, Pwnagotchi peer signature, pairing-pattern observation and bounded parser work. Original reference commit: `8ae4622abcc9c9c5729d4e97491907581d7f0c34`. [The original MIT notice is preserved](docs/licenses/MARAUDER-LICENSE.txt). This is not a complete or official Marauder port; 0.10.0 adds the bounded Waveshare workflows described in the radio-toolkit guide.

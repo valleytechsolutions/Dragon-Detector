@@ -68,6 +68,12 @@ folders; internal storage retains the earlier limits. Wi-Fi surveys hold up to
 network → Save Wi-Fi survey**, or a named recon session for continuous observations.
 These ordinary surveys are not GPS exports.
 
+## BlueJay sightings
+
+On GPS-ready builds, **Radio toolkit → BlueJay** logs a manual ALPR/Flock
+sighting with the current fix to `/dragon/bluejay/sightings.csv`. See
+[BlueJay](BLUEJAY.md).
+
 ## GPS wardriving
 
 On the **-G GPS build**, open **TOOLS → RECON → START WARDRIVE**. One tap starts

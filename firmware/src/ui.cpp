@@ -1459,7 +1459,7 @@ void uiShow(const String& name){
      name=="wardrive-upload"||name=="gps-setup"||
 #endif
 #if BOARD_HAS_GPS
-     name=="wardrive"||
+     name=="wardrive"||name=="bluejay"||
 #endif
      name=="ble-attacks"||name=="ibeacon"||name=="attacks"||name=="missions"||name=="recipes"||name=="network"||name=="csi"||name=="portal"||name=="analysis"||name=="probes"||name=="filters"||name=="captures"){reconPage(name);go(Recon);return;}
 #endif

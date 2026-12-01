@@ -10,6 +10,7 @@
 #include "recipes.h"
 #include "wardrive.h"
 #include "wardrive_upload.h"
+#include "bluejay.h"
 #include "node_mode.h"
 #include <lvgl.h>
 #include "lab_ui_scale.h"
@@ -18,7 +19,7 @@ using namespace dragon::tx;
 using namespace dragon::toolkit;
 namespace {
 using namespace dragon::labui;
-enum View {Modes,Tools,WifiTools,BleTools,Networks,Stations,Confirm,Running,Capture,Library,FileDetail,Statistics,Probes,Filters,Portal,Csi,Network,NetworkProfiles,Missions,Recipes,Attacks,Wardrive,Uploads,GpsSetup};
+enum View {Modes,Tools,WifiTools,BleTools,Networks,Stations,Confirm,Running,Capture,Library,FileDetail,Statistics,Probes,Filters,Portal,Csi,Network,NetworkProfiles,Missions,Recipes,Attacks,Wardrive,Uploads,GpsSetup,Bluejay};
 View requested=Modes;bool pageRequested=false;
 View view=Modes;lv_obj_t* root=nullptr;lv_obj_t* body=nullptr;lv_obj_t* info=nullptr;
 bool redraw=true;uint32_t updated=0;AttackMode chosen=AttackMode::Beacon;
@@ -26,6 +27,8 @@ bool redraw=true;uint32_t updated=0;AttackMode chosen=AttackMode::Beacon;
 bool wardriveExitRequested=false;
 lv_obj_t *driveTime=nullptr,*driveWifi=nullptr,*driveBle=nullptr,*driveGps=nullptr,*driveRows=nullptr,*driveSd=nullptr,*driveNotice=nullptr;
 bool driveWasRunning=false,driveWasBusy=false,driveWasFailed=false;
+lv_obj_t *bluejayGps=nullptr,*bluejayCount=nullptr,*bluejayLast=nullptr,*bluejayNotice=nullptr;
+bool bluejayWasFixed=false,bluejayWasPresent=false;uint32_t bluejayWasCount=0;
 #ifdef BOARD_WAVESHARE_185B
 bool toolsWardriveAvailable=false;
 bool gpsMenuInputReleased(){for(auto* input=lv_indev_get_next(nullptr);input;input=lv_indev_get_next(input))if(input->proc.state==LV_INDEV_STATE_PRESSED)return false;return true;}
@@ -132,6 +135,33 @@ void drawWardrive(){
   }
   updateWardrive();redraw=false;updated=millis();
 }
+void updateBluejay(){
+  auto s=bluejaySnapshot();
+  if(s.fixed!=bluejayWasFixed||s.count!=bluejayWasCount){redraw=true;return;}
+  bluejayWasPresent=s.present;
+  auto set=[](lv_obj_t* label,const char* value){if(label&&strcmp(lv_label_get_text(label),value))lv_label_set_text(label,value);};
+  char line[160];
+  snprintf(line,sizeof(line),"GPS %s  /  %u satellites",s.fixed?"FIX":s.present?"WAITING":"NO DATA",s.satellites);set(bluejayGps,line);
+  snprintf(line,sizeof(line),"Sightings: %lu",(unsigned long)s.count);set(bluejayCount,line);
+  snprintf(line,sizeof(line),"Last: %s",s.lastUtc[0]?s.lastUtc:"(none)");set(bluejayLast,line);
+  set(bluejayNotice,s.message);
+}
+void drawBluejay(){
+  auto s=bluejaySnapshot();bluejayWasFixed=s.fixed;bluejayWasPresent=s.present;bluejayWasCount=s.count;
+  auto centered=[&](const char* value,int x,int y,int w,const lv_font_t* font,uint32_t color){auto* l=text(root,value,x,y,w,color,font);lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);lv_obj_clear_flag(l,LV_OBJ_FLAG_CLICKABLE);return l;};
+  centered("BLUEJAY",75,45,316,font26(),uiColors().accent);
+  centered("Manual ALPR / Flock GPS log",55,84,356,font16(),uiColors().muted);
+  bluejayGps=centered("",55,140,356,font18(),uiColors().accent);
+  bluejayCount=centered("",65,180,336,font26(),uiColors().ink);
+  bluejayLast=centered("",45,230,376,font16(),uiColors().ink);
+  bluejayNotice=centered("",45,270,376,font14(),uiColors().muted);
+  auto* log=btn(root,"LOG SIGHTING",92,330,282,48,90);
+  lv_obj_set_style_text_font(lv_obj_get_child(log,0),uiFont(font18()),0);
+  if(!s.fixed)lv_obj_add_state(log,LV_STATE_DISABLED);
+  btn(root,"CLEAR",92,388,130,36,91);
+  btn(root,"MENU",244,388,130,36,92);
+  updateBluejay();redraw=false;updated=millis();
+}
 #endif
 #if defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_185B)
 void updateGpsSetup(){
@@ -212,9 +242,11 @@ void draw(){
 #endif
 #if BOARD_HAS_GPS
  driveTime=driveWifi=driveBle=driveGps=driveRows=driveSd=driveNotice=nullptr;
+ bluejayGps=bluejayCount=bluejayLast=bluejayNotice=nullptr;
  if(view==Wardrive){body=nullptr;drawWardrive();return;}
+ if(view==Bluejay){body=nullptr;drawBluejay();return;}
 #endif
- const char* titles[]={"MISSION MODES","RADIO TOOLKIT","WI-FI ATTACKS","BLE ATTACKS","SELECT NETWORK","SELECT CLIENT","REVIEW TEST","LIVE SESSION","CAPTURE STUDIO","CAPTURE LIBRARY","SAVED CAPTURE","WI-FI ANALYSIS","PROBE REQUESTS","CAPTURE FILTERS","PORTAL LAB","ROOM MOTION","NETWORK TOOLS","SAVED NETWORKS","RECON SESSIONS","RECON RECIPES","ATTACKS","GPS WARDRIVE"};
+ const char* titles[]={"MISSION MODES","RADIO TOOLKIT","WI-FI ATTACKS","BLE ATTACKS","SELECT NETWORK","SELECT CLIENT","REVIEW TEST","LIVE SESSION","CAPTURE STUDIO","CAPTURE LIBRARY","SAVED CAPTURE","WI-FI ANALYSIS","PROBE REQUESTS","CAPTURE FILTERS","PORTAL LAB","ROOM MOTION","NETWORK TOOLS","SAVED NETWORKS","RECON SESSIONS","RECON RECIPES","ATTACKS","GPS WARDRIVE","WARDRIVE UPLOADS","GPS SETUP","BLUEJAY"};
  auto* heading=text(root,titles[view],63,40,340,uiColors().accent,font26());lv_obj_set_style_text_align(heading,LV_TEXT_ALIGN_CENTER,0);
  auto* subtitle=text(root,reconModes[unsigned(reconMode())].name,70,78,326,uiColors().muted,font16());lv_obj_set_style_text_align(subtitle,LV_TEXT_ALIGN_CENTER,0);
  body=lv_obj_create(root);dragon::labui::pos(body,57,110);dragon::labui::size(body,352,274);lv_obj_set_style_bg_opa(body,LV_OPA_TRANSP,0);lv_obj_set_style_border_width(body,0,0);lv_obj_set_style_pad_all(body,0,0);
@@ -228,6 +260,7 @@ void draw(){
  toolsWardriveAvailable=wardriveAvailable();
 #endif
  if(wardriveAvailable())row("GPS wardrive","WiFi + BLE / GPS-tagged SD / WiGLE",n++,70);
+ if(bluejayAvailable())row("BlueJay","Manual ALPR / Flock GPS sightings / SD CSV",n++,93);
 #if defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_185B)
  row("GPS setup","Receiver settings / restore clock from GPS",n++,81);
 #endif
@@ -261,8 +294,9 @@ void draw(){
 void action(lv_event_t* e){int id=(intptr_t)lv_event_get_user_data(e);
  if(wardriveUploadBusy()){if(id==79||id==1||id==2)wardriveUploadCancel();return;}
  if(wardriveBusy()&&id!=72){if(id==1||id==2)reconEndWardrive();return;}
-if(id==1){recipeStop();reconStop();uiShow("radar");return;}
- if(id==2){if(view==Modes)change(Tools);else if(view==Running){stop();change(Tools);}else if(view==Confirm)change(attackDefinitions[unsigned(chosen)].ble?BleTools:WifiTools);else if(view==WifiTools||view==BleTools)change(Attacks);else if(view==Attacks)uiShow("menu");else if(view==Capture||view==Library||view==Statistics||view==Probes||view==Filters||view==Portal||view==Csi||view==Network)change(Tools);else if(view==NetworkProfiles)change(Network);else if(view==Networks)change(WifiTools);else if(view==Stations)change(Confirm);else if(view==FileDetail)change(Library);else change(Modes);return;}
+ if(bluejayBusy()&&view==Bluejay&&id!=90&&id!=91&&id!=92&&id!=1&&id!=2)return;
+if(id==1){recipeStop();reconStop();bluejayClose();uiShow("radar");return;}
+ if(id==2){if(view==Bluejay){bluejayClose();uiShow("menu");return;}if(view==Modes)change(Tools);else if(view==Running){stop();change(Tools);}else if(view==Confirm)change(attackDefinitions[unsigned(chosen)].ble?BleTools:WifiTools);else if(view==WifiTools||view==BleTools)change(Attacks);else if(view==Attacks)uiShow("menu");else if(view==Capture||view==Library||view==Statistics||view==Probes||view==Filters||view==Portal||view==Csi||view==Network)change(Tools);else if(view==NetworkProfiles)change(Network);else if(view==Networks)change(WifiTools);else if(view==Stations)change(Confirm);else if(view==FileDetail)change(Library);else change(Modes);return;}
  if(id>=100&&id<100+unsigned(ReconMode::Count)){if(reconSetMode(ReconMode(id-100)))uiShow("radar");return;}
  if(id>=200&&id<200+unsigned(AttackMode::Count)){chosen=AttackMode(id-200);change(Confirm);return;}
  if(id>=1000&&id<1000+int(apRows)){for(unsigned i=0;aps&&i<ApCapacity;++i)if(aps[i].used&&!memcmp(aps[i].mac,apKeys[id-1000],6)){if(selectAp(i))change(WifiTools);break;}return;}
@@ -289,6 +323,15 @@ if(id==1){recipeStop();reconStop();uiShow("radar");return;}
    wardriveExitRequested=false;wardriveStart();redraw=true;break;
  case 72:reconEndWardrive();break;
  case 74:wardriveExitRequested=false;uiShow("menu");break;
+ case 93:
+#ifdef BOARD_WAVESHARE_185B
+   if(!bluejayAvailable()){change(GpsSetup);break;}
+#endif
+   if(!bluejayOpen()){uiNotify("BlueJay unavailable",bluejaySnapshot().message,nullptr,false);break;}
+   change(Bluejay);break;
+ case 90:bluejayLog();redraw=true;break;
+ case 91:{static const char* buttons[]={"Keep","Clear",""};auto* box=uiMessageBox(root,"Clear sightings?","Erase /dragon/bluejay/sightings.csv on the SD card?",buttons,true);dragon::labui::width(box,330);lv_obj_center(box);lv_obj_add_event_cb(box,[](lv_event_t* ev){auto* box=lv_event_get_current_target(ev);if(lv_msgbox_get_active_btn(box)==1)bluejayClear();lv_msgbox_close(box);redraw=true;},LV_EVENT_VALUE_CHANGED,nullptr);break;}
+ case 92:bluejayClose();uiShow("menu");break;
 #endif
 #if defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_185B)
  case 75:change(Uploads);break;
@@ -340,9 +383,14 @@ void reconPage(const String& name){
  if(name=="wardrive"&&!wardriveBusy()&&!wardriveAvailable()){requested=GpsSetup;pageRequested=true;return;}
 #endif
 #if !BOARD_HAS_GPS
- if(name=="wardrive")return;
+ if(name=="wardrive"||name=="bluejay")return;
 #endif
-if(name=="ibeacon"){chosen=AttackMode::IBeacon;requested=Confirm;pageRequested=true;return;}requested=name=="wardrive"?Wardrive:name=="ble-attacks"?BleTools:name=="files"?Library:name=="attacks"?Attacks:name=="recipes"?Recipes:name=="missions"?Missions:name=="network"?Network:name=="csi"?Csi:name=="portal"?Portal:name=="analysis"?Statistics:name=="probes"?Probes:name=="filters"?Filters:Capture;pageRequested=true;}
+if(name=="ibeacon"){chosen=AttackMode::IBeacon;requested=Confirm;pageRequested=true;return;}
+if(name=="bluejay"){
+  if(!bluejayOpen()){requested=Tools;pageRequested=true;return;}
+  requested=Bluejay;pageRequested=true;return;
+}
+requested=name=="wardrive"?Wardrive:name=="ble-attacks"?BleTools:name=="files"?Library:name=="attacks"?Attacks:name=="recipes"?Recipes:name=="missions"?Missions:name=="network"?Network:name=="csi"?Csi:name=="portal"?Portal:name=="analysis"?Statistics:name=="probes"?Probes:name=="filters"?Filters:Capture;pageRequested=true;}
 void reconEndWardrive(){
 #if BOARD_HAS_GPS
  wardriveExitRequested=true;wardriveStop();reconPage("wardrive");
@@ -370,16 +418,18 @@ void reconViewLoop(){
 #endif
 #if BOARD_HAS_GPS
  if(view==Wardrive){updateWardrive();return;}
+ if(view==Bluejay){updateBluejay();return;}
 #endif
  if(view==Running||view==Capture||view==Statistics||view==Portal||view==Csi||view==Network||view==Missions||view==Recipes)updateStatus();}
 }
 // A node that just started owns the radios and already ended every recon session.
-void reconLeave(){if(!nodeBusy()){reconStop();csiSurvey(false);surveyRestore();}root=body=info=nullptr;
+void reconLeave(){if(!nodeBusy()){reconStop();csiSurvey(false);surveyRestore();}if(bluejayBusy())bluejayClose();root=body=info=nullptr;
 #if defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_185B)
  gpsSetupStatus=nullptr;gpsClockPending=false;
 #endif
 #if BOARD_HAS_GPS
  driveTime=driveWifi=driveBle=driveGps=driveRows=driveSd=driveNotice=nullptr;wardriveExitRequested=false;
+ bluejayGps=bluejayCount=bluejayLast=bluejayNotice=nullptr;
 #endif
 }
 #endif
