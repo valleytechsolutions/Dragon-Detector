@@ -9,8 +9,16 @@ struct WardriveSnapshot {
   unsigned satellites=0;
   char file[96]{},message[120]{};
 };
+// Shared GPS snapshot for BlueJay and other GPS tools. Freshness matches wardrive (3 s).
+struct GpsFixSnapshot {
+  bool present=false,fixed=false,altitudeValid=false;
+  double latitude=0,longitude=0,altitude=0,hdop=0;
+  uint32_t epoch=0;
+  unsigned satellites=0;
+};
 #if BOARD_HAS_GPS
 WardriveSnapshot wardriveSnapshot();
+GpsFixSnapshot gpsFixSnapshot();
 void wardriveBegin();
 void wardriveLoop();
 bool wardriveStart();
@@ -30,6 +38,7 @@ bool radioWardrive(bool);
 void radioWardriveStatus();
 #else
 inline WardriveSnapshot wardriveSnapshot(){return {};}
+inline GpsFixSnapshot gpsFixSnapshot(){return {};}
 inline void wardriveBegin(){}
 inline void wardriveLoop(){}
 inline bool wardriveStart(){return false;}

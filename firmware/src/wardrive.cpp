@@ -1,12 +1,14 @@
 #include "wardrive.h"
 #if BOARD_HAS_GPS
 #include "app.h"
+#include "bluejay.h"
 #include "recon_internal.h"
 #include "ble_lab.h"
 #include "missions.h"
 #include "recipes.h"
 #include "sd_records.h"
 #include "wardrive_upload.h"
+#include "node_mode.h"
 #include <Wire.h>
 #if defined(BOARD_WATCHER) || defined(BOARD_GPS_UART)
 #include <HardwareSerial.h>
@@ -200,6 +202,12 @@ WardriveSnapshot wardriveSnapshot(){
   s.noFix=noFix;s.late=late;s.duplicates=duplicate;s.drops=driveLog.dropped;s.gpsErrors=gpsErrors;s.queued=driveLog.pending();
   s.bytes=driveLog.bytes;s.satellites=gps.fix.satellites;strlcpy(s.file,driveLog.path(),sizeof(s.file));strlcpy(s.message,notice,sizeof(s.message));return s;
 }
+GpsFixSnapshot gpsFixSnapshot(){
+  GpsFixSnapshot s;const uint32_t now=millis();const auto& fix=recordingFix();
+  s.present=present;s.fixed=located(now);s.altitudeValid=fix.altitudeValid;
+  s.latitude=fix.latitude;s.longitude=fix.longitude;s.altitude=fix.altitude;s.hdop=fix.hdop;
+  s.epoch=fix.epoch;s.satellites=fix.satellites;return s;
+}
 void wardriveBegin(){
 #ifdef BOARD_GPS_UART
   externalGpsBegin();strlcpy(notice,externalGpsConfig.enabled?"External NMEA GPS configured; waiting for data":"Enable external GPS in GPS setup before wardriving",sizeof(notice));
@@ -228,6 +236,8 @@ bool wardriveStart(){
   if(!wardriveAvailable()){strlcpy(notice,"Connect a powered GPS with valid NMEA data before wardriving",sizeof(notice));return false;}
   radioFailed=false;
   if(stopwatch.running){strlcpy(notice,"Pause the timer before starting a wardrive",sizeof(notice));return false;}
+  if(bluejayBusy()){strlcpy(notice,"Close BlueJay before starting a wardrive",sizeof(notice));return false;}
+  if(nodeBusy()){strlcpy(notice,"Stop the wardriving node first",sizeof(notice));return false;}
   if(radioStandby()||!radioEnabled||bleLabOwnsRadio()||reconOwnsRadio()||reconStorageBusy()||
      dragon::toolkit::status.recording||missionActive()||recipeActive()||captureEnabled||foxTransmit()){
     strlcpy(notice,"Stop other sessions / capture / fox before wardriving",sizeof(notice));return false;
