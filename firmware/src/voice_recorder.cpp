@@ -11,7 +11,7 @@
 #include "wav_format.h"
 #include <esp_heap_caps.h>
 #include <freertos/queue.h>
-#ifdef BOARD_WAVESHARE_P4_KNOB
+#if defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_206)
 #include <freertos/idf_additions.h>
 #endif
 #if BOARD_HAS_MP3
@@ -24,6 +24,10 @@ uint8_t audioVolumePercent();
 bool p4KnobMicBegin();void p4KnobMicEnd();
 static bool micBegin(){return p4KnobMicBegin();}
 static void micEnd(){p4KnobMicEnd();}
+#elif defined(BOARD_WAVESHARE_206)
+bool amoled206MicBegin();void amoled206MicEnd();
+static bool micBegin(){return amoled206MicBegin();}
+static void micEnd(){amoled206MicEnd();}
 #endif
 
 namespace {
@@ -31,9 +35,15 @@ using namespace dragon;
 constexpr uint32_t Rate=16000;
 constexpr uint32_t RecRingSamples=1u<<19;   // 1 MiB of PSRAM: 32 s of sound while the card is busy
 constexpr uint32_t PlayRingSamples=1u<<15;  // 64 KiB: 2 s ahead of the speaker
-constexpr uint32_t WriteSamples=4096;       // one card write per sdMutex hold: 8 KiB
-constexpr uint32_t ReadBytes=4096;          // one card read per sdMutex hold
-constexpr uint32_t PlayOutMax=ReadBytes+8;  // 8 kHz mono doubles: 2048 frames -> 4096 samples
+#ifdef BOARD_WAVESHARE_206
+// Short SPI transfers leave internal RAM for the S3 radios and touch driver.
+constexpr uint32_t WriteSamples=1024;
+constexpr uint32_t ReadBytes=2048;
+#else
+constexpr uint32_t WriteSamples=4096;
+constexpr uint32_t ReadBytes=4096;
+#endif
+constexpr uint32_t PlayOutMax=(ReadBytes>2304?ReadBytes:2304)+8; // WAV block or largest MP3 frame resampled to 16 kHz.
 constexpr uint32_t HeaderEveryMs=3000;      // sizes rewritten and flushed: a cut power keeps a playable file
 constexpr uint64_t CardReserve=1u<<20;      // stop with 1 MiB left on the card
 constexpr const char* Folder="/recordings";
@@ -387,13 +397,18 @@ bool ready(){
   if(!playRing.data){auto* store=(int16_t*)heap_caps_malloc(PlayRingSamples*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);if(!store)return false;playRing.attach(store,PlayRingSamples);}
   if(!outBuffer&&!(outBuffer=(int16_t*)heap_caps_malloc(PlayOutMax*2,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)))return false;
 #if BOARD_HAS_MP3
-  // CPU-owned media buffers must not consume the coprocessor's DMA reserve.
+  // CPU-owned media buffers leave internal RAM available for the radios.
   if(!mp3Buf&&!(mp3Buf=(uint8_t*)heap_caps_malloc(Mp3BufBytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)))return false;
   if(!mp3Pcm&&!(mp3Pcm=(int16_t*)heap_caps_malloc(1152*2*sizeof(int16_t),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)))return false;
 #endif
   if(!commands&&!(commands=xQueueCreate(6,sizeof(Command))))return false;
+#ifdef BOARD_WAVESHARE_206
+  // The capture worker only reads I2S and feeds a ring; it never writes flash.
+  if(!micTask&&xTaskCreateWithCaps(micLoop,"dd-mic",3072,nullptr,5,&micTask,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)!=pdPASS){micTask=nullptr;return false;}
+#else
   if(!micTask&&xTaskCreate(micLoop,"dd-mic",3072,nullptr,5,&micTask)!=pdPASS){micTask=nullptr;return false;}
-#ifdef BOARD_WAVESHARE_P4_KNOB
+#endif
+#if defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_206)
   // This resident worker accesses SD and decodes audio; it never writes flash.
   if(xTaskCreateWithCaps(ioLoop,"dd-voice",6144,nullptr,2,&ioTask,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT)!=pdPASS){ioTask=nullptr;return false;}
 #else
@@ -476,7 +491,7 @@ void voicePlayStop(){
   playActive=false; // the speaker goes quiet now; the card task closes the file
   Command c;c.op=OpPlayStop;send(c);
 }
-void voiceRefresh(){if(!ready())return;Command c;c.op=OpRefresh;send(c);}
+void voiceRefresh(){if(!ready()){setRec(VoiceRec::Error,"Not enough memory for the recorder");return;}Command c;c.op=OpRefresh;send(c);}
 VoiceListing voiceListing(){VoiceListing l;portENTER_CRITICAL(&lock);l=listing;portEXIT_CRITICAL(&lock);return l;}
 bool voiceDelete(const char* path,char* why,size_t size){
   auto fail=[&](const char* text){if(why)strlcpy(why,text,size);return false;};
@@ -515,8 +530,13 @@ bool voiceCommand(const String& c){
   if(c=="play status"){printPlay();return true;}
   if(c=="play about"){
     Serial.println("Helix DNA Client technology included. Copyright (c) RealNetworks, Inc., 1995-2002. All rights reserved.");
+#ifdef BOARD_WAVESHARE_206
+    Serial.println("Decoder source and license: hardware/spotpear/lib/ESP8266Audio/src/libhelix-mp3 in the Dragon Detector repository.");
+    Serial.println("https://github.com/valleytechsolutions/Dragon-Detector");
+#else
     Serial.println("Decoder source under the RealNetworks Public Source License: helix-mp3-source.zip inside the P4 Beta 2 release package.");
     Serial.println("https://github.com/valleytechsolutions/Dragon-Detector/releases/tag/v0.14.12-p4-beta.2");
+#endif
     return true;
   }
   if(c=="play stop"){voicePlayStop();waitUntil(2000,[]{return !playOpen;});printPlay();return true;}

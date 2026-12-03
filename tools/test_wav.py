@@ -162,6 +162,7 @@ subprocess.run([str(exe)], check=True)
 # and every other profile compiles it out.
 boards = {
     'waveshare_p4_knob': (['BOARD_WAVESHARE_P4_KNOB'], True),
+    'waveshare_206': (['BOARD_WAVESHARE_206'], True),
     'spotpear': ([], False), 'guition_185_beta': (['BOARD_GUITION_185_BETA'], False),
     'waveshare': (['BOARD_AMOLED_175C'], False), 'waveshare_175': (['BOARD_AMOLED_175'], False),
     'waveshare_175_gps': (['BOARD_AMOLED_175', 'BOARD_GPS_LC76G'], False), 'waveshare_185b': (['BOARD_WAVESHARE_185B'], False),

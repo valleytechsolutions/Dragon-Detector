@@ -406,7 +406,13 @@ static void watchTick(){
   if(watchFace==27)pigTick(millis());
   static uint32_t lastEpoch=0;uint32_t epoch=wallTime(),now=millis();bool mechanism=watchFace==MitmWatch||watchFace==8||watchFace==18||watchFace==CanCommanderWatch||(watchFace>=30&&watchFace<36);
   if(epoch!=lastEpoch){lastEpoch=epoch;watchFrameAt=now;lv_obj_invalidate(watchDial);}
+  #ifdef BOARD_WAVESHARE_206
+  else if((mechanism||watchFace==38)&&now-watchFrameAt>=200){watchFrameAt=now;lv_obj_invalidate(watchDial);}
+#endif
   else if(mechanism&&now-watchFrameAt>=(watchFace==32?100u:200u)){watchFrameAt=now;
+#ifdef BOARD_WAVESHARE_206
+    lv_obj_invalidate(watchDial);return;
+#endif
     // The clock hands are redrawn over animated ornament in the same clipped pass.
     if(watchFace==18){
       for(int x:{61,247}){lv_area_t flame{(lv_coord_t)S(x),(lv_coord_t)S(132),(lv_coord_t)S(x+52),(lv_coord_t)S(253)};lv_obj_invalidate_area(watchDial,&flame);}return;

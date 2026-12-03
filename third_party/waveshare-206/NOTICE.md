@@ -15,3 +15,9 @@ CO5300 and ES8311 drivers with their existing notices and licenses.
 
 The FT3168 reader uses the documented FT5x06-compatible report registers.
 
+The ES7210 two-channel microphone configuration follows the Waveshare
+ESP32-P4-Knob-Touch-AMOLED-1.75 audio reference used by Dragon Detector's P4
+recorder, based on Espressif's Apache-2.0 esp_codec_dev configuration. The
+2.06 integration uses its own I2S pin mapping (GPIO42 input). The recorder,
+WAV writer/player and rectangular controls are Dragon Detector MIT code.
+

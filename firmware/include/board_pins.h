@@ -72,6 +72,8 @@
 #define SCREEN_HEIGHT 502
 #define BOARD_HAS_AUDIO 1
 #define BOARD_HAS_SD 1
+#define BOARD_HAS_MIC 1
+#define BOARD_HAS_MP3 1
 #define BOARD_SD_SPI 1
 #define LCD_SDIO0 4
 #define LCD_SDIO1 5
@@ -90,6 +92,7 @@
 #define AUDIO_I2S_BCK_IO 41
 #define AUDIO_I2S_WS_IO 45
 #define AUDIO_I2S_DO_IO 40
+#define AUDIO_I2S_DI_IO 42
 #define AUDIO_MUTE_PIN 46
 #elif defined(BOARD_WAVESHARE_185B)
 #define BOARD_NAME "Waveshare ESP32-S3-Touch-LCD-1.85B"

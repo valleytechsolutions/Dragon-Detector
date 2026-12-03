@@ -43,7 +43,7 @@ static unsigned radarTheme=1,watchFace=0;
 static float pigX=180;static unsigned pigStep=0;static int pigLook=0;static bool pigReacting=false;
 extern "C" {LV_FONT_DECLARE(dragon_ascii_small);}
 
-static uint32_t radarSweepAt=2100;
+static uint32_t radarSweepAt=2100,watchFrameAt=3900;
 static int batteryPercent(){return 87;}
 static bool batteryCharging(){return false;}
 static dragon::PersonalTheme custom;
@@ -82,16 +82,28 @@ static void draw(lv_event_t* e){auto* ctx=lv_event_get_draw_ctx(e);
  }
 }
 int main(int argc,char** argv){
- lv_init();const bool logosReady=prepareThemeLogos();assert(logosReady);width=std::atoi(argv[2]);height=std::atoi(argv[3]);pixels.resize(width*height*3);
+ lv_init();
+ { // Indexed artwork must retain palette color and alpha when transformed.
+   std::vector<uint8_t> data(1026);data[2]=255;data[3]=255;data[4]=255;data[7]=128;data[1024]=0;data[1025]=1;
+   lv_img_dsc_t indexed{};indexed.header.cf=LV_IMG_CF_INDEXED_8BIT;indexed.header.w=2;indexed.header.h=1;indexed.data=data.data();indexed.data_size=data.size();
+   auto* decoded=rectangularScalableArt(&indexed,0);assert(decoded&&decoded->header.cf==LV_IMG_CF_TRUE_COLOR_ALPHA);
+   assert(lv_img_buf_get_px_color(decoded,0,0,lv_color_black()).full==lv_color_make(255,0,0).full);
+   assert(lv_img_buf_get_px_color(decoded,1,0,lv_color_black()).full==lv_color_make(0,0,255).full);
+   assert(lv_img_buf_get_px_alpha(decoded,1,0)==128);
+   const auto calls=heapCalls;assert(rectangularScalableArt(&indexed,0)==decoded&&heapCalls==calls);
+   releaseRectangularClockArt();assert(liveHeapCalls==0);
+   failHeap=true;assert(!rectangularScalableArt(&indexed,0));failHeap=false;releaseRectangularClockArt();
+ }
+ const bool logosReady=prepareThemeLogos();assert(logosReady);width=std::atoi(argv[2]);height=std::atoi(argv[3]);pixels.resize(width*height*3);
  static std::vector<uint8_t> logoPixels(123*123*3);for(int y=0;y<123;++y)for(int x=0;x<123;++x){auto c=lv_color_hex((x/12+y/12)%2?0x68e2c1:0x72aaff);auto* p=&logoPixels[(y*123+x)*3];memcpy(p,&c,2);p[2]=(x>8&&x<114&&y>8&&y<114)?255:0;}
  personalLogo.header.cf=LV_IMG_CF_TRUE_COLOR_ALPHA;personalLogo.header.w=personalLogo.header.h=123;personalLogo.data=logoPixels.data();personalLogo.data_size=logoPixels.size();
  static std::vector<lv_color_t> buffer(width*height);lv_disp_draw_buf_t buf;lv_disp_draw_buf_init(&buf,buffer.data(),nullptr,buffer.size());
  lv_disp_drv_t driver;lv_disp_drv_init(&driver);driver.hor_res=width;driver.ver_res=height;driver.draw_buf=&buf;driver.flush_cb=flush;auto* display=lv_disp_drv_register(&driver);
  auto* obj=lv_obj_create(lv_scr_act());lv_obj_remove_style_all(obj);lv_obj_set_size(obj,width,height);lv_obj_clear_flag(obj,LV_OBJ_FLAG_SCROLLABLE);lv_obj_add_event_cb(obj,draw,LV_EVENT_DRAW_MAIN,nullptr);
- for(int mode=0;mode<2;++mode){clockPage=mode;unsigned count=mode?sizeof(watches)/sizeof(watches[0]):sizeof(radarPalettes)/sizeof(radarPalettes[0]);
-  for(unsigned theme=0;theme<count;++theme){if(mode?!watches[theme].name:!dragon::uiThemeActive(theme))continue;watchFace=radarTheme=theme;
-   display->driver->draw_buf->size=width*height;lv_obj_invalidate(obj);lv_refr_now(display);auto full=pixels;
-   display->driver->draw_buf->size=width*32;lv_obj_invalidate(obj);lv_refr_now(display);// RGB565 alpha rounding can differ by one level at a clipped stroke edge.
+ for(int mode=std::min(width,height)<400?1:0;mode<2;++mode){clockPage=mode;unsigned count=mode?sizeof(watches)/sizeof(watches[0]):sizeof(radarPalettes)/sizeof(radarPalettes[0]);
+  for(unsigned theme=0;theme<count;++theme){if(mode?!watches[theme].name:!dragon::uiThemeActive(theme))continue;watchFace=radarTheme=theme;printf("render %dx%d %s %u\n",width,height,mode?"clock":"radar",theme);fflush(stdout);
+   display->driver->draw_buf->size=width*height;lv_obj_invalidate(obj);lv_refr_now(display);auto full=pixels;const auto allocations=heapCalls;
+   display->driver->draw_buf->size=width*32;lv_obj_invalidate(obj);lv_refr_now(display);assert(heapCalls==allocations);// RGB565 alpha rounding can differ by one level at a clipped stroke edge.
    unsigned differences=0;for(size_t n=0;n<pixels.size();n+=3){bool changed=false;for(int c=0;c<3;++c){const int delta=std::abs(int(pixels[n+c])-int(full[n+c]));assert(delta<=(c==1?4:8));changed|=delta!=0;}differences+=changed;}assert(differences<unsigned(width+height));
    char path[512];snprintf(path,sizeof(path),"%s/%dx%d-%s-%02u.ppm",argv[1],width,height,mode?"clock":"radar",theme);FILE* out=fopen(path,"wb");assert(out);fprintf(out,"P6\n%d %d\n255\n",width,height);fwrite(pixels.data(),1,pixels.size(),out);fclose(out);
   }
@@ -114,7 +126,7 @@ int main(int argc,char** argv){
 '''
 (work/'render.cpp').write_text(source, encoding='utf-8')
 zig = [sys.executable, '-m', 'ziglang']
-(work/'esp_heap_caps.h').write_text('#pragma once\n#include <cstdlib>\n#define MALLOC_CAP_SPIRAM 0\n#define MALLOC_CAP_8BIT 0\ninline void* heap_caps_malloc(size_t n,int){return malloc(n);}\ninline void heap_caps_free(void* p){free(p);}\n')
+(work/'esp_heap_caps.h').write_text('#pragma once\n#include <cstdlib>\ninline size_t heapCalls=0,liveHeapCalls=0;inline bool failHeap=false;\n#define MALLOC_CAP_SPIRAM 0\n#define MALLOC_CAP_8BIT 0\ninline void* heap_caps_malloc(size_t n,int){if(failHeap)return nullptr;auto* p=malloc(n);if(p){++heapCalls;++liveHeapCalls;}return p;}\ninline void heap_caps_free(void* p){if(p){--liveHeapCalls;free(p);}}\n')
 (work/'Arduino.h').write_text('#pragma once\nclass String;\n')
 includes = ['-I'+str(p) for p in (work, native, lv, root/'firmware/include', root/'firmware/src')]
 font = work/'watch-font.o'
@@ -124,7 +136,7 @@ subprocess.run(zig+['cc', '-DBOARD_WAVESHARE_206', '-DLV_CONF_INCLUDE_SIMPLE', *
 exe = work/'render.exe'
 subprocess.run(zig+['c++', '-DBOARD_WAVESHARE_206', '-DSCREEN_RES=410', '-std=c++17', '-UNDEBUG', '-O2', '-DLV_CONF_INCLUDE_SIMPLE', *includes,
                    str(work/'render.cpp'), str(font), str(root/'firmware/src/radar_logo.cpp'), str(root/'firmware/src/vlad_art.cpp'), str(work/'ascii.o'), str(library), '-o', str(exe)], check=True)
-for width,height in ((410,502),(502,410)):
+for width,height in ((410,502),(502,410),(240,280),(280,240),(320,320)):
     subprocess.run([str(exe),str(work),str(width),str(height)], check=True)
 for path in work.glob('*.ppm'):
     Image.open(path).save(path.with_suffix('.png'))

@@ -191,7 +191,7 @@ if(usbDriveOn()&&p!=UsbDrive)return;
 if(wardriveUploadBusy()&&p!=Recon){wardriveUploadCancel();reconPage("wardrive-upload");pending=Recon;return;}
 if(wardriveBusy()&&p!=Recon){reconEndWardrive();pending=Recon;return;}
 #ifdef BOARD_WAVESHARE_206
-if(p==Clock&&page!=Clock&&page!=Boot&&page!=Startup)watchReturnPage=page;
+if(p==Clock)watchReturnPage=Menu;
 #endif
 if(p==Radar){recipeStop();reconStop();bleLabStop();}
 #ifndef BOARD_RADAR_LITE
@@ -351,10 +351,15 @@ static void row(lv_obj_t* parent,const char* top,const char* bottom,int index,in
 #ifdef BOARD_WAVESHARE_206
   // LVGL has not resolved the new scroll body's size during row creation.
   lv_obj_set_width(b,lv_disp_get_hor_res(nullptr)-42);
+  lv_obj_set_pos(b,0,index*76);lv_obj_set_height(b,70);lv_obj_set_style_pad_all(b,12,0);
   lv_obj_set_width(heading,lv_pct(100));lv_obj_set_width(detail,lv_pct(100));
+  lv_obj_set_y(detail,28);
 #endif
   if(uiColors().light&&c!=uiColors().ink){lv_obj_set_style_bg_color(heading,color(dragon::RadarLabelBackground),0);lv_obj_set_style_bg_opa(heading,LV_OPA_COVER,0);}
   lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);lv_obj_set_height(heading,S(19));lv_label_set_long_mode(detail,LV_LABEL_LONG_DOT);lv_obj_set_height(detail,S(17));
+#ifdef BOARD_WAVESHARE_206
+  lv_obj_set_height(heading,24);lv_obj_set_height(detail,20);
+#endif
 }
 static void centered(lv_obj_t* o){lv_obj_set_style_text_align(o,LV_TEXT_ALIGN_CENTER,0);}
 static void durationText(char* out,size_t length,uint64_t us){
@@ -567,6 +572,9 @@ static bool p4GesturesAllowed(){
          (p4Info || notice || !uiSideKeyModalOpen());
 }
 #endif
+#ifdef BOARD_WAVESHARE_206
+#include "rectangular_launcher.inc"
+#endif
 static void build(){
 #ifdef BOARD_WAVESHARE_P4_KNOB
   if(page==P4Gatt && pending!=P4Gatt)p4GattCancel();
@@ -601,7 +609,15 @@ static void build(){
 #endif
   pageAt=millis();statusLabel=audioLabel=audioMeter=radar=trackingLabel=huntValue=huntMeta=huntGauge=huntGraph=diagnosticsLabel=activityLabel=radarActivity=nullptr;radarPrepared=0;
   // A node owns the radios: standby is left as it was and settles after the node.
-  if(!nodeBusy())setRadioStandby(page==Clock||page==Stopwatch||page==Laps||page==ClockSettings||page==ClockWheels||page==ClockEdit);
+  if(!nodeBusy())setRadioStandby(page==Clock||page==Stopwatch||page==Laps||page==ClockSettings||page==ClockWheels||page==ClockEdit
+#ifdef BOARD_WAVESHARE_206
+    ||page==Recorder||page==Player
+#endif
+  );
+#ifdef BOARD_WAVESHARE_206
+  watchLauncher.forget();
+  if(page!=Clock)releaseRectangularClockArt();
+#endif
   nodeScreenClose();lv_obj_clean(root);lv_obj_set_style_bg_color(root,color(uiColors().bg),0);
 #ifdef RADAR_BACKDROP
   radarForgetMarks();
@@ -630,6 +646,9 @@ static void build(){
   if(page==UsbDrive){dismissNotice();usbDriveView();return;}
 #endif
   if(page==Startup){dismissNotice();drawStartup();return;}
+#ifdef BOARD_WAVESHARE_206
+  if(page==Menu){buildWatchLauncher();return;}
+#endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
   else if(p4BuildPage()){}
 #endif
@@ -987,7 +1006,12 @@ static void build(){
 
 #if BOARD_HAS_SD
   }else if(page==Files){
-    title("SD CARD",directory.c_str());loadFiles();body=scrollBody();
+#ifdef BOARD_WAVESHARE_206
+    title(directory.startsWith("/music")?"MUSIC":"SD CARD",directory.c_str());
+#else
+    title("SD CARD",directory.c_str());
+#endif
+    loadFiles();body=scrollBody();
     if(!sdReady)label(body,"SD card unavailable.\nInsert FAT32 card and restart.",5,20,244);
     else{row(body,".. / Parent",fileCount?
 #if BOARD_HAS_MIC
@@ -1437,6 +1461,17 @@ bool uiTouch(bool pressed,int x,int y){
   if(pressed && outputBrightness==0)consumeWake=true;
   if(pressed)lastInteraction=millis();
   if(consumeWake){if(!pressed)consumeWake=false;return false;}
+#ifdef BOARD_WAVESHARE_206
+  int px=x,py=y;
+  switch(displayRotation&3){case 1:px=SCREEN_HEIGHT-1-y;py=x;break;case 2:px=SCREEN_WIDTH-1-x;py=SCREEN_HEIGHT-1-y;break;case 3:px=y;py=SCREEN_WIDTH-1-x;break;default:break;}
+  const bool allowed=page==pending&&page!=Clock&&page!=Menu&&page!=Boot&&page!=Startup&&
+    !nodeBusy()&&!wardriveBusy()&&!wardriveUploadBusy()&&!voiceRecording()&&!usbDriveOn()&&
+    !(page==BadUsb&&badusbStatus().running)&&!uiSideKeyModalOpen();
+  if(watchHomeSwipe.update(pressed,px,py,lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr),allowed)){
+    watchHomePending=true;if(auto* input=lv_indev_get_act())lv_indev_wait_release(input);
+  }
+  if(watchHomeSwipe.consumed)return false;
+#endif
   return true;
 }
 #ifdef BOARD_WAVESHARE_P4_KNOB
@@ -1536,6 +1571,9 @@ void uiShow(const String& name){
   }
   if(name=="badusb"&&badusbSupported()){go(BadUsb);return;}
   if(name=="utilities"){menuTab=1;go(Menu);return;}
+#ifdef BOARD_WAVESHARE_206
+  if(name=="music"){directory="/music";go(Files);return;}
+#endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
   if(name=="activity"){go(P4ActivityHub);return;}
   if(name=="music"){go(P4Library);return;}
@@ -1580,6 +1618,9 @@ void uiBegin(){
   pageAt=millis();
 }
 void uiLoop(){
+#ifdef BOARD_WAVESHARE_206
+  if(watchHomePending){watchHomePending=false;go(Menu);}
+#endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
   if(page==pending)p4RefreshRadioPage(false);
   if(p4QueuedGesture!=p4ui::Gesture::None)p4RunGesture(p4GesturesAllowed());
@@ -1624,7 +1665,15 @@ void uiLoop(){
   if(notice&&!noticeWatch&&millis()-noticeAt>=6000)dismissNotice();
   if(!dragon::detectionPopupAllowed(page==Radar,pending==Radar)){if(noticeHasKey)dismissNotice();noticeQueue.count=0;}
   if(!clockPrompt&&!notice&&dragon::detectionPopupAllowed(page==Radar,pending==Radar)){dragon::DetectionNotice next;if(noticeQueue.take(millis(),next)&&detector.enabled(next.family)&&(!detector.quiet||next.watched)&&(!next.hasKey||!(deviceRules(next.key)&(RuleIgnore|RuleSnooze))))uiNotify(next.title,next.detail,next.hasKey?&next.key:nullptr,next.watched);}
-  if(((page==Boot&&pending==Boot)||(page==Startup&&pending==Startup)) && millis()-pageAt>2200)pending=Radar;
+  if(((page==Boot&&pending==Boot)||(page==Startup&&pending==Startup)) && millis()-pageAt>2200)
+#ifdef BOARD_WAVESHARE_206
+    pending=Clock;
+#else
+    pending=Radar;
+#endif
+#ifdef BOARD_WAVESHARE_206
+  watchLauncher.awake(page==Menu&&level>0);
+#endif
 #ifdef BOARD_WAVESHARE_185B
   if(page==Menu&&pending==Menu&&!clockPrompt&&!notice&&!resetBox&&menuWardriveAvailable!=wardriveAvailable()&&gpsMenuInputReleased())build();
 #endif
@@ -1781,14 +1830,20 @@ void uiLoop(){
   ++radarPass;lv_timer_handler();
 }
 
-void uiKey(bool home){if(nodeKey(home?"home_key":"menu_key"))return;lastInteraction=millis();go(home?Radar:page==Menu?Badge:Menu);}
+void uiKey(bool home){if(nodeKey(home?"home_key":"menu_key"))return;lastInteraction=millis();
+#ifdef BOARD_WAVESHARE_206
+  go(home?Clock:Menu);
+#else
+  go(home?Radar:page==Menu?Badge:Menu);
+#endif
+}
 bool uiStopwatchKey(bool start,uint64_t at){
   if(page!=Stopwatch||pending!=Stopwatch)return false;lastInteraction=millis();
   if(resetBox)return true;
   if(!at)at=stopwatchNow();if(start)stopwatch.toggle(at);else if(stopwatch.running){if(locksport())stopwatch.finish(at);else stopwatch.lap(at);}else resetStopwatch();
   updateTimer();return true;
 }
-#if defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_AMOLED_175C) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_AMOLED_175C) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_206)
 static bool uiSideKeyHasMessageBox(lv_obj_t* object){
   if(!object||lv_obj_has_flag(object,LV_OBJ_FLAG_HIDDEN))return false;
   if(lv_obj_check_type(object,&lv_msgbox_class))return true;

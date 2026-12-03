@@ -416,6 +416,12 @@ player) are original MIT code.
 
 MP3 decoding uses [esp-libhelix-mp3 1.0.3](https://components.espressif.com/components/chmorgan/esp-libhelix-mp3/versions/1.0.3/readme). The P4 release ZIP includes the corresponding decoder source and RPSL license in `helix-mp3-source.zip`. Helix DNA Client technology included. Copyright (c) RealNetworks, Inc., 1995-2002. All rights reserved.
 
+The AMOLED 2.06 media player uses the Helix MP3 decoder already vendored under
+`hardware/spotpear/lib/ESP8266Audio/src/libhelix-mp3`. Its board package includes
+the exact decoder source, licenses, PSRAM allocation adapter and build script
+in `helix-mp3-source.zip`. The ES7210 microphone setup uses the same credited
+Waveshare register configuration as the P4 recorder, with the 2.06 pin mapping.
+
 ## Waveshare AMOLED 1.43C hardware reference
 
 Pin assignments, the CO5300 start-up values, QSPI settings and touch orientation

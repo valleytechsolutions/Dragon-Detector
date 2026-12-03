@@ -4,8 +4,45 @@
 #include <cassert>
 #include <vector>
 #include "rectangular_layout.h"
+#include "rectangular_clock_layout.h"
+#include "rectangular_navigation.h"
 
 int main(){
+  static_assert(BOARD_HAS_MIC && BOARD_HAS_MP3 && AUDIO_I2S_DI_IO==42);
+  for(auto size:{dragon::PixelPoint{410,502},dragon::PixelPoint{502,410}}){
+    dragon::WatchHomeSwipe swipe;
+    assert(!swipe.update(true,100,size.y-12,size.x,size.y,true));
+    assert(swipe.update(true,100,size.y/2,size.x,size.y,true));
+    assert(swipe.consumed&&!swipe.update(true,100,30,size.x,size.y,true));
+    swipe.update(false,100,30,size.x,size.y,true);assert(!swipe.consumed);
+    swipe.update(true,100,size.y-12,size.x,size.y,false);
+    assert(!swipe.update(true,100,30,size.x,size.y,false));
+    swipe.update(false,100,30,size.x,size.y,true);
+    swipe.update(true,100,size.y/2,size.x,size.y,true);
+    assert(!swipe.update(true,100,30,size.x,size.y,true));
+  }
+  for(auto dims:{dragon::PanelPoint{410,502},dragon::PanelPoint{502,410},dragon::PanelPoint{240,280},dragon::PanelPoint{280,240},dragon::PanelPoint{320,320}}){
+    for(bool analog:{false,true}){
+      const auto layout=dragon::rectangularClockLayout(dims.x,dims.y,analog);
+      for(auto box:{layout.artwork,layout.time,layout.date,layout.status}){
+        assert(box.w>0&&box.h>0&&box.x>=0&&box.y>=0);
+        assert(box.x+box.w<=dims.x&&box.y+box.h<=dims.y);
+      }
+      assert(layout.time.y+layout.time.h<layout.date.y);
+      assert(layout.date.y+layout.date.h<=layout.status.y);
+      for(auto source:{dragon::PanelPoint{316,316},dragon::PanelPoint{80,180},dragon::PanelPoint{900,240}}){
+        const auto fit=dragon::fitPanelArtwork(layout.artwork,source.x,source.y);
+        assert(fit.x>=layout.artwork.x&&fit.y>=layout.artwork.y);
+        assert(fit.x+fit.w<=layout.artwork.x+layout.artwork.w&&fit.y+fit.h<=layout.artwork.y+layout.artwork.h);
+        assert(std::abs(fit.w*source.y-fit.h*source.x)<=std::max(source.x,source.y));
+      }
+      if(analog)for(int second=0;second<60;++second){
+        auto tip=dragon::rectangularRay(second/60.f,layout.cx,layout.cy,layout.halfWidth-5,layout.halfHeight-6);
+        assert(tip.x>=layout.margin&&tip.x<dims.x-layout.margin&&tip.y>=layout.margin);
+        assert(tip.y<layout.time.y-8);
+      }
+    }
+  }
   static_assert(SCREEN_WIDTH==410&&SCREEN_HEIGHT==502);
   static_assert(LCD_SCLK==11&&LCD_RESET==8&&LCD_COL_OFFSET==22);
   static_assert(TP_I2C_ADDR==0x38&&TP_RESET==9&&TP_INT==38);
@@ -67,4 +104,16 @@ int main(){
   packet[4]=0xF5;packet[0]=0;assert(!dragon::ft3168Point(packet,5,x,y));
   packet[0]=3;assert(!dragon::ft3168Point(packet,5,x,y));
   assert(!dragon::ft3168Point(packet,4,x,y)&&!dragon::ft3168Point(nullptr,5,x,y));
+  dragon::Ft3168Contact contact;
+  assert(!contact.update(false,false,0));
+  assert(contact.update(true,true,100));
+  assert(contact.update(false,false,140));
+  assert(contact.update(false,false,189));
+  assert(!contact.update(false,false,190));
+  assert(contact.update(true,true,200));
+  assert(!contact.update(true,false,201));
+  assert(!contact.update(false,false,202));
+  assert(contact.update(true,true,UINT32_MAX-20));
+  assert(contact.update(false,false,30));
+  assert(!contact.update(false,false,80));
 }

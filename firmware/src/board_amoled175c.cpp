@@ -56,11 +56,11 @@ static void flush(lv_disp_drv_t* disp,const lv_area_t* area,lv_color_t* color_p)
 // FT3168 uses the FT5x06 register layout. A complete report includes the
 // contact count and the event bits, so releases do not depend on interrupts.
 static void touchRead(lv_indev_drv_t*,lv_indev_data_t* data){
-  static lv_point_t last{};static bool wasPressed=false;const uint32_t started=micros();
+  static lv_point_t last{};static bool wasPressed=false;static dragon::Ft3168Contact contact;const uint32_t started=micros();
   uint8_t reg=0x02, packet[5]{};size_t count=0;
   bool ok=i2cWriteReadNonStop(0,TP_I2C_ADDR,&reg,1,packet,sizeof(packet),20,&count)==ESP_OK&&count==sizeof(packet);
   int x=last.x,y=last.y;
-  bool pressed=ok&&dragon::ft3168Point(packet,sizeof(packet),x,y);
+  bool pressed=contact.update(ok,ok&&dragon::ft3168Point(packet,sizeof(packet),x,y),millis());
   ++touchReads;if(!ok)++touchTimeouts;touchMaxReadUs=std::max(touchMaxReadUs,uint32_t(micros()-started));
   if(pressed&&!wasPressed)++touchDowns;if(!pressed&&wasPressed)++touchUps;wasPressed=pressed;
   if(pressed)last={lv_coord_t(x),lv_coord_t(y)};
@@ -281,6 +281,7 @@ void boardRtcDiagnostics(){
 }
 
 #ifdef BOARD_WAVESHARE_206
+#include "board_206_microphone.inc"
 static SPIClass cardSpi(HSPI);
 bool boardMountCard(){
   cardSpi.begin(2,3,1,17);

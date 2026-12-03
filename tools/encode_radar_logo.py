@@ -8,6 +8,11 @@ from pathlib import Path
 from PIL import Image
 from lz_block import pack
 import zlib
+import argparse
+import re
+parser=argparse.ArgumentParser()
+parser.add_argument("--rectangular-only",action="store_true",help="Keep released circular assets unchanged")
+args=parser.parse_args()
 root=Path(__file__).resolve().parents[1]
 logos=[('radar_logo','media/branding/dragon-detector.png'),
        ('radar_logo_valleytech','media/theme-logos/valleytech.png'),
@@ -59,7 +64,13 @@ logos += [('radar_logo_delta44','media/theme-logos/delta44-padlock.png'),('watch
 logos += [('radar_logo_dagnazty_dark','media/theme-logos/dagnazty-dark.png'),('watch_dial_dagnazty_dark','media/theme-logos/dagnazty-dark.png')]
 # Smaller skulls above the DagNazty digital watches (faces 50 and 51).
 logos += [('watch_skull_dagnazty','media/theme-logos/dagnazty-cutout.png'),('watch_skull_dagnazty_dark','media/theme-logos/dagnazty-dark.png')]
+rectangular_sources={'rect_clock_valleytech':'media/theme-logos/valleytech.png',
+ 'rect_clock_marauder':'media/theme-logos/jcmk.png',
+ 'rect_clock_biscuit':'media/theme-logos/biscuit-shop.png',
+ 'rect_clock_toool':'media/theme-logos/toool.png'}
+logos += list(rectangular_sources.items())
 for name,path in logos:
+    if name in rectangular_sources:lines.append('#ifdef BOARD_WAVESHARE_206')
     source=Image.open(root/path).convert('RGBA')
     if path.endswith('mcnally-source.webp'):
         # The supplied product photo contains the original square artwork at
@@ -137,6 +148,10 @@ for name,path in logos:
            [(466,116),(360,90),(240,60)] if name in ('watch_logo_waveshare','watch_logo_lab5','watch_logo_nyan','watch_logo_dmac','watch_logo_seeed') else
            [(466,96),(360,74),(240,49)] if name=='watch_logo_m5stack' else
            [(466,140),(360,108),(240,72)] if name=='watch_logo_sasquach' else [(466,57),(360,44),(240,29)])
+    rectangular = name in rectangular_sources or (name.startswith('watch_') and name!='watch_lock_vp')
+    if rectangular:
+        height=280 if name in ('watch_logo_lpl','watch_logo_lpu','watch_logo_argyle','watch_logo_moki') else 240 if name in ('watch_logo_hackazillarex','watch_logo_m33k','watch_logo_lab5','watch_logo_deflock','watch_logo_church','watch_logo_can_commander','watch_logo_sparrows','watch_skull_dagnazty','watch_skull_dagnazty_dark') else 160
+        sizes=[(206,height)]+sizes
     for resolution,height in sizes:
         width=round(source.width*height/source.height)
         assert width<=height*(8.1 if name=='radar_logo_llt' else 4 if name in ('watch_logo_delta44','watch_dial_delta44') else 2.2 if name.endswith('_vp') else 2),'Logo exceeds radar header bounds'
@@ -172,7 +187,7 @@ for name,path in logos:
                 fmt='LV_IMG_CF_INDEXED_4BIT'
             else:
                 pixels.extend(indexed.tobytes());fmt='LV_IMG_CF_INDEXED_8BIT'
-        lines.append('#if SCREEN_RES >= 466' if resolution==466 else '#elif SCREEN_RES >= 360' if resolution==360 else '#else')
+        lines.append('#if defined(BOARD_WAVESHARE_206)' if resolution==206 else ('#elif' if rectangular else '#if')+' SCREEN_RES >= 466' if resolution==466 else '#elif SCREEN_RES >= 360' if resolution==360 else '#else')
         raw_size=len(pixels)
         lines.append(f'// Raw pixel CRC32: {zlib.crc32(bytes(pixels)):08x}; bytes: {raw_size}')
         if name!='radar_logo':pixels=pack(pixels)
@@ -182,12 +197,15 @@ for name,path in logos:
         data=f'{name}_pixels' if name=='radar_logo' else 'nullptr'
         lines.extend(['};',f'{declaration} lv_img_dsc_t {name} = {{{{{fmt},0,0,{width},{height}}},{raw_size},{data}}};'])
     lines.append('#endif')
+    if name in rectangular_sources:lines.append('#endif')
     if name.startswith('watch_') and name not in ('watch_logo_hackazillarex','watch_logo_m33k','watch_logo_capsule','watch_logo_sparrows','watch_logo_dzaz','watch_logo_can_commander','watch_logo_ogg','watch_logo_xombi','watch_logo_muldersrevenge','watch_logo_mitm','watch_logo_vp','watch_lock_vp','watch_logo_argyle','watch_logo_llt','watch_logo_moki','watch_logo_delta44','watch_dial_delta44'):lines.append('#endif')
 lines += ['struct PackedThemeLogo {lv_img_dsc_t* image; const uint8_t* bytes; size_t length;\n#ifdef BOARD_M5DIAL\nunsigned format=image->header.cf;\n#endif\n};','static const PackedThemeLogo packedThemeLogos[]={']
 for name,_ in logos:
     if name=='radar_logo':continue
+    if name in rectangular_sources:lines.append('#ifdef BOARD_WAVESHARE_206')
     if name.startswith('watch_') and name not in ('watch_logo_hackazillarex','watch_logo_m33k','watch_logo_capsule','watch_logo_sparrows','watch_logo_dzaz','watch_logo_can_commander','watch_logo_ogg','watch_logo_xombi','watch_logo_muldersrevenge','watch_logo_mitm','watch_logo_vp','watch_lock_vp','watch_logo_argyle','watch_logo_llt','watch_logo_moki','watch_logo_delta44','watch_dial_delta44'):lines.append('#ifndef BOARD_RADAR_LITE')
     lines.append(f'{{&{name},{name}_pixels,sizeof({name}_pixels)}},')
+    if name in rectangular_sources:lines.append('#endif')
     if name.startswith('watch_') and name not in ('watch_logo_hackazillarex','watch_logo_m33k','watch_logo_capsule','watch_logo_sparrows','watch_logo_dzaz','watch_logo_can_commander','watch_logo_ogg','watch_logo_xombi','watch_logo_muldersrevenge','watch_logo_mitm','watch_logo_vp','watch_lock_vp','watch_logo_argyle','watch_logo_llt','watch_logo_moki','watch_logo_delta44','watch_dial_delta44'):lines.append('#endif')
 lines += ['};', '''#ifdef BOARD_M5DIAL
 #include "dial_art_decoder.inc"
@@ -204,5 +222,11 @@ bool prepareThemeLogos(){
  return ok;
 }
 #endif''']
-(root/'firmware/src/radar_logo.cpp').write_text('\n'.join(lines)+'\n',encoding='utf8')
+output=root/'firmware/src/radar_logo.cpp'
+result='\n'.join(lines)+'\n'
+if args.rectangular_only and output.exists():
+    pattern=r'(#(?:if|elif) SCREEN_RES >= (\d+)\n|#else\n)(// Raw pixel CRC32: [^\n]+\nstatic const uint8_t (\w+)_pixels\[\]=\{.*?lv_img_dsc_t \4 = [^\n]+;)'
+    original={(m[4],m[2]):m[3] for m in re.finditer(pattern,output.read_text(),re.S)}
+    result=re.sub(pattern,lambda m:m[1]+original.get((m[4],m[2]),m[3]),result,flags=re.S)
+output.write_text(result,encoding='utf8')
 print(f'Encoded {len(logos)} logo assets at 240/360/466 panel sizes; original artwork retained unchanged.')

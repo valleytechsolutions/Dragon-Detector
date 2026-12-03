@@ -38,12 +38,26 @@ def build(board,skip):
             'Full application with native rectangular radar, clocks, menus and badges, ES8311 sound, PCF85063 RTC, AXP2101 battery and microSD.\n'
             'Theme Studio support for rectangular displays is deferred.\n'
             'Fresh installation is required when replacing the factory demo. Updates require this exact board profile.\n'
-            f'No integrated GPS. Microphone recording and IMU applications are not implemented in this board profile.\n'
+            'Clock-first interface: BOOT or swipe up opens Command; swipe left/right selects an app, tap opens it.\n'
+            'MP3/WAV speaker playback from /music; ES7210 WAV recordings in /recordings. No integrated GPS or IMU application.\n'
             'https://valleytech-dragon-detector.pages.dev/guides/WAVESHARE-AMOLED-206.html\n',encoding='utf-8')
         shutil.copyfile(ROOT/'third_party/waveshare-206/NOTICE.md',out/'BOARD-NOTICE.md')
         shutil.copyfile(ROOT/'third_party/waveshare-206/LICENSE',out/'BOARD-LICENSE.txt')
         for name in ('UPSTREAM.md','LICENSE'):
             shutil.copyfile(ROOT/'lib/es8311'/name,out/('ES8311-'+name))
+        helix=ROOT/'hardware/spotpear/lib/ESP8266Audio/src/libhelix-mp3'
+        with zipfile.ZipFile(out/'helix-mp3-source.zip','w',zipfile.ZIP_DEFLATED) as source:
+            for file in sorted(helix.rglob('*')):
+                if file.is_file():source.write(file,'libhelix-mp3/'+file.relative_to(helix).as_posix())
+            for name in ('firmware/include/p4_mp3_alloc.h','tools/waveshare206_media.py'):
+                source.write(ROOT/name,name)
+            source.write(ROOT/'LICENSE','DRAGON-MIT-LICENSE.txt')
+        shutil.copyfile(ROOT/'LICENSE',out/'DRAGON-MIT-LICENSE.txt')
+        shutil.copyfile(helix/'RPSL.txt',out/'HELIX-RPSL.txt')
+        (out/'HELIX-NOTICE.txt').write_text(
+            'Helix DNA Client technology included. Copyright (c) RealNetworks, Inc., 1995-2002. All rights reserved.\n'
+            'Source and licenses: helix-mp3-source.zip. The decoder is built from the vendored ESP8266Audio source.\n'
+            'The forced-include allocation adapter places decoder state in PSRAM; the decoder source is unchanged.\n',encoding='utf-8')
     if board=='waveshare_143c':
         (out/'BOARD-STATUS.txt').write_text(
             'Waveshare ESP32-S3-Touch-AMOLED-1.43C / 1.43C-EN, 466 x 466, 8 MB flash, 8 MB PSRAM.\n'
@@ -159,7 +173,8 @@ def build(board,skip):
     if board=='watcher':metadata['hardware_validation']='display-rtc-sd-controls-verified'
     if board=='waveshare_185b':metadata['hardware_validation']='185b-display-touch-sd-rtc-restart-verified'
     if board=='guition_185_beta':metadata.update(release_channel='beta',beta_iteration=1,hardware_validation='physically-unverified',display_source='Guition-JC/Guition@dbadb44943658338602c5f5a584b2af026fb32da',display_commands=184,display_qspi_hz=20000000,display_id_probe_hz=3000000,display_id_autodetection=False)
-    if board in ('waveshare_206','waveshare_143c'):metadata['hardware_validation']='physically-unverified'
+    if board=='waveshare_143c':metadata['hardware_validation']='physically-unverified'
+    if board=='waveshare_206':metadata['hardware_validation']='display-rtc-sd-mp3-passive-radio-verified-touch-recorder-acceptance-pending'
     metadata['flash_size']=0x2000000 if board in ('waveshare_206','watcher','waveshare') else 0x800000 if board in ('waveshare_143c','m5dial','xiao_round') else 0x1000000
     metadata['memory']=flash_report(entries,(build/'firmware.bin').stat().st_size,metadata['flash_size'])
     (out/'memory-budget.json').write_text(json.dumps(metadata['memory'],indent=2)+'\n',encoding='utf-8')
@@ -168,10 +183,13 @@ def build(board,skip):
     bundle=out/f'dragon-detector-{board}.zip'
     with zipfile.ZipFile(bundle,'w',zipfile.ZIP_DEFLATED) as archive:
         for file in sorted(out.iterdir()):
-            if file.is_file() and file.suffix!='.zip':archive.write(file,file.name)
+            if file.is_file() and (file.suffix!='.zip' or (board=='waveshare_206' and file.name=='helix-mp3-source.zip')):archive.write(file,file.name)
     with zipfile.ZipFile(bundle) as archive:
         assert archive.testzip() is None,'Corrupt board ZIP'
         assert archive.read('ESP32DualBandWardriver-LICENSE.txt')==(ROOT/'docs/licenses/ESP32DualBandWardriver-LICENSE.txt').read_bytes(),'Missing or altered node protocol notice'
+        if board=='waveshare_206':
+            for name in ('helix-mp3-source.zip','HELIX-RPSL.txt','HELIX-NOTICE.txt','BOARD-NOTICE.md','BOARD-LICENSE.txt','BOARD-STATUS.txt'):
+                assert archive.read(name)==(out/name).read_bytes(),f'Missing or altered package source/notice: {name}'
         if board=='guition_185_beta':
             for name in ('DISPLAY-SOURCE.md','DISPLAY-NOTICE','DISPLAY-LICENSE-APACHE-2.0.txt','DISPLAY-LICENSE-MIT.txt','DISPLAY-SHA256SUMS.txt','BOARD-STATUS.txt'):
                 assert archive.read(name)==(out/name).read_bytes(),f'Missing or altered beta notice: {name}'

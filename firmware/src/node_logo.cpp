@@ -1336,7 +1336,7 @@ static const uint8_t node_logo_biscuit_map[]={
 extern const lv_img_dsc_t node_logo_biscuit;
 const lv_img_dsc_t node_logo_biscuit={{LV_IMG_CF_ALPHA_8BIT,0,0,86,86},7396,node_logo_biscuit_map};
 #endif
-#ifdef BOARD_WAVESHARE_P4_KNOB
+#if defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_206)
 static const uint8_t node_logo_biscuit_launcher_map[]={
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,4,2,0,0,0,0,24,
 61,100,137,169,195,215,227,236,238,238,236,227,215,195,169,137,100,61,24,0,0,0,0,2,4,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
@@ -2612,7 +2612,7 @@ static const uint8_t node_logo_jcmk_map[]={
 extern const lv_img_dsc_t node_logo_jcmk;
 const lv_img_dsc_t node_logo_jcmk={{LV_IMG_CF_ALPHA_8BIT,0,0,66,86},5676,node_logo_jcmk_map};
 #endif
-#ifdef BOARD_WAVESHARE_P4_KNOB
+#if defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_206)
 static const uint8_t node_logo_jcmk_launcher_map[]={
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,

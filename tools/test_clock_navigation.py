@@ -75,10 +75,10 @@ int main(int argc,char** argv){
  sample(w*3/4,h/2,true);sample(w/2,h/2,true);sample(w/4,h/2,true);sample(w/4,h/2,false);assert(changes==1&&pending==Clock);
  sample(w/4,h/2,true);sample(w/2,h/2,true);sample(w*3/4,h/2,true);sample(w*3/4,h/2,false);assert(changes==0);
  for(Page origin:{Menu,Radar}){
-  page=origin;go(Clock);assert(watchReturnPage==origin);page=pending;
+  page=origin;go(Clock);assert(watchReturnPage==Menu);page=pending;
   sample(w/2,h-10,true);
   for(int y=h-20;y>=h/2;y-=10)sample(w/2,y,true);
-  assert(pending==origin);sample(w/2,h/2,false);
+  assert(pending==Menu);sample(w/2,h/2,false);
  }
  puts("PASS full-screen clock has no footer controls; slow up returns once; taps/down stay; horizontal changes once");
 }

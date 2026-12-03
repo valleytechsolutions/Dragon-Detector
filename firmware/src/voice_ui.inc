@@ -121,7 +121,7 @@ static void voiceRoundButton(lv_obj_t* b){
   lv_obj_set_style_radius(b,LV_RADIUS_CIRCLE,0);lv_obj_set_style_border_width(b,2,0);lv_obj_set_style_border_color(b,color(uiColors().accent),0);lv_obj_set_style_pad_all(b,0,0);
 }
 static lv_obj_t* voiceBar(int x,int y,int w,int max){
-  auto* bar=lv_bar_create(root);lv_obj_set_pos(bar,S(x),S(y));lv_obj_set_size(bar,S(w),S(8));lv_bar_set_range(bar,0,max);lv_bar_set_value(bar,0,LV_ANIM_OFF);
+  auto* bar=lv_bar_create(root);lv_obj_set_pos(bar,S(x),pageY(root,y));lv_obj_set_size(bar,S(w),S(8));lv_bar_set_range(bar,0,max);lv_bar_set_value(bar,0,LV_ANIM_OFF);
   lv_obj_set_style_bg_color(bar,color(uiColors().raised),0);lv_obj_set_style_bg_color(bar,color(uiColors().accent),LV_PART_INDICATOR);return bar;
 }
 static void buildRecorder(){
@@ -140,6 +140,10 @@ static void buildRecorder(){
 #endif
   voiceInfo=label(root,"",50,198,260,F12,uiColors().muted);centered(voiceInfo);lv_label_set_long_mode(voiceInfo,LV_LABEL_LONG_DOT);lv_obj_set_height(voiceInfo,S(17));
   voiceList=scrollBody(220,82);
+#ifdef BOARD_WAVESHARE_206
+  lv_obj_set_pos(voiceList,16,pageY(root,226));lv_obj_set_size(voiceList,lv_disp_get_hor_res(nullptr)-32,lv_disp_get_ver_res(nullptr)-pageY(root,226)-78);
+  lv_obj_set_height(voiceInfo,24);lv_obj_set_height(voiceCard,24);
+#endif
   voiceRows=VoiceListing{};voiceShownState=-1;voiceShownCard=sdReady;
   voiceFillList();
   title("VOICE RECORDER");
@@ -186,6 +190,9 @@ static void buildPlayer(){
   playVolume=label(root,"",136,220,88,F14);centered(playVolume);
   playInfo=label(root,"",60,256,240,F12,uiColors().muted);centered(playInfo);lv_label_set_long_mode(playInfo,LV_LABEL_LONG_DOT);lv_obj_set_height(playInfo,S(36));
   title("PLAYER");
+#ifdef BOARD_WAVESHARE_206
+  lv_obj_set_height(playName,24);lv_obj_set_height(playInfo,48);
+#endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
   auto* hint=label(root,"TURN KNOB FOR VOLUME",65,288,230,F12,uiColors().accent);centered(hint);
 #endif
