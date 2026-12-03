@@ -1,23 +1,28 @@
 # Waveshare ESP32-S3-Touch-AMOLED-2.06
 
-Dragon Detector **0.14.9** has a dedicated `waveshare_206` build for this board.
-This is an initial port built ahead of hardware arrival. Physical validation
-is pending.
+Dragon Detector **0.14.13** integrates the native rectangular UI with the complete
+shared application in the dedicated `waveshare_206` build.
 
 ## Hardware and application
 
 The board has a 410 × 502 CO5300 AMOLED, FT3168 touch, 32 MB flash, 8 MB octal
 PSRAM, AXP2101 power management, PCF85063 RTC, ES8311 speaker output and a
-microSD slot. The display runs at native resolution. The radar field, clock chapter, menus, node screens and badge canvas use the
+microSD slot. The display runs at native resolution. The radar field, clock face, menus, node screens and badge canvas use the
 full rectangle, with no circular display mask. Portrait and landscape layouts
 use the rotated display bounds. Theme colors are retained; analog and digital
 clock faces use a rectangular composition instead of the round-board dials.
+Themed radar sweeps and clock hands retain their artwork. Clocks fill the screen
+without footer buttons: swipe upward from the lower half to return to the page
+that opened the clock, or swipe horizontally to change faces.
 Badge Studio produces native 410 × 502 images for this profile.
 Theme Studio remains for the existing round profiles; editing and installing
 personal themes for rectangular displays is deferred.
 
-The full 0.14.9 application includes radar detection, themes, personal badge,
-clocks, stopwatch and locksport timing, radio tools, BLE Lab and node modes.
+The full application includes radar detection, themes, personal badge,
+clocks, stopwatch and locksport timing, Wi-Fi and Bluetooth security tools,
+BLE Lab and GATT tools, recipes, Biscuit/JCMK node modes, and USB HID/BadUSB.
+It uses the same engines as the other full ESP32-S3 profiles; the display
+layout does not replace or disable those features.
 MicroSD holds supported logs, captures and profiles. Internal storage is
 19.94 MiB, with two 6 MiB application slots. A missing card leaves internal
 storage available. The optional SD vendor lookup pack follows the existing
@@ -28,7 +33,7 @@ acts as the secondary key. Holding PWR for approximately six seconds invokes
 the board's hardware power-off circuit. The RTC needs battery-backed power to
 retain time through shutdown. USB and saved-Wi-Fi clock setup are available.
 
-This board has no integrated GPS. Dragon Detector 0.14.9 does not provide
+This board has no integrated GPS. This board profile does not provide
 applications for the ES7210 microphones or QMI8658 motion sensor.
 
 ## Install
@@ -45,10 +50,10 @@ exact Dragon Detector board profile and preserves user files and settings.
 Hold BOOT while connecting USB to enter download mode if normal USB detection
 fails. Use the native USB port and a data cable.
 
-## Checks when the board arrives
+## Device checks
 
 1. Install the factory package and confirm `badge info` reports this board and
-   version `0.14.9`. Confirm the reported flash size is 32 MB and PSRAM is usable.
+   the selected release version. Confirm the reported flash size is 32 MB and PSRAM is usable.
 2. Check all display edges, RGB colors, brightness, every touch corner, drags,
    taps, release behavior and all four orientations. Open menus, keyboard,
    radar, watch faces, timer, badge, BLE Lab and node screens.
@@ -67,7 +72,6 @@ fails. Use the native USB port and a data cable.
 
 ## Build and reference
 
-Run `python tools/build_release.py --board waveshare_206`. The firmware version
-remains 0.14.9. Pin mapping, the column offset of 22 and initialization follow
+Run `python tools/build_release.py --board waveshare_206`. The package version follows `DRAGON_VERSION`. Pin mapping, the column offset of 22 and initialization follow
 the [Waveshare documentation](https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.06)
 and [manufacturer source](https://github.com/waveshareteam/ESP32-S3-Touch-AMOLED-2.06/tree/3de8684cc3b27a8b6aa920157ecf399287528181).

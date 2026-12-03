@@ -54,7 +54,9 @@ bool personalThemeReady(){return true;}
 const dragon::UiPalette& themeUiColors(unsigned i){return dragon::UiPalettes[i];}
 static lv_img_dsc_t personalLogo;
 const lv_img_dsc_t* personalThemeLogo(bool){return &personalLogo;}
+#include "pick_hands.inc"
 #include "rectangular_draw.inc"
+extern lv_img_dsc_t watch_logo_mcnally;
 #include "rectangular_watch.inc"
 static int width=410,height=502;
 static bool clockPage=false;
@@ -67,15 +69,17 @@ static void draw(lv_event_t* e){auto* ctx=lv_event_get_draw_ctx(e);
  if(clockPage)rectangularWatch(ctx,watches[watchFace],dragon::Calendar{2026,11,26,10,24,36},true);
  else{
   rectangularRadarField(ctx,2100);const auto p=radarPalette(radarTheme);
-  panelText(ctx,radarThemeNames[radarTheme],18,16,width-88,F20,p.text);
-  panelText(ctx,"WI-FI + BLE / 6 SIGNALS",18,50,width-36,F12,p.text);
-  panelText(ctx,"NEARBY / 3 DEVICES",18,73,width-36,F12,p.text);
+  panelText(ctx,"WI-FI + BLE / 6 SIGNALS",16,13,width-32,F12,p.text);
+  panelText(ctx,"NEARBY / 3 DEVICES",16,38,width-32,F12,p.text);
   for(int i=0;i<6;++i){auto b=dragon::rectangularRadarLabel(i,width,height);panelBox(ctx,b.x,b.y,b.w,b.h,0x020c0c,p.ring,5);panelText(ctx,i%2?"Camera vendor\n-68 dBm":"Axon / TASER\n-55 dBm",b.x,b.y,b.w,&lv_font_montserrat_14,0xeaf9dd);}
   for(int i=0;i<12;++i){auto pt=dragon::rectangularRadarPoint(100+i*5,std::cos(i*.52f),std::sin(i*.52f),width,height);disc(ctx,pt.x,pt.y,5,i%2?0xffad68:0x60e4fa);}
-  panelText(ctx,"Tap a signal for details",18,height-96,width-36,F12,p.text);
+  const char* labels[]={"TARGETS","TOOLS",LV_SYMBOL_VOLUME_MAX};
+  for(unsigned i=0;i<3;++i){
+   const auto b=dragon::rectangularRadarButton(i,width,height);
+   panelBox(ctx,b.x,b.y,b.w,b.h,p.panel,p.ring,14);
+   panelText(ctx,labels[i],b.x,b.y+(b.h-F16->line_height)/2,b.w,F16,p.text);
+  }
  }
- const auto p=clockPage?watches[watchFace]:WatchPalette{"",0x020c0c,0xeaf9dd,0,0x37694c,false};
- for(int i=0;i<2;++i){const int x=18+i*(width/2-6),y=height-(clockPage?48:56),w=(width-48)/2;panelBox(ctx,x,y,w,clockPage?36:42,p.bg,p.muted);panelText(ctx,i?"TOOLS":clockPage?"SETTINGS":"TARGETS",x,y+9,w,&lv_font_montserrat_16,p.ink);}
 }
 int main(int argc,char** argv){
  lv_init();const bool logosReady=prepareThemeLogos();assert(logosReady);width=std::atoi(argv[2]);height=std::atoi(argv[3]);pixels.resize(width*height*3);
@@ -111,6 +115,7 @@ int main(int argc,char** argv){
 (work/'render.cpp').write_text(source, encoding='utf-8')
 zig = [sys.executable, '-m', 'ziglang']
 (work/'esp_heap_caps.h').write_text('#pragma once\n#include <cstdlib>\n#define MALLOC_CAP_SPIRAM 0\n#define MALLOC_CAP_8BIT 0\ninline void* heap_caps_malloc(size_t n,int){return malloc(n);}\ninline void heap_caps_free(void* p){free(p);}\n')
+(work/'Arduino.h').write_text('#pragma once\nclass String;\n')
 includes = ['-I'+str(p) for p in (work, native, lv, root/'firmware/include', root/'firmware/src')]
 font = work/'watch-font.o'
 subprocess.run(zig+['cc', '-DBOARD_WAVESHARE_206', '-DLV_CONF_INCLUDE_SIMPLE', *includes,

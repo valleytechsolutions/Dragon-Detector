@@ -47,7 +47,12 @@ uint8_t apKeys[ApCapacity][6]{},clientKeys[ClientCapacity][6]{};unsigned apRows=
 void action(lv_event_t*);void updateStatus();void csiRefresh();
 lv_obj_t* text(lv_obj_t* parent,const String& s,int x,int y,int w=326,uint32_t color=uiColors().ink,const lv_font_t* font=font18()){auto* l=lv_label_create(parent);dragon::labui::pos(l,x,y);dragon::labui::width(l,w);lv_obj_set_style_text_font(l,uiFont(font),0);lv_obj_set_style_text_color(l,lv_color_hex(color),0);lv_label_set_text(l,s.c_str());return l;}
 lv_obj_t* btn(lv_obj_t* parent,const char* s,int x,int y,int w,int h,int id){auto* b=lv_btn_create(parent);dragon::labui::pos(b,x,y);dragon::labui::size(b,w,h);lv_obj_set_style_bg_color(b,lv_color_hex(uiColors().surface),0);lv_obj_set_style_border_width(b,1,0);lv_obj_set_style_border_color(b,lv_color_hex(uiColors().border),0);lv_obj_set_style_pad_all(b,dragon::labui::px(10),0);lv_obj_set_style_radius(b,uiAscii()?0:dragon::labui::px(12),0);lv_obj_set_style_shadow_width(b,0,0);lv_obj_add_event_cb(b,action,LV_EVENT_CLICKED,(void*)(intptr_t)id);if(!*s)return b;auto* l=lv_label_create(b);lv_label_set_text(l,s);lv_obj_set_style_text_font(l,uiFont(font18()),0);lv_obj_center(l);return b;}
-void row(const char* title,const char* detail,unsigned i,int id){auto* b=btn(body,"",0,i*70,338,64,id);text(b,title,0,-1,308,uiColors().ink,font18());text(b,detail,0,24,308,uiColors().muted,font14());}
+void row(const char* title,const char* detail,unsigned i,int id){auto* b=btn(body,"",0,i*70,338,64,id);auto* heading=text(b,title,0,-1,308,uiColors().ink,font18());auto* description=text(b,detail,0,24,308,uiColors().muted,font14());
+#ifdef BOARD_WAVESHARE_206
+  lv_obj_set_style_pad_ver(b,5,0);
+  for(auto* label:{heading,description}){lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);lv_obj_set_height(label,lv_font_get_line_height(lv_obj_get_style_text_font(label,LV_PART_MAIN)));}
+#endif
+}
 bool inputIdle(){for(auto* input=lv_indev_get_next(nullptr);input;input=lv_indev_get_next(input))if(input->proc.state==LV_INDEV_STATE_PRESSED)return false;return true;}
 // "Survey / select network" switches to Wi-Fi survey (every Wi-Fi contact on
 // the radar) only while its Networks and Stations views are open; leaving

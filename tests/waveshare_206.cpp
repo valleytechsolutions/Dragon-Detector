@@ -24,6 +24,28 @@ int main(){
   }
   for(auto dims:{dragon::PanelPoint{410,502},dragon::PanelPoint{502,410}}){
     auto field=dragon::rectangularRadarField(dims.x,dims.y);
+    for(unsigned i=0;i<3;++i){
+      const auto button=dragon::rectangularRadarButton(i,dims.x,dims.y);
+      assert(button.w>=64&&button.h>=64&&button.y+button.h<=dims.y-14);
+      assert(button.x>=14&&button.x+button.w<=dims.x-14);
+      assert(field.y+field.h<=button.y-68);
+      if(i) {
+        const auto previous=dragon::rectangularRadarButton(i-1,dims.x,dims.y);
+        assert(button.y==previous.y&&button.x>=previous.x+previous.w+10);
+      }
+    }
+    for(int angle=0;angle<360;++angle){
+      const auto outline=dragon::rectangularSweepOutline(angle*dragon::RadarTau/360,dims.x,dims.y);
+      dragon::RadarRect bands[14];
+      const unsigned n=dragon::outlineBands(&outline,1,40,5,std::max(dims.x,dims.y),bands,14);
+      for(unsigned ray=1;ray<outline.n;++ray)for(int step=0;step<=20;++step){
+        const int x=std::lround(outline.x[0]+(outline.x[ray]-outline.x[0])*step/20);
+        const int y=std::lround(outline.y[0]+(outline.y[ray]-outline.y[0])*step/20);
+        bool covered=false;
+        for(unsigned i=0;i<n;++i)covered|=x>=bands[i].x1&&x<=bands[i].x2&&y>=bands[i].y1&&y<=bands[i].y2;
+        assert(covered);
+      }
+    }
     for(int radius=0;radius<=180;++radius)for(int angle=0;angle<360;++angle){
       const float a=angle*0.0174532925f;
       auto p=dragon::rectangularRadarPoint(radius,std::cos(a),std::sin(a),dims.x,dims.y);

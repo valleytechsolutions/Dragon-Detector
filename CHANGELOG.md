@@ -1,5 +1,11 @@
 # Changes
 
+## 0.14.13
+
+- Integrate the AMOLED 2.06 rectangular UI with the complete shared firmware, including Wi-Fi and Bluetooth tools, BLE Lab, recipes, wardriving nodes and USB HID.
+- Fill portrait and landscape clocks without footer buttons; swipe upward from the lower half to return, or horizontally to change the face. Preserve themed radar sweeps and clock hands.
+- Improve 2.06 radar touch areas, capture storage labels, menu spacing, clock settings, timers and node screens. Other boards keep their existing controls and feature selection.
+
 ## 0.14.12 · Waveshare P4 Knob Beta 2
 
 - Add the P4 knob as a separate beta with the animated launcher, MP3/WAV playback, voice recording, USB Disk, passive radar and Biscuit/JCMK node modes. Portal and Room Motion are pending.

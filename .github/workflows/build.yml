@@ -62,6 +62,7 @@ jobs:
       - run: pip install pillow ziglang==0.14.1
       - run: python tools/render_node_screen.py
       - run: python tools/render_waveshare206.py
+      - run: python tools/test_clock_navigation.py --native .work/node-render/native
   build:
     needs: [test, secrets]
     runs-on: ubuntu-latest

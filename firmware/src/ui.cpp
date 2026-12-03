@@ -96,6 +96,9 @@ static unsigned notebookPage=0,notebookRows=0;
 static dragon::DeviceKey notebookKeys[10];
 static dragon::notebook::Advert notebookSelection;
 static Page page=Boot,pending=Boot;
+#ifdef BOARD_WAVESHARE_206
+static Page watchReturnPage=Menu;
+#endif
 static lv_obj_t *root,*body,*statusLabel,*audioLabel,*audioMeter,*radar,*micBadge;
 static bool openRadioTools=false;
 #ifdef BOARD_WAVESHARE_185B
@@ -187,6 +190,9 @@ if(usbDriveOn()&&p!=UsbDrive)return;
 #endif
 if(wardriveUploadBusy()&&p!=Recon){wardriveUploadCancel();reconPage("wardrive-upload");pending=Recon;return;}
 if(wardriveBusy()&&p!=Recon){reconEndWardrive();pending=Recon;return;}
+#ifdef BOARD_WAVESHARE_206
+if(p==Clock&&page!=Clock&&page!=Boot&&page!=Startup)watchReturnPage=page;
+#endif
 if(p==Radar){recipeStop();reconStop();bleLabStop();}
 #ifndef BOARD_RADAR_LITE
 // Recon was already left in this pass (its view forgot the screen): build it again.
@@ -236,7 +242,19 @@ static lv_obj_t* button(lv_obj_t* parent,const char* text,int x,int y,int w,int 
 #ifdef BOARD_WAVESHARE_206
   if(parent==root)lv_obj_set_height(b,std::min(S(h),h*lv_disp_get_ver_res(nullptr)/360));
 #endif
-  lv_obj_add_event_cb(b,action,LV_EVENT_CLICKED,(void*)(intptr_t)id);auto* t=label(b,text,0,0,w-16);lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_CENTER,0);lv_obj_center(t);return b;
+  lv_obj_add_event_cb(b,action,LV_EVENT_CLICKED,(void*)(intptr_t)id);auto* t=label(b,text,0,0,w-16);lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_CENTER,0);lv_obj_center(t);
+#ifdef BOARD_WAVESHARE_206
+  if(parent==root&&page==Menu&&id>=20){
+    constexpr int margin=16,gap=10;
+    const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
+    const bool paired=w<=125;
+    const int tileWidth=paired?(width-2*margin-gap)/2:width-2*margin;
+    lv_obj_set_x(b,paired&&x>=180?width-margin-tileWidth:margin);
+    lv_obj_set_size(b,tileWidth,std::min(S(h)+6,h*height/360));
+    lv_obj_set_width(t,lv_pct(100));
+  }
+#endif
+  return b;
 }
 static void dismissNotice(){if(notice){lv_obj_del(notice);notice=nullptr;}}
 static lv_obj_t* circleLogo(lv_obj_t* parent,const lv_img_dsc_t* source,int y){
@@ -296,10 +314,17 @@ void uiSetupStatus(const char* text,const char* detail){
 #endif
 static void title(const char* text,const char* subtitle=nullptr){
   auto* t=label(root,text,55,39,250,F20);lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_CENTER,0);
+#ifdef BOARD_WAVESHARE_206
+  const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
+  lv_obj_set_pos(t,16,25);lv_obj_set_width(t,width-32);
+  if(subtitle){auto* s=label(root,subtitle,0,0,0,F12,uiColors().muted);lv_obj_set_pos(s,16,61);lv_obj_set_width(s,width-32);lv_obj_set_style_text_align(s,LV_TEXT_ALIGN_CENTER,0);}
+  auto* home=button(root,LV_SYMBOL_HOME,149,307,62,33,1);
+  lv_obj_set_pos(home,(width-112)/2,height-68);lv_obj_set_size(home,112,50);
+#elif defined(BOARD_WAVESHARE_185B)
   if(subtitle){auto* s=label(root,subtitle,55,67,250,F12,uiColors().muted);lv_obj_set_style_text_align(s,LV_TEXT_ALIGN_CENTER,0);}
-#ifdef BOARD_WAVESHARE_185B
   auto* home=button(root,LV_SYMBOL_HOME,130,305,100,35,1);lv_obj_set_ext_click_area(home,S(10));
 #else
+  if(subtitle){auto* s=label(root,subtitle,55,67,250,F12,uiColors().muted);lv_obj_set_style_text_align(s,LV_TEXT_ALIGN_CENTER,0);}
   button(root,LV_SYMBOL_HOME,149,307,62,lawLockTools()?23:33,1);
 #endif
 }
@@ -313,7 +338,8 @@ static void setHidden(lv_obj_t* o,bool hidden){if(lv_obj_has_flag(o,LV_OBJ_FLAG_
 static lv_obj_t* scrollBody(int y=91,int h=211){
   auto* o=lv_obj_create(root);lv_obj_set_pos(o,S(44),pageY(root,y));lv_obj_set_size(o,S(272),pageY(root,y+h)-pageY(root,y));lv_obj_set_style_bg_opa(o,LV_OPA_TRANSP,0);lv_obj_set_style_border_width(o,0,0);lv_obj_set_style_pad_all(o,0,0);lv_obj_set_scroll_dir(o,LV_DIR_VER);
 #ifdef BOARD_WAVESHARE_206
-  lv_obj_set_x(o,18);lv_obj_set_width(o,lv_disp_get_hor_res(nullptr)-36);
+  lv_obj_set_x(o,16);lv_obj_set_width(o,lv_disp_get_hor_res(nullptr)-32);
+  if(y==91&&h==211){lv_obj_set_y(o,90);lv_obj_set_height(o,lv_disp_get_ver_res(nullptr)-166);}
 #endif
   return o;
 }
@@ -323,7 +349,9 @@ static void row(lv_obj_t* parent,const char* top,const char* bottom,int index,in
 #endif
   auto* b=button(parent,"",1,index*59,256,54,id);auto* heading=label(b,top,0,0,231,F14,c);auto* detail=label(b,bottom,0,22,231,F12,uiColors().muted);
 #ifdef BOARD_WAVESHARE_206
-  lv_obj_set_width(b,lv_obj_get_width(parent)-4);lv_obj_set_width(heading,lv_obj_get_width(b)-24);lv_obj_set_width(detail,lv_obj_get_width(b)-24);
+  // LVGL has not resolved the new scroll body's size during row creation.
+  lv_obj_set_width(b,lv_disp_get_hor_res(nullptr)-42);
+  lv_obj_set_width(heading,lv_pct(100));lv_obj_set_width(detail,lv_pct(100));
 #endif
   if(uiColors().light&&c!=uiColors().ink){lv_obj_set_style_bg_color(heading,color(dragon::RadarLabelBackground),0);lv_obj_set_style_bg_opa(heading,LV_OPA_COVER,0);}
   lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);lv_obj_set_height(heading,S(19));lv_label_set_long_mode(detail,LV_LABEL_LONG_DOT);lv_obj_set_height(detail,S(17));
@@ -641,15 +669,21 @@ static void build(){
 #ifdef BOARD_WAVESHARE_206
     const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
     lv_obj_set_size(radar,width,height);
-    auto* heading=label(root,radarThemeNames[radarTheme],0,0,0,F20,theme.text);
-    lv_obj_set_pos(heading,18,16);lv_obj_set_width(heading,width-88);lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);lv_obj_set_height(heading,F20->line_height);
-    lv_obj_set_pos(statusLabel,18,50);lv_obj_set_width(statusLabel,width-36);
-    lv_obj_set_pos(radarActivity,18,73);lv_obj_set_width(radarActivity,width-36);
-    lv_obj_set_pos(quiet,width-62,12);lv_obj_set_size(quiet,44,36);
-    lv_obj_set_pos(trackingLabel,18,height-96);lv_obj_set_width(trackingLabel,width-36);
-    lv_obj_set_pos(radarSummary,18,height-142);lv_obj_set_size(radarSummary,width-36,42);
-    lv_obj_set_pos(targets,18,height-56);lv_obj_set_size(targets,(width-48)/2,42);
-    lv_obj_set_pos(tools,width/2+6,height-56);lv_obj_set_size(tools,(width-48)/2,42);
+    const int toolbarY=dragon::rectangularRadarButton(0,width,height).y;
+    const int statusWidth=std::min(width-32,326);
+    lv_obj_set_pos(statusLabel,(width-statusWidth)/2,13);lv_obj_set_width(statusLabel,statusWidth);
+    lv_obj_set_pos(radarActivity,(width-statusWidth)/2,38);lv_obj_set_width(radarActivity,statusWidth);
+    lv_obj_set_pos(trackingLabel,16,toolbarY-25);lv_obj_set_width(trackingLabel,width-32);
+    lv_obj_set_pos(radarSummary,16,toolbarY-66);lv_obj_set_size(radarSummary,width-32,40);
+    unsigned index=0;
+    for(auto* control:{targets,tools,quiet}){
+      const auto b=dragon::rectangularRadarButton(index++,width,height);
+      lv_obj_set_pos(control,b.x,b.y);lv_obj_set_size(control,b.w,b.h);
+      lv_obj_set_style_pad_all(control,6,0);
+      auto* caption=lv_obj_get_child(control,0);
+      lv_obj_set_width(caption,lv_pct(100));lv_label_set_long_mode(caption,LV_LABEL_LONG_CLIP);
+      lv_obj_set_style_text_font(caption,uiFont(F16),0);lv_obj_center(caption);
+    }
 #endif
     for(auto* b:{targets,tools,quiet}){lv_obj_set_style_bg_color(b,color(theme.panel),0);lv_obj_set_style_bg_opa(b,LV_OPA_80,0);lv_obj_set_style_border_color(b,color(theme.ring),0);lv_obj_set_style_border_opa(b,LV_OPA_60,0);if(locksport()||radarTheme==31)lv_obj_set_style_text_color(lv_obj_get_child(b,0),color(theme.text),0);}
     if(radarSleek()){
@@ -661,16 +695,26 @@ static void build(){
 #ifdef BOARD_WAVESHARE_185B
     menuWardriveAvailable=wardriveAvailable();
 #endif
+#ifdef BOARD_WAVESHARE_206
+    title("Tools");const char* tabs[]={"Recon","Utilities","System"};
+#else
     title("COMMAND");const char* tabs[]={"ACTION","UTILITIES","SYSTEM"};
+#endif
     for(int i=0;i<3;++i){
       auto* b=button(root,tabs[i],47+i*89,76,86,32,10+i);
-#ifdef BOARD_WATCHER
-      // Keep the longest tab title on one line within the circular display.
-      auto* caption=lv_obj_get_child(b,0);
-      lv_obj_set_style_text_font(caption,uiFont(&lv_font_montserrat_14),0);
-      lv_label_set_long_mode(caption,LV_LABEL_LONG_CLIP);
-      lv_obj_center(caption);
+      int tabWidth=S(86);
+#ifdef BOARD_WAVESHARE_206
+      constexpr int margin=16,gap=8;
+      tabWidth=(lv_disp_get_hor_res(nullptr)-2*margin-2*gap)/3;
+      lv_obj_set_pos(b,margin+i*(tabWidth+gap),pageY(root,72));lv_obj_set_size(b,tabWidth,44);
 #endif
+      const int padding=S(5);
+      lv_obj_set_style_pad_hor(b,padding,0);
+      auto* caption=lv_obj_get_child(b,0);
+      const auto* font=uiFont(F14);
+      if(lv_txt_get_width(tabs[i],strlen(tabs[i]),font,0,LV_TEXT_FLAG_NONE)>tabWidth-2*padding-2)font=uiFont(F12);
+      lv_obj_set_style_text_font(caption,font,0);
+      lv_obj_set_width(caption,lv_pct(100));lv_label_set_long_mode(caption,LV_LABEL_LONG_CLIP);lv_obj_center(caption);
       if(menuTab==i)lv_obj_set_style_bg_color(b,color(uiColors().raised),0);
     }
     #ifndef BOARD_RADAR_LITE
@@ -1016,7 +1060,7 @@ static void build(){
 #if defined(BOARD_WAVESHARE_P4_KNOB)
     row(body,"Advertisement inspector","Company, services and last received payload",n++,155);
     row(body,"SD files","Browse sessions, event logs and media",n++,32);
-#elif defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B)
+#elif defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_206)
     row(body,"Capture studio",sdReady?"Wi-Fi + BLE / SD streaming / Stop saves":"RAM capture / Stop then Save",n++,7105);
     row(body,"Saved captures",sdReady?"SD files / USB download":"Internal files / USB download",n++,7104);
 #else
@@ -1052,7 +1096,26 @@ static void build(){
     timerLap=label(root,"",50,184,260,F14,uiColors().muted);centered(timerLap);
     timerStartButton=button(root,"START",55,220,122,47,131);timerSecondary=button(root,"LAP",184,220,122,47,132);
     for(auto* b:{timerStartButton,timerSecondary}){lv_obj_set_style_bg_color(b,color(uiColors().surface),0);lv_obj_set_style_border_color(b,color(uiColors().border),0);}
+#ifdef BOARD_WAVESHARE_206
+    if(locksport())timerSplit=button(root,"SPLIT",65,278,72,28,168);
+    auto* laps=button(root,locksport()?"LOG":"LAPS",locksport()?144:70,278,72,28,134);
+    auto* tools=button(root,"TOOLS",223,278,72,28,2);
+    const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
+    const int stateY=height/4-4;
+    lv_obj_set_y(timerState,stateY);lv_obj_set_y(timerValue,stateY+34);lv_obj_set_y(timerLap,stateY+91);
+    auto place=[&](lv_obj_t* b,int index,int columns,int y,int height){
+      constexpr int margin=16,gap=10;
+      const int w=(width-2*margin-gap*(columns-1))/columns;
+      lv_obj_set_pos(b,margin+index*(w+gap),y);lv_obj_set_size(b,w,height);
+      lv_obj_set_width(lv_obj_get_child(b,0),lv_pct(100));
+    };
+    place(timerStartButton,0,2,height-188,52);place(timerSecondary,1,2,height-188,52);
+    const int columns=timerSplit?3:2;
+    if(timerSplit)place(timerSplit,0,columns,height-126,50);
+    place(laps,columns-2,columns,height-126,50);place(tools,columns-1,columns,height-126,50);
+#else
     if(locksport()){timerSplit=button(root,"SPLIT",65,278,72,28,168);button(root,"LOG",144,278,72,28,134);}else button(root,"LAPS",70,278,70,28,134);button(root,"TOOLS",223,278,72,28,2);
+#endif
     for(unsigned i=0;i<lv_obj_get_child_cnt(root);++i){auto* b=lv_obj_get_child(root,i);if(lv_obj_check_type(b,&lv_btn_class)){lv_obj_set_style_bg_color(b,color(locksport()?(uiColors().surface):uiColors().surface),0);lv_obj_set_style_border_color(b,color(uiColors().border),0);lv_obj_set_style_text_color(lv_obj_get_child(b,0),color(locksport()?locksportInk():uiColors().ink),0);}}
     if(locksport()){lv_obj_set_style_bg_color(timerSecondary,color(uiColors().accent),0);lv_obj_set_style_text_color(lv_obj_get_child(timerSecondary,0),color(uiColors().onAccent),0);}
     if(locksportDark())for(auto* b:{timerSecondary,timerSplit}){

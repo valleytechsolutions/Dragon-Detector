@@ -373,23 +373,22 @@ static void chooseWatch(int steps){
   settings.putUChar("watch-face",watchFace);pending=Clock;page=Boot;
 }
 #ifndef BOARD_WAVESHARE_P4_KNOB
-static void watchGesture(lv_event_t*){
-  auto* input=lv_indev_get_act();if(!input)return;auto direction=lv_indev_get_gesture_dir(input);if(direction==LV_DIR_LEFT)chooseWatch(1);else if(direction==LV_DIR_RIGHT)chooseWatch(-1);else if(direction==LV_DIR_BOTTOM)go(Menu);lv_indev_wait_release(input);
-}
+#include "watch_navigation.inc"
 #endif
 static void buildWatch(){
   dismissNotice();const auto& p=watches[watchFace];lv_obj_set_style_bg_color(root,color(watchFace==dragon::PersonalWatchId?personalTheme().bg:p.bg),0);watchFrameAt=millis();
   watchDial=lv_obj_create(root);lv_obj_remove_style_all(watchDial);lv_obj_set_size(watchDial,SCREEN_RES,SCREEN_RES);lv_obj_clear_flag(watchDial,LV_OBJ_FLAG_SCROLLABLE|LV_OBJ_FLAG_GESTURE_BUBBLE);
+  lv_obj_add_flag(watchDial,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_PRESS_LOCK);
   lv_obj_add_event_cb(watchDial,watchDraw,LV_EVENT_DRAW_MAIN,nullptr);
-#ifndef BOARD_WAVESHARE_P4_KNOB
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_WAVESHARE_206)
+  lv_obj_add_event_cb(watchDial,watchGesture,LV_EVENT_ALL,nullptr);
+#elif !defined(BOARD_WAVESHARE_P4_KNOB)
   lv_obj_add_event_cb(watchDial,watchGesture,LV_EVENT_GESTURE,nullptr);
 #endif
   if(watchFace==27){pigFrameAt=millis();pigNextAt=millis();lv_obj_add_event_cb(watchDial,pigTap,LV_EVENT_CLICKED,nullptr);}
 #ifdef BOARD_WAVESHARE_206
   const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
   lv_obj_set_size(watchDial,width,height);
-  const char* names[]={"SETTINGS","TOOLS"};const int actions[]={160,2};
-  for(int i=0;i<2;++i){auto* b=button(watchDial,names[i],0,0,100,30,actions[i]);lv_obj_set_pos(b,18+i*(width/2-6),height-48);lv_obj_set_size(b,(width-48)/2,36);lv_obj_set_style_bg_color(b,color(p.bg),0);lv_obj_set_style_border_color(b,color(p.muted),0);lv_obj_set_style_text_color(lv_obj_get_child(b,0),color(p.ink),0);}
   return;
 #endif
   // DagNazty dials keep the wide button pair above their six o'clock fangs.

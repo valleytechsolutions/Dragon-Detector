@@ -413,7 +413,7 @@ static uint32_t radarLookHash(const RadarDotLook& l){
 static void radarPaintDot(lv_draw_ctx_t* ctx,const Dot& dot,const RadarDotLook& l,const RadarPalette& theme){
   auto& c=contacts[dot.index];const int x=l.x,y=l.y;
 #ifndef BOARD_RADAR_LITE
-  if(radarTheme==24){const uint32_t age=radarAge(radarFrameAt,c.seen);asciiMark(ctx,age>=30000?"?":l.tracked?"@":l.kind==DotKind::Fading?"o":"*",x*360/SCREEN_RES,y*360/SCREEN_RES,l.color);return;}
+  if(radarTheme==24){const uint32_t age=radarAge(radarFrameAt,c.seen);asciiMark(ctx,age>=30000?"?":l.tracked?"@":l.kind==DotKind::Fading?"o":"*",x*360/S(360),y*360/S(360),l.color);return;}
 #endif
   (void)c;
   lv_draw_arc_dsc_t arc;lv_draw_arc_dsc_init(&arc);lv_point_t point{(lv_coord_t)x,(lv_coord_t)y};
@@ -473,13 +473,20 @@ static void radarCenter(lv_draw_ctx_t* ctx,const RadarPalette& theme,uint32_t no
 // changing. radarDraw records those areas and the next frame repaints them.
 static bool radarFrameRefresh=false;
 static dragon::RadarDirty<6> radarOffFrame;
+static int radarDisplayExtent(){
+#ifdef BOARD_WAVESHARE_206
+  return std::max(lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr));
+#else
+  return SCREEN_RES;
+#endif
+}
 static bool radarTouchesClip(const lv_draw_ctx_t* ctx,const dragon::RadarRect& r){const auto* c=ctx->clip_area;return r.x1<=c->x2&&r.x2>=c->x1&&r.y1<=c->y2&&r.y2>=c->y1;}
 #endif
 static void radarDraw(lv_event_t* e){
   auto* ctx=lv_event_get_draw_ctx(e);const auto& theme=radarPalette(radarTheme);
   const uint32_t now=radarFrameAt;
 #ifndef BOARD_RADAR_LITE
-  if(!radarFrameRefresh){const auto* c=ctx->clip_area;radarOffFrame.add(dragon::radarRect(c->x1,c->y1,c->x2,c->y2),SCREEN_RES);}
+  if(!radarFrameRefresh){const auto* c=ctx->clip_area;radarOffFrame.add(dragon::radarRect(c->x1,c->y1,c->x2,c->y2),radarDisplayExtent());}
 #endif
   if(radarFrameBuilt!=now)radarFrame(now); // first paint after a page build
 #ifdef BOARD_WAVESHARE_206
@@ -504,7 +511,7 @@ static void radarDraw(lv_event_t* e){
     auto& c=contacts[dot.index];const uint32_t age=radarAge(now,c.seen);
     callout(ctx,dot,plan.slot,plan.text,plan.color);
 #ifndef BOARD_RADAR_LITE
-    if(radarTheme==24)asciiMark(ctx,"*",dot.x*360/SCREEN_RES,dot.y*360/SCREEN_RES,plan.color);else
+    if(radarTheme==24)asciiMark(ctx,"*",dot.x*360/S(360),dot.y*360/S(360),plan.color);else
 #endif
     {disc(ctx,dot.x,dot.y,S(5),dragon::RadarLabelBackground);const uint8_t opa=age>=30000?255:dragon::radarOpacity(age);disc(ctx,dot.x,dot.y,S(5),plan.color,opa); // backing first: one layer, not two
 #ifndef BOARD_RADAR_LITE
@@ -548,27 +555,32 @@ static void radarPrintStats(){
     (unsigned long)s.frames,(unsigned long)s.full,(unsigned long)(s.frames-s.full),(unsigned long)s.lastUs,(unsigned long)s.avgUs,(unsigned long)s.maxUs,(unsigned long)(s.totalUs/n),
     (unsigned long)s.lastPx,(unsigned long)(s.totalPx/n),(unsigned long)s.maxPx,(unsigned long)s.sweepPx,(unsigned long)s.markPx,(unsigned long)s.interval,unsigned(radarBackdropValid()));
 }
-static bool radarPartialTheme(){return radarSweepKind(radarTheme)!=RadarSweep::Custom&&!radarFieldAnimated(radarTheme)&&radarTheme!=24;}
+static bool radarPartialTheme(){
+#ifdef BOARD_WAVESHARE_206
+  return !panelLocksport(radarTheme)&&radarTheme!=dragon::PersonalThemeId&&radarTheme!=24&&
+    radarTheme!=27&&radarTheme!=29&&radarTheme!=30&&radarTheme!=33&&radarTheme!=35;
+#else
+  return radarSweepKind(radarTheme)!=RadarSweep::Custom&&!radarFieldAnimated(radarTheme)&&radarTheme!=24;
+#endif
+}
 // Returns true when the whole radar was invalidated.
 static bool radarInvalidate(lv_obj_t* radar,uint32_t now){
   radarFrame(now);
-#ifdef BOARD_WAVESHARE_206
-  lv_obj_invalidate(radar);return true;
-#endif
+  const int extent=radarDisplayExtent();
   if(auto* disp=lv_disp_get_default())if(!disp->driver->monitor_cb)disp->driver->monitor_cb=[](lv_disp_drv_t*,uint32_t,uint32_t px){radarPaintPixels+=px;};
   if(!radarMarks){radarMarks=(RadarMark*)heap_caps_calloc(MAX_CONTACTS+RadarRenderLabelLimit,sizeof(RadarMark),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);radarLabelMarks=radarMarks?radarMarks+MAX_CONTACTS:nullptr;}
   dragon::RadarDirty<14> dirty;bool full=!radarMarks||!radarMarksValid||!radarPartialTheme()||radarOffFrame.full;
-  if(!full)for(unsigned i=0;i<radarOffFrame.count;++i)dirty.add(radarOffFrame.rects[i],SCREEN_RES);
+  if(!full)for(unsigned i=0;i<radarOffFrame.count;++i)dirty.add(radarOffFrame.rects[i],extent);
   radarOffFrame.clear();
   // Dots, by contact slot.
   if(radarMarks){
     static uint32_t stamp=0;++stamp;
     for(int i=0;i<dotCount;++i){const auto& dot=dots[i];if(!radarDotCurrent(dot))continue;
       const auto look=radarDotLook(dot,now);const auto box=radarLookBounds(look);const uint32_t sig=radarLookHash(look);auto& m=radarMarks[dot.index];
-      if(!full&&(!m.on||!(m.key==dot.key)||m.sig!=sig||m.box.x1!=box.x1||m.box.y1!=box.y1||m.box.x2!=box.x2||m.box.y2!=box.y2)){if(m.on)dirty.add(m.box,SCREEN_RES);dirty.add(box,SCREEN_RES);}
+      if(!full&&(!m.on||!(m.key==dot.key)||m.sig!=sig||m.box.x1!=box.x1||m.box.y1!=box.y1||m.box.x2!=box.x2||m.box.y2!=box.y2)){if(m.on)dirty.add(m.box,extent);dirty.add(box,extent);}
       m.key=dot.key;m.box=box;m.sig=sig;m.stamp=stamp;m.on=true;
     }
-    for(size_t i=0;i<MAX_CONTACTS;++i)if(radarMarks[i].on&&radarMarks[i].stamp!=stamp){if(!full)dirty.add(radarMarks[i].box,SCREEN_RES);radarMarks[i].on=false;}
+    for(size_t i=0;i<MAX_CONTACTS;++i)if(radarMarks[i].on&&radarMarks[i].stamp!=stamp){if(!full)dirty.add(radarMarks[i].box,extent);radarMarks[i].on=false;}
   }
   // Labels, by position in the plan.
   if(radarLabelMarks)for(unsigned j=0;j<RadarRenderLabelLimit;++j){auto& m=radarLabelMarks[j];RadarMark next;
@@ -576,22 +588,31 @@ static bool radarInvalidate(lv_obj_t* radar,uint32_t now){
       uint32_t h=2166136261u;for(const char* p=plan.text;*p;++p)h=(h^uint8_t(*p))*16777619u;
       h=radarHashMix(h,plan.color);h=radarHashMix(h,uint32_t(dot.x)<<16|uint16_t(dot.y));h=radarHashMix(h,plan.slot|(dot.index==radarPrimary)<<8|dragon::radarOpacity(radarAge(now,c.seen))<<9);
       next.box=calloutBounds(dot,plan.slot);next.sig=h;next.on=true;next.key=dot.key;}
-    if(!full&&(m.on!=next.on||(next.on&&(m.sig!=next.sig||!(m.key==next.key))))){if(m.on)dirty.add(m.box,SCREEN_RES);if(next.on)dirty.add(next.box,SCREEN_RES);}
+    if(!full&&(m.on!=next.on||(next.on&&(m.sig!=next.sig||!(m.key==next.key))))){if(m.on)dirty.add(m.box,extent);if(next.on)dirty.add(next.box,extent);}
     m=next;
   }
   // Sweep: bands that hug this frame's and the last frame's sweep, kept apart
   // from the merged dot and label areas. Then the breathing centre.
-  dragon::RadarRect bands[12];unsigned bandCount=0;
+  dragon::RadarRect bands[14];unsigned bandCount=0;
   if(!full&&radarSweepAngle!=radarSweepShown){
+#ifdef BOARD_WAVESHARE_206
+    const int w=lv_disp_get_hor_res(nullptr),h=lv_disp_get_ver_res(nullptr);
+    const dragon::RadarOutline outlines[2]={dragon::rectangularSweepOutline(radarSweepShown,w,h),dragon::rectangularSweepOutline(radarSweepAngle,w,h)};
+    bandCount=dragon::outlineBands(outlines,2,40,5,extent,bands,14);
+#else
     const dragon::RadarOutline outlines[2]={radarSweepOutline(radarSweepShown),radarSweepOutline(radarSweepAngle)};
-    bandCount=dragon::outlineBands(outlines,2,40,2,SCREEN_RES,bands,12);
+    bandCount=dragon::outlineBands(outlines,2,40,2,extent,bands,12);
+#endif
   }
   radarSweepShown=radarSweepAngle;
-  if(!full&&radarCenterBreathes())dirty.add(radarCenterBounds(),SCREEN_RES);
+#ifndef BOARD_WAVESHARE_206
+  if(!full&&radarCenterBreathes())dirty.add(radarCenterBounds(),extent);
+#endif
   radarMarksValid=radarMarks!=nullptr;
   long sweepArea=0;for(unsigned i=0;i<bandCount;++i)sweepArea+=bands[i].area();
   const long area=dirty.area()+sweepArea;radarStats.sweepPx=sweepArea;radarStats.markPx=dirty.area();
-  if(full||dirty.full||area*10>long(SCREEN_RES)*SCREEN_RES*6){lv_obj_invalidate(radar);return true;}
+  const long screenArea=long(lv_disp_get_hor_res(nullptr))*lv_disp_get_ver_res(nullptr);
+  if(full||dirty.full||area*10>screenArea*6){lv_obj_invalidate(radar);return true;}
   auto invalidate=[&](const dragon::RadarRect& r){lv_area_t a{(lv_coord_t)r.x1,(lv_coord_t)r.y1,(lv_coord_t)r.x2,(lv_coord_t)r.y2};lv_obj_invalidate_area(radar,&a);};
   for(unsigned i=0;i<bandCount;++i)invalidate(bands[i]);
   for(unsigned i=0;i<dirty.count;++i)invalidate(dirty.rects[i]);
