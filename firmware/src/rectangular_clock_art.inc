@@ -12,6 +12,8 @@ extern lv_img_dsc_t watch_logo_ghostbusters,watch_logo_lpu,watch_logo_hackazilla
 extern lv_img_dsc_t watch_logo_capsule,watch_logo_sparrows,watch_logo_dzaz,watch_logo_can_commander;
 extern lv_img_dsc_t watch_logo_ogg,watch_logo_xombi,watch_logo_muldersrevenge,watch_logo_mitm;
 extern lv_img_dsc_t watch_logo_vp,watch_logo_argyle,watch_logo_llt,watch_logo_moki,watch_logo_delta44;
+extern lv_img_dsc_t watch_lock_vp,watch_dial_dagnazty,watch_dial_dagnazty_dark;
+extern lv_img_dsc_t watch_dial_delta44,radar_logo_llt;
 const lv_img_dsc_t* vladPortraitImage();
 
 static const lv_img_dsc_t* rectangularClockArtwork(unsigned face){
@@ -34,8 +36,8 @@ static const lv_img_dsc_t* rectangularClockArtwork(unsigned face){
     case 38:return &watch_logo_can_commander;case 39:return &watch_logo_ogg;
     case 40:return &watch_logo_xombi;case 41:return &watch_logo_muldersrevenge;
     case 42:return &watch_logo_mitm;case 44:return &watch_logo_vp;
-    case 45:return &watch_logo_argyle;case 46:return &watch_logo_llt;
-    case 47:return &watch_logo_moki;case 48:return &watch_logo_delta44;
+    case 45:return &watch_logo_argyle;case 46:return &radar_logo_llt;
+    case 47:return &watch_logo_moki;case 48:return &watch_dial_delta44;
     case 49:case 51:return &watch_skull_dagnazty_dark;
     case dragon::VladWatch:return vladPortraitImage();
     default:return nullptr;

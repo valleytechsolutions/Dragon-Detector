@@ -288,6 +288,9 @@ static void watchNyan(lv_draw_ctx_t* ctx){
   watchLogo(ctx,watch_logo_nyan,66);
   for(int i=0;i<12;++i)for(int j=-2;j<=2;++j)watchRay(ctx,(i*10+j)/120.f,166,169,NyanColors[i%6],2);
   for(int side:{-1,1})for(int i=0;i<3;++i)watchStar(ctx,180+side*(102-i*8),137+i*32,3,NyanColors[(i+(side>0?3:0))%6]);
+#ifdef BOARD_WAVESHARE_206
+  if(watchArtUnit){nyanCat(ctx,176,232,2,watchFrameAt);return;}
+#endif
   nyanCat(ctx,177,223,1,0);
 }
 
@@ -381,6 +384,9 @@ static void dagDrip(lv_draw_ctx_t* ctx,float turns,int length,uint32_t ink){
 }
 static void dagTrail(lv_draw_ctx_t* ctx,int second,uint32_t ink){
   if(second<=0)return;
+#ifdef BOARD_WAVESHARE_206
+  if(watchArtUnit){auto prior=watchArtChapter(0,175);for(int i=1;i<=second*2;++i){auto next=watchArtChapter(i/120.f,175);watchLine(ctx,prior.x,prior.y,next.x,next.y,ink,4);prior=next;}return;}
+#endif
   // LVGL arcs start at three o'clock and run clockwise; twelve o'clock is 270.
   lv_draw_arc_dsc_t d;lv_draw_arc_dsc_init(&d);d.color=color(ink);d.width=std::max(2,S(4));d.rounded=1;
   lv_point_t center{(lv_coord_t)S(180),(lv_coord_t)S(180)};lv_draw_arc(ctx,&d,&center,S(175),270,uint16_t((270+second*6)%360));

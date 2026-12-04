@@ -16,12 +16,11 @@ inline RectangularClockLayout rectangularClockLayout(int width,int height,bool a
   l.status={margin,height-footer,width-2*margin,footer-8};
   l.date={margin,height-footer-(compact?26:34),width-2*margin,compact?20:28};
   if(analog){
-    const int artHeight=height*24/100;
-    l.artwork={width/2-width/5,margin+height/10,width*2/5,artHeight};
-    const int timeHeight=compact?28:38;
-    l.time={width/4,l.date.y-timeHeight-(compact?8:14),width/2,timeHeight};
-    l.cy=(margin+l.time.y-12)/2;
-    l.halfHeight=l.cy-margin;
+    l.artwork={width/2-unit/5,height/2-unit*36/100,unit*2/5,unit*27/100};
+    l.time={};
+    const int labelHeight=compact?18:22;
+    l.date={width/2-unit/3,height/2+unit*30/100,unit*2/3,labelHeight};
+    l.status={};
   }else if(landscape){
     l.artwork={margin*2,margin*3,width*43/100,height-margin*6};
     const int x=width*52/100;

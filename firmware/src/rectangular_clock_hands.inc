@@ -1,4 +1,34 @@
 // Rectangular transforms of the existing themed clock hands.
+static bool rectangularOriginalHand(lv_draw_ctx_t* ctx,const dragon::RectangularClockLayout& l,const WatchPalette& p,float turns,bool minute){
+  WatchArtworkViewport viewport(ctx,l.width,l.height,true);
+  if(watchFace==12||watchFace==29||watchFace==31||watchFace==dragon::VladWatch){
+    if(minute)watchPick(ctx,turns,pickMcTickler,pickMcTicklerTriangles,true,1.f,watchFace==dragon::VladWatch);
+    else watchPick(ctx,turns,pickShortHook,pickShortHookTriangles,false,1.f,watchFace==dragon::VladWatch);
+    return true;
+  }
+  if(watchFace==24){dmacPick(ctx,turns,minute);return true;}
+  if(watchFace==22){sasquachArm(ctx,turns,minute?117:82,minute);return true;}
+  if(watchFace==14){watchOrnateHand(ctx,turns,minute?117:83,minute?p.accent:p.ink,p.bg);return true;}
+  if(watchFace==26||watchFace==49){const auto& k=watchFace==49?DagDark:DagLight;watchDauphine(ctx,turns,minute?122:86,minute?6:9,minute?k.minuteLight:k.hourLight,minute?k.minuteShade:k.hourShade);return true;}
+  uint32_t light=0,shade=0;
+  switch(watchFace){
+    case 1:light=minute?0xf3f6f7:0xf5d996;shade=minute?0x87959d:0x9d773b;break;
+    case 9:light=minute?0x78626b:0xcf1434;shade=minute?0x351922:0x8c162c;break;
+    case 11:light=minute?0xf4e9ed:0xf24e6d;shade=minute?0x95858f:0x9f1e38;break;
+    case 13:light=minute?0xffffff:0xffb8fa;shade=minute?0x46d7e4:0xb53ce5;break;
+    case 15:light=minute?0xe9fcff:0xec87f0;shade=minute?0x32a9bc:0x7a246e;break;
+    case 16:light=minute?0xffffff:0xe3b9ff;shade=minute?0x92909f:0x73508c;break;
+    case 17:light=minute?0xffffff:0xffe5a3;shade=minute?0x9b9ca1:0x9e7735;break;
+    case 18:light=minute?0xffffff:0xffd0ea;shade=minute?0x9d67ca:0xb34287;break;
+    case 19:light=minute?0xffffff:0xd8f79c;shade=minute?0x8eaaa1:0x63862d;break;
+    case 20:light=minute?0xffffff:0x92ddff;shade=minute?0x99abb7:0x287cac;break;
+    case 23:light=minute?0xe0f8ff:0xffb2e7;shade=minute?0x208fca:0xb94094;break;
+    case 25:light=minute?0xffffff:0xc3e966;shade=minute?0x719b9f:0x648a2c;break;
+    case 30:light=minute?0xff6155:0xffffff;shade=minute?0x8f1822:0x73777b;break;
+    default:return false;
+  }
+  watchDauphine(ctx,turns,minute?121:90,minute?6:9,light,shade);return true;
+}
 static void rectSasquachArm(lv_draw_ctx_t* ctx,const PanelInstrument& ray,int unit,bool minute){
   auto scale=[&](int v){return std::max(1,v*unit/360);};
   auto stroke=[&](float a,float b,float c,float d,uint32_t ink,int width){panelStroke(ctx,ray.at(a,b),ray.at(c,d),ink,scale(width));};
@@ -71,4 +101,90 @@ static void rectDelta44Pick(lv_draw_ctx_t* ctx,const PanelInstrument& ray,int un
     stroke(45,0,tip-16,0,c,w);stroke(tip-16,0,tip-6,-3,c,w);stroke(tip-6,-3,tip,-(minute?9:13),c,w);
   }
   stroke(48,-1,tip-18,-1,0x93abb5,1);
+}
+
+static void rectVpPick(lv_draw_ctx_t* ctx,const PanelInstrument& ray,int unit,int length,bool nessie){
+  // Two full tools, with the laminated PRO handle, three slotted grips, a
+  // narrow shank and distinct tips. Nessie's three waves and hooked end are
+  // deliberately larger than true scale so its profile reads on a watch.
+  auto scale=[&](float n){return int(lroundf(n*unit/360.f));};
+  auto p=[&](float r,float side){return ray.at(r/length,side/length);};
+  auto stroke=[&](float r,float s,float rr,float ss,uint32_t ink,int w){auto x=p(r,s),y=p(rr,ss);line(ctx,x.x,x.y,y.x,y.y,ink,std::max(1,scale(w)));};
+  uint32_t steel=nessie?0xf4f7fa:0x91e3f0;
+  stroke(-17,0,42,0,0x020509,17);stroke(-16,0,41,0,0x526a78,13);
+  stroke(-15,-2,40,-2,steel,8);stroke(-11,0,-6,0,0x152631,4);
+  stroke(-2,0,10,0,0x152631,3);
+  for(int r:{18,26,34})stroke(r,-3,r+3,2,0x152631,2);
+  stroke(42,0,length-(nessie?28:11),0,0x020509,7);
+  stroke(42,0,length-(nessie?28:11),0,steel,3);
+  // Outline each tip before its bright steel edge for contrast on the lock.
+  for(int pass=0;pass<2;++pass){uint32_t ink=pass?steel:0x020509;int w=pass?3:7;
+    if(nessie){
+      const lv_point_t tip[]={{-28,0},{-24,-4},{-20,0},{-16,-4},{-12,0},{-8,-4},{-4,-3},{0,4}};
+      for(unsigned i=1;i<sizeof(tip)/sizeof(tip[0]);++i)stroke(length+tip[i-1].x,tip[i-1].y,length+tip[i].x,tip[i].y,ink,w);
+    }else{stroke(length-11,0,length-5,-4,ink,w);stroke(length-5,-4,length,-11,ink,w);}
+  }
+  stroke(-15,-2,-10,-2,nessie?0xf1384e:0x42cfe8,3);
+}
+static void rectLltPick(lv_draw_ctx_t* ctx,const PanelInstrument& ray,int unit,int length,bool gem){
+  auto scale=[&](float n){return int(lroundf(n*unit/360.f));};
+  auto p=[&](float r,float side){return ray.at(r/length,side/length);};
+  auto stroke=[&](float r,float s,float rr,float ss,uint32_t ink,int w){auto x=p(r,s),y=p(rr,ss);line(ctx,x.x,x.y,y.x,y.y,ink,std::max(1,scale(w)));};
+  // Ronin PRO: laminated steel handle, oval opening, long slot, three diagonal
+  // grip openings, taper to a slender hook. No generic arrow-shaped hands.
+  stroke(-18,0,48,0,0xffffff,20);stroke(-18,0,48,0,0x074567,16);stroke(-17,-1,47,-1,0xb8c9d4,12);stroke(-16,-4,46,-4,0xf8fcff,2);
+  stroke(-10,0,-7,0,0x074567,4);stroke(0,0,13,0,0x074567,3);
+  for(int r:{23,32,41})stroke(r,-3,r+3,3,0x074567,2);
+  for(int pass=0;pass<3;++pass){uint32_t c=pass==0?0xffffff:pass==1?0x074567:0xb7d9eb;int w=pass==0?8:pass==1?5:2;
+    stroke(49,0,length-15,0,c,w);stroke(length-15,0,length-7,-4,c,w);
+    stroke(length-7,-4,length,-(gem?13:8),c,w);
+    if(gem)stroke(length,-13,length+3,-10,c,w);
+  }
+}
+static void rectSparrowsPick(lv_draw_ctx_t* ctx,const PanelInstrument& ray,int unit,int length,bool hook){
+  auto scale=[&](float n){return int(lroundf(n*unit/360.f));};
+  auto p=[&](float r,float side=0){return ray.at(r/length,side/length);};
+  auto stroke=[&](int r,int s,int rr,int ss,uint32_t c,int w){auto x=p(r,s),y=p(rr,ss);line(ctx,x.x,x.y,y.x,y.y,c,std::max(1,scale(w)));};
+  stroke(-15,0,37,0,0xc3c8cc,9);stroke(-15,0,37,0,0x131519,6);
+  for(int r=-6;r<31;r+=7)stroke(r,-2,r+2,2,0x7c8187,1);
+  stroke(-13,0,-7,0,0xdf354a,3);stroke(37,0,length-6,0,0xcbd1d6,3);
+  stroke(length-6,0,length,hook?-8:5,0xf1f3f5,3);
+  if(!hook)stroke(length,5,length+4,0,0xf1f3f5,2);
+}
+static void rectCrowFeather(lv_draw_ctx_t* ctx,const PanelInstrument& ray,int unit,int length,int width,uint32_t ink){
+  auto scale=[&](float n){return int(lroundf(n*unit/360.f));};
+  auto point=[&](float along,float side=0){side+=sinf(along/length*3.14159265f)*4;return ray.at(along/length,side/length);};
+  auto stroke=[&](lv_point_t a,lv_point_t b,uint32_t c,int w){line(ctx,a.x,a.y,b.x,b.y,c,std::max(1,scale(w)));};
+  lv_draw_rect_dsc_t vane;lv_draw_rect_dsc_init(&vane);vane.bg_color=color(0x1a232e);
+  for(int side:{-1,1})for(int r=18;r<length-5;r+=5){
+    float spread=sinf((r-12.f)/(length-12)*3.14159265f)*width*(side<0?.8f:1.f);
+    float next=sinf((r-7.f)/(length-12)*3.14159265f)*width*(side<0?.8f:1.f);
+    lv_point_t triangle[]={point(12),point(r,spread*side),point(std::min(length,r+5),next*side)};lv_draw_triangle(ctx,&vane,triangle);
+    stroke(point(r,spread*side),point(std::min(length,r+11),0),side<0?0x566777:ink,1);
+  }
+  for(int r=-12;r<length;r+=5)stroke(point(r),point(std::min(length,r+5)),0x04070b,4);
+  for(int r=-12;r<length;r+=5)stroke(point(r),point(std::min(length,r+5)),ink,1);
+}
+
+static void rectHandPoly(lv_draw_ctx_t* ctx,const lv_point_t* points,unsigned count,uint32_t ink){lv_draw_rect_dsc_t fill;lv_draw_rect_dsc_init(&fill);fill.bg_color=color(ink);lv_draw_polygon(ctx,&fill,points,count);}
+static void rectOggKnife(lv_draw_ctx_t* ctx,const PanelInstrument& ray,int unit,int length,int width,bool minute){
+  // Distinct short/broad hour knife and long/slim minute knife. Each blade is
+  // two convex facets, so LVGL can draw the bevel without a temporary bitmap.
+  auto scale=[&](int n){return std::max(1,n*unit/360);};
+  auto p=[&](int r,int side){return ray.at(float(r)/length,float(side)/length);};
+  auto stroke=[&](int r,int side,int rr,int ss,uint32_t ink,int weight=1){panelStroke(ctx,p(r,side),p(rr,ss),ink,scale(weight));};
+  lv_point_t blade[]={p(16,-width),p(length-22,-width),p(length,0),p(length-18,width),p(16,width)};
+  rectHandPoly(ctx,blade,5,0x020b04);
+  lv_point_t spine[]={p(19,-width+2),p(length-23,-width+2),p(length-3,0),p(19,0)};
+  rectHandPoly(ctx,spine,4,minute?0xc9e1cb:0x75ba80);
+  lv_point_t bevel[]={p(19,0),p(length-3,0),p(length-20,width-2),p(19,width-2)};
+  rectHandPoly(ctx,bevel,4,minute?0x86a98c:0x3a7345);
+  stroke(20,-width+2,length-23,-width+2,0xe4f7e6);
+  stroke(24,1,length-24,1,0x24442c);
+  stroke(-24,0,14,0,0x020702,width*2+3);
+  stroke(-23,0,13,0,0x22492b,width*2-1);
+  for(int r:{-18,-10,-2,6})stroke(r,-width+1,r+2,width-1,0x0a170e,2);
+  stroke(15,-width-4,15,width+4,0x080f09,5);
+  stroke(15,-width-4,15,width+4,0x8ec896,2);
+  for(int r:{-18,7}){auto at=p(r,0);disc(ctx,at.x,at.y,std::max(1,scale(2)),0xa4e2ac);}
 }

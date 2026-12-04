@@ -25,11 +25,12 @@ int main(){
     for(bool analog:{false,true}){
       const auto layout=dragon::rectangularClockLayout(dims.x,dims.y,analog);
       for(auto box:{layout.artwork,layout.time,layout.date,layout.status}){
+        if(analog&&box.w==0){assert(box.h==0);continue;}
         assert(box.w>0&&box.h>0&&box.x>=0&&box.y>=0);
         assert(box.x+box.w<=dims.x&&box.y+box.h<=dims.y);
       }
-      assert(layout.time.y+layout.time.h<layout.date.y);
-      assert(layout.date.y+layout.date.h<=layout.status.y);
+      if(!analog){assert(layout.time.y+layout.time.h<layout.date.y);assert(layout.date.y+layout.date.h<=layout.status.y);}
+      else {assert(layout.time.w==0&&layout.status.w==0);assert(layout.cy==dims.y/2);assert(layout.halfHeight==dims.y/2-layout.margin);}
       for(auto source:{dragon::PanelPoint{316,316},dragon::PanelPoint{80,180},dragon::PanelPoint{900,240}}){
         const auto fit=dragon::fitPanelArtwork(layout.artwork,source.x,source.y);
         assert(fit.x>=layout.artwork.x&&fit.y>=layout.artwork.y);
@@ -39,7 +40,7 @@ int main(){
       if(analog)for(int second=0;second<60;++second){
         auto tip=dragon::rectangularRay(second/60.f,layout.cx,layout.cy,layout.halfWidth-5,layout.halfHeight-6);
         assert(tip.x>=layout.margin&&tip.x<dims.x-layout.margin&&tip.y>=layout.margin);
-        assert(tip.y<layout.time.y-8);
+        assert(tip.y<dims.y-layout.margin);
       }
     }
   }

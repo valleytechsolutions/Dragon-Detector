@@ -67,18 +67,41 @@ static constexpr unsigned WatchCount=sizeof(WatchFaces)/sizeof(WatchFaces[0]);
 static bool watchFaceAllowed(unsigned face){if(face==dragon::PersonalWatchId&&!personalThemeReady())return false;for(auto id:WatchFaces)if(id==face)return true;return false;}
 static unsigned watchFacePosition(){for(unsigned i=0;i<WatchCount;++i)if(WatchFaces[i]==watchFace)return i;return 0;}
 static constexpr float WatchTau=6.28318530718f;
+#ifdef BOARD_WAVESHARE_206
+#include "rectangular_clock_art.inc"
+#include "watch_art_viewport.inc"
+#endif
 static void watchText(lv_draw_ctx_t* ctx,const char* text,int x,int y,int w,const lv_font_t* font,uint32_t ink){
   lv_draw_label_dsc_t d;lv_draw_label_dsc_init(&d);d.color=color(ink);d.font=font;d.align=LV_TEXT_ALIGN_CENTER;
   lv_area_t a{(lv_coord_t)S(x),(lv_coord_t)S(y),(lv_coord_t)S(x+w),(lv_coord_t)(S(y)+std::max(S(60),int(font->line_height)+S(4)))};lv_draw_label(ctx,&d,&a,text,nullptr);
 }
 static void watchLine(lv_draw_ctx_t* ctx,int x1,int y1,int x2,int y2,uint32_t ink,int width=1){line(ctx,S(x1),S(y1),S(x2),S(y2),ink,std::max(1,S(width)));}
 static void watchCircle(lv_draw_ctx_t* ctx,int x,int y,int r,uint32_t ink,int width=1){
+#ifdef BOARD_WAVESHARE_206
+  if(watchArtUnit&&x==180&&y==180&&r>=115){
+    const int inset=S(180-r),dx=(watchArtWidth-watchArtUnit)/2,dy=(watchArtHeight-watchArtUnit)/2;
+    lv_draw_rect_dsc_t edge;lv_draw_rect_dsc_init(&edge);edge.bg_opa=0;edge.border_color=color(ink);edge.border_width=std::max(1,S(width));edge.radius=S(16);
+    lv_area_t a{lv_coord_t(inset-dx),lv_coord_t(inset-dy),lv_coord_t(watchArtWidth-inset-dx),lv_coord_t(watchArtHeight-inset-dy)};
+    lv_draw_rect(ctx,&edge,&a);return;
+  }
+#endif
   lv_draw_arc_dsc_t d;lv_draw_arc_dsc_init(&d);d.color=color(ink);d.width=std::max(1,S(width));
   lv_point_t center{(lv_coord_t)S(x),(lv_coord_t)S(y)};lv_draw_arc(ctx,&d,&center,S(r),0,360);
 }
 static void watchRing(lv_draw_ctx_t* ctx,int r,uint32_t ink,int width=1){watchCircle(ctx,180,180,r,ink,width);}
-static lv_point_t watchPolar(float turns,int radius,int x=180,int y=180){float a=turns*WatchTau;return {(lv_coord_t)(x+std::lround(radius*sinf(a))),(lv_coord_t)(y-std::lround(radius*cosf(a)))};}
-static void watchRay(lv_draw_ctx_t* ctx,float turns,int inner,int outer,uint32_t ink,int width=1){auto a=watchPolar(turns,inner),b=watchPolar(turns,outer);watchLine(ctx,a.x,a.y,b.x,b.y,ink,width);}
+static lv_point_t watchPolar(float turns,int radius,int x=180,int y=180){
+#ifdef BOARD_WAVESHARE_206
+  if(watchArtUnit&&radius>=135&&x==180&&y==180)return watchArtChapter(turns,radius);
+#endif
+  float a=turns*WatchTau;return {(lv_coord_t)(x+std::lround(radius*sinf(a))),(lv_coord_t)(y-std::lround(radius*cosf(a)))};
+}
+static lv_point_t watchHandPoint(float turns,int along,int across);
+static void watchRay(lv_draw_ctx_t* ctx,float turns,int inner,int outer,uint32_t ink,int width=1){
+#ifdef BOARD_WAVESHARE_206
+  if(watchArtUnit&&watchArtHands){auto a=watchHandPoint(turns,inner,0),b=watchHandPoint(turns,outer,0);watchLine(ctx,a.x,a.y,b.x,b.y,ink,width);return;}
+#endif
+  auto a=watchPolar(turns,inner),b=watchPolar(turns,outer);watchLine(ctx,a.x,a.y,b.x,b.y,ink,width);
+}
 static void watchPoly(lv_draw_ctx_t* ctx,const lv_point_t* points,unsigned count,uint32_t ink){
   lv_point_t scaled[8];if(count>8)return;for(unsigned i=0;i<count;++i)scaled[i]={(lv_coord_t)S(points[i].x),(lv_coord_t)S(points[i].y)};
   lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);d.bg_color=color(ink);lv_draw_polygon(ctx,&d,scaled,count);
@@ -89,6 +112,17 @@ static void watchStar(lv_draw_ctx_t* ctx,int x,int y,int size,uint32_t ink){
   lv_point_t h[]={{(lv_coord_t)(x-size),(lv_coord_t)y},{(lv_coord_t)x,(lv_coord_t)(y-1)},{(lv_coord_t)(x+size),(lv_coord_t)y},{(lv_coord_t)x,(lv_coord_t)(y+1)}};watchPoly(ctx,v,4,ink);watchPoly(ctx,h,4,ink);
 }
 static void watchLogo(lv_draw_ctx_t* ctx,const lv_img_dsc_t& logo,int y,uint32_t tint=0,bool recolor=false,bool circular=false,int shift=0){
+#ifdef BOARD_WAVESHARE_206
+  if(watchArtUnit){
+    const auto* source=&logo;
+    if(source==&radar_logo_valleytech)source=&rect_clock_valleytech;
+    if(source==&radar_logo_biscuit)source=&rect_clock_biscuit;
+    if(source==&radar_logo_toool)source=&rect_clock_toool;
+    int w=logo.header.w*watchArtUnit/SCREEN_RES,h=logo.header.h*watchArtUnit/SCREEN_RES;
+    if(source!=&logo){w=S(110);h=S(watchFace==1?72:92);y=watchFace==1?52:47;}
+    rectangularArt(ctx,source,{S(180+shift)-w/2,S(y),w,h},watchArtLogoSlot++%2,255,tint,recolor,circular);return;
+  }
+#endif
   lv_draw_img_dsc_t d;lv_draw_img_dsc_init(&d);if(recolor){d.recolor=color(tint);d.recolor_opa=LV_OPA_COVER;}
   int x=(SCREEN_RES-logo.header.w)/2+S(shift);lv_area_t a{(lv_coord_t)x,(lv_coord_t)S(y),(lv_coord_t)(x+logo.header.w-1),(lv_coord_t)(S(y)+logo.header.h-1)};
   if(circular){
@@ -115,10 +149,17 @@ static void watchGear(lv_draw_ctx_t* ctx,int x,int y,int r,int teeth,float phase
 static void watchCurve(lv_draw_ctx_t* ctx,lv_point_t a,lv_point_t b,lv_point_t c,lv_point_t d,uint32_t ink,int width=1){
   auto previous=a;for(int i=1;i<=24;++i){float t=i/24.f,u=1-t;lv_point_t next{(lv_coord_t)std::lround(u*u*u*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t*t*t*d.x),(lv_coord_t)std::lround(u*u*u*a.y+3*u*u*t*b.y+3*u*t*t*c.y+t*t*t*d.y)};watchLine(ctx,previous.x,previous.y,next.x,next.y,ink,width);previous=next;}
 }
+static void watchEnamel(lv_draw_ctx_t* ctx,int radius,uint32_t ink){
+#ifdef BOARD_WAVESHARE_206
+  if(watchArtUnit){const int inset=S(180-radius),dx=(watchArtWidth-watchArtUnit)/2,dy=(watchArtHeight-watchArtUnit)/2;
+    panelBox(ctx,inset-dx,inset-dy,watchArtWidth-2*inset,watchArtHeight-2*inset,ink,ink,S(16));return;}
+#endif
+  disc(ctx,CENTER,CENTER,S(radius),ink);
+}
 static void watchValley(lv_draw_ctx_t* ctx,const WatchPalette& p){
   // Quiet enamel dial, a fine chapter ring and the original VTS hallmark.
   // This face intentionally has no gears, bridges or animated mechanism.
-  disc(ctx,CENTER,CENTER,S(119),0x080a0b);watchRing(ctx,120,0x3d3930);watchRing(ctx,117,0x1b2024);
+  watchEnamel(ctx,119,0x080a0b);watchRing(ctx,120,0x3d3930);watchRing(ctx,117,0x1b2024);
   watchLogo(ctx,radar_logo_valleytech,77,p.accent,true);
   watchLine(ctx,165,126,195,126,0x6d5b38);watchStar(ctx,180,132,3,p.accent);
 }
@@ -144,7 +185,7 @@ static void watchMechanism(lv_draw_ctx_t* ctx,const WatchPalette& p){
   uint32_t metal=mono?0x757575:0x9b6c39,steel=mono?0x4b4b4b:0x664d36;
   // A common whole-turn period keeps all meshed gear ratios continuous.
   float phase=(watchFrameAt%2520000)/30000.f;
-  disc(ctx,CENTER,CENTER,S(119),mono?0x101010:0x21180f);
+  watchEnamel(ctx,119,mono?0x101010:0x21180f);
   for(int i=0;i<9;++i){int x=93+i*21;watchLine(ctx,x,137,x,229,mono?0x1b1b1b:0x2d2114);}
   watchGear(ctx,122,199,40,16,phase,metal,p.bg);watchGear(ctx,190,220,31,12,-phase*16/12,steel,p.bg);watchGear(ctx,242,181,35,14,phase*16/14,metal,p.bg);
   watchCircle(ctx,180,180,116,steel);watchCircle(ctx,180,180,112,mono?0x2a2a2a:0x363024);
@@ -213,7 +254,13 @@ static void watchSpear(lv_draw_ctx_t* ctx,float turns,int length,int width,uint3
   for(int i=0;i<4;++i)points[i]={(lv_coord_t)std::lround(180+along[i]*dx+across[i]*-dy),(lv_coord_t)std::lround(180+along[i]*dy+across[i]*dx)};
   watchPoly(ctx,points,4,ink);watchRay(ctx,turns,15,length-17,inset);
 }
-static lv_point_t watchHandPoint(float turns,int along,int across){float a=turns*WatchTau;return {(lv_coord_t)std::lround(180+along*sinf(a)+across*cosf(a)),(lv_coord_t)std::lround(180-along*cosf(a)+across*sinf(a))};}
+static lv_point_t watchHandPoint(float turns,int along,int across){
+  float a=turns*WatchTau,reach=along;
+#ifdef BOARD_WAVESHARE_206
+  if(watchArtUnit&&watchArtHands){auto edge=watchArtChapter(turns,160);reach*=hypotf(edge.x-180,edge.y-180)/150.f;}
+#endif
+  return {(lv_coord_t)std::lround(180+reach*sinf(a)+across*cosf(a)),(lv_coord_t)std::lround(180-reach*cosf(a)+across*sinf(a))};
+}
 static void watchDauphine(lv_draw_ctx_t* ctx,float turns,int length,int width,uint32_t light,uint32_t shade){
   lv_point_t border[]={watchHandPoint(turns,-16,0),watchHandPoint(turns,23,width+2),watchHandPoint(turns,length+2,0),watchHandPoint(turns,23,-width-2)};
   watchPoly(ctx,border,4,0x000000);
@@ -246,16 +293,16 @@ static void watchBinary(lv_draw_ctx_t* ctx,const dragon::Calendar& d,bool valid)
   watchText(ctx,"M",m.x-10,m.y-6,20,F12,0xffffff);watchText(ctx,"S",s.x-10,s.y-6,20,F12,0xffffff);
   for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?0xffffff:0x555555);
 }
-template<size_t N,size_t T> static void watchPick(lv_draw_ctx_t* ctx,float turns,const lv_point_t (&profile)[N],const uint8_t (&triangles)[T][3],bool minute,float scale=1.f){
+template<size_t N,size_t T> static void watchPick(lv_draw_ctx_t* ctx,float turns,const lv_point_t (&profile)[N],const uint8_t (&triangles)[T][3],bool minute,float scale=1.f,bool gold=false){
   auto point=[turns,scale](int along,int across){return watchHandPoint(turns,lroundf(along*scale),lroundf(across*scale));};
   lv_point_t points[N];for(unsigned i=0;i<N;++i)points[i]=point(profile[i].x,profile[i].y);
   // Solid silver silhouettes, dark separation and polished edges remain clear
   // when the hands cross. No transformed bitmap or per-frame allocation.
   for(unsigned i=0;i<N;++i){auto a=points[i],b=points[(i+1)%N];watchLine(ctx,a.x,a.y,b.x,b.y,0x000000,4);}
-  for(auto& triangle:triangles){lv_point_t p[]={points[triangle[0]],points[triangle[1]],points[triangle[2]]};watchPoly(ctx,p,3,minute?0xaebcc6:0x82919c);}
-  for(unsigned i=0;i<N;++i){auto a=points[i],b=points[(i+1)%N];watchLine(ctx,a.x,a.y,b.x,b.y,i<N/2?0xffffff:0x66727c);}
+  for(auto& triangle:triangles){lv_point_t p[]={points[triangle[0]],points[triangle[1]],points[triangle[2]]};watchPoly(ctx,p,3,gold?(minute?0xebcd8c:0xad8242):(minute?0xaebcc6:0x82919c));}
+  for(unsigned i=0;i<N;++i){auto a=points[i],b=points[(i+1)%N];watchLine(ctx,a.x,a.y,b.x,b.y,gold?(i<N/2?0xffe6af:0x86693c):(i<N/2?0xffffff:0x66727c));}
   const int end=minute?73:40;
-  for(int offset=-5;offset<=5;offset+=2){auto a=point(9,offset),b=point(end,offset);watchLine(ctx,a.x,a.y,b.x,b.y,offset<0?0xc8d0d6:0x9aa8b1);}
+  for(int offset=-5;offset<=5;offset+=2){auto a=point(9,offset),b=point(end,offset);watchLine(ctx,a.x,a.y,b.x,b.y,gold?(offset<0?0xffe5a4:0xad8242):(offset<0?0xc8d0d6:0x9aa8b1));}
   for(int along:{14,end-5}){auto p=point(along,0);disc(ctx,S(p.x),S(p.y),std::max(1,S(2)),0x29333b);watchCircle(ctx,p.x,p.y,2,0xe0e6ea);}
   // A small door-shaped engraving follows the metal handle.
   int mark=(14+end)/2;auto a=point(mark-6,-3),b=point(mark+6,-3),c=point(mark+6,3),d=point(mark-6,3);
@@ -364,6 +411,10 @@ static void watchDraw(lv_event_t* e){
   }
   for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?p.accent:p.muted);
 }
+#ifdef BOARD_WAVESHARE_206
+#pragma pop_macro("CENTER")
+#pragma pop_macro("S")
+#endif
 static void chooseWatch(int steps){
   const int direction=steps<0?-1:1;
   while(steps){
@@ -407,7 +458,7 @@ static void watchTick(){
   static uint32_t lastEpoch=0;uint32_t epoch=wallTime(),now=millis();bool mechanism=watchFace==MitmWatch||watchFace==8||watchFace==18||watchFace==CanCommanderWatch||(watchFace>=30&&watchFace<36);
   if(epoch!=lastEpoch){lastEpoch=epoch;watchFrameAt=now;lv_obj_invalidate(watchDial);}
   #ifdef BOARD_WAVESHARE_206
-  else if((mechanism||watchFace==38)&&now-watchFrameAt>=200){watchFrameAt=now;lv_obj_invalidate(watchDial);}
+  else if((mechanism||watchFace==23||watchFace==38)&&now-watchFrameAt>=200){watchFrameAt=now;lv_obj_invalidate(watchDial);}
 #endif
   else if(mechanism&&now-watchFrameAt>=(watchFace==32?100u:200u)){watchFrameAt=now;
 #ifdef BOARD_WAVESHARE_206

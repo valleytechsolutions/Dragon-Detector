@@ -22,6 +22,9 @@ catalog = (root/'firmware/include/radar_theme_catalog.h').read_text(encoding='ut
 palettes = '#include "radar_theme_catalog.h"\n'
 watch = (root/'firmware/src/watch_faces.inc').read_text(encoding='utf-8')
 watch_palettes = watch[watch.index('struct WatchPalette'):watch.index('static constexpr uint8_t WatchFaces')]
+watch_vectors = watch[watch.index('static constexpr float WatchTau'):watch.index('static void watchCovert(')]
+mitm = (root/'firmware/src/mitm_theme.inc').read_text()
+mitm_color = mitm[mitm.index('static uint32_t mitmColor'):mitm.index('static void mitmWatch')]
 source = r'''
 #include <lvgl.h>
 #include <algorithm>
@@ -30,6 +33,7 @@ source = r'''
 #include <cstdio>
 #include <cstring>
 #include <vector>
+#include <string>
 #include "wearable.h"
 #include "rectangular_layout.h"
 #include "ui_palette.h"
@@ -44,12 +48,20 @@ static float pigX=180;static unsigned pigStep=0;static int pigLook=0;static bool
 extern "C" {LV_FONT_DECLARE(dragon_ascii_small);}
 
 static uint32_t radarSweepAt=2100,watchFrameAt=3900;
+static uint32_t radarFrameAt=3900;
+static constexpr unsigned WatchCount=47;
+static unsigned watchFacePosition(){return watchFace;}
+template<typename T> static T constrain(T value,T low,T high){return std::clamp(value,low,high);}
+static std::vector<std::string> labels;
+static void recordLabel(lv_draw_ctx_t* ctx,const lv_draw_label_dsc_t* d,const lv_area_t* area,const char* text,lv_draw_label_hint_t* hint){labels.emplace_back(text);lv_draw_label(ctx,d,area,text,hint);}
+#define lv_draw_label recordLabel
+#define S(v) ((v)*lv_disp_get_hor_res(nullptr)/360)
 static int batteryPercent(){return 87;}
 static bool batteryCharging(){return false;}
 static dragon::PersonalTheme custom;
 const dragon::PersonalTheme& personalTheme(){return custom;}
 static lv_color_t color(uint32_t c){return lv_color_hex(c);}
-''' + helpers + palettes + watch_palettes + r'''
+''' + helpers + palettes + watch_palettes + mitm_color + r'''
 bool personalThemeReady(){return true;}
 const dragon::UiPalette& themeUiColors(unsigned i){return dragon::UiPalettes[i];}
 static lv_img_dsc_t personalLogo;
@@ -57,16 +69,23 @@ const lv_img_dsc_t* personalThemeLogo(bool){return &personalLogo;}
 #include "pick_hands.inc"
 #include "rectangular_draw.inc"
 extern lv_img_dsc_t watch_logo_mcnally;
+extern lv_img_dsc_t radar_logo_valleytech,radar_logo_biscuit,radar_logo_toool,watch_logo_halehound;
+extern lv_img_dsc_t watch_dial_dagnazty_dark,watch_dial_dagnazty;
+static bool dagNaztyDarkTheme(unsigned theme){return theme==46||theme==48;}
+''' + watch_vectors + r'''
+#include "community_dials.inc"
 #include "rectangular_watch.inc"
 static int width=410,height=502;
 static bool clockPage=false;
+static bool clockValid=true;
+static dragon::Calendar clockDate{2026,12,4,10,10,36};
 static std::vector<unsigned char> pixels;
 static void flush(lv_disp_drv_t* display,const lv_area_t* area,lv_color_t* buffer){
  for(int y=area->y1;y<=area->y2;++y)for(int x=area->x1;x<=area->x2;++x){assert(x>=0&&x<width&&y>=0&&y<height);auto c=lv_color_to32(*buffer++);auto n=(y*width+x)*3;pixels[n]=(c>>16)&255;pixels[n+1]=(c>>8)&255;pixels[n+2]=c&255;}
  lv_disp_flush_ready(display);
 }
-static void draw(lv_event_t* e){auto* ctx=lv_event_get_draw_ctx(e);
- if(clockPage)rectangularWatch(ctx,watches[watchFace],dragon::Calendar{2026,11,26,10,24,36},true);
+static void draw(lv_event_t* e){auto* ctx=lv_event_get_draw_ctx(e);auto* oldBuffer=ctx->buf_area;auto* oldClip=ctx->clip_area;
+ if(clockPage){rectangularWatch(ctx,watches[watchFace],clockDate,clockValid);assert(ctx->buf_area==oldBuffer&&ctx->clip_area==oldClip&&watchArtUnit==0);}
  else{
   rectangularRadarField(ctx,2100);const auto p=radarPalette(radarTheme);
   panelText(ctx,"WI-FI + BLE / 6 SIGNALS",16,13,width-32,F12,p.text);
@@ -102,20 +121,34 @@ int main(int argc,char** argv){
  auto* obj=lv_obj_create(lv_scr_act());lv_obj_remove_style_all(obj);lv_obj_set_size(obj,width,height);lv_obj_clear_flag(obj,LV_OBJ_FLAG_SCROLLABLE);lv_obj_add_event_cb(obj,draw,LV_EVENT_DRAW_MAIN,nullptr);
  for(int mode=std::min(width,height)<400?1:0;mode<2;++mode){clockPage=mode;unsigned count=mode?sizeof(watches)/sizeof(watches[0]):sizeof(radarPalettes)/sizeof(radarPalettes[0]);
   for(unsigned theme=0;theme<count;++theme){if(mode?!watches[theme].name:!dragon::uiThemeActive(theme))continue;watchFace=radarTheme=theme;printf("render %dx%d %s %u\n",width,height,mode?"clock":"radar",theme);fflush(stdout);
-   display->driver->draw_buf->size=width*height;lv_obj_invalidate(obj);lv_refr_now(display);auto full=pixels;const auto allocations=heapCalls;
+   labels.clear();display->driver->draw_buf->size=width*height;lv_obj_invalidate(obj);lv_refr_now(display);auto full=pixels;const auto allocations=heapCalls;
+   if(mode&&(watches[theme].analog||theme==35))for(const auto& text:labels)assert(text.find(':')==std::string::npos);
    display->driver->draw_buf->size=width*32;lv_obj_invalidate(obj);lv_refr_now(display);assert(heapCalls==allocations);// RGB565 alpha rounding can differ by one level at a clipped stroke edge.
    unsigned differences=0;for(size_t n=0;n<pixels.size();n+=3){bool changed=false;for(int c=0;c<3;++c){const int delta=std::abs(int(pixels[n+c])-int(full[n+c]));assert(delta<=(c==1?4:8));changed|=delta!=0;}differences+=changed;}assert(differences<unsigned(width+height));
    char path[512];snprintf(path,sizeof(path),"%s/%dx%d-%s-%02u.ppm",argv[1],width,height,mode?"clock":"radar",theme);FILE* out=fopen(path,"wb");assert(out);fprintf(out,"P6\n%d %d\n255\n",width,height);fwrite(pixels.data(),1,pixels.size(),out);fclose(out);
   }
  }
+ clockPage=true;
+ for(unsigned face=0;face<sizeof(watches)/sizeof(watches[0]);++face){
+  if(!watches[face].name||(!watches[face].analog&&face!=35))continue;watchFace=face;
+  for(int angle=0;angle<5;++angle){clockDate.hour=(angle%4)*3;clockDate.minute=(angle%4)*15;clockValid=angle!=4;labels.clear();
+   display->driver->draw_buf->size=width*height;lv_obj_invalidate(obj);lv_refr_now(display);auto full=pixels;
+   for(const auto& text:labels)assert(text.find(':')==std::string::npos);
+   display->driver->draw_buf->size=width*32;lv_obj_invalidate(obj);lv_refr_now(display);
+   for(size_t n=0;n<pixels.size();++n)assert(std::abs(int(pixels[n])-int(full[n]))<=(n%3==1?4:8));
+  }
+ }
+ clockValid=true;clockDate={2026,12,4,10,10,36};watchFace=23;
+ watchFrameAt=3600;lv_obj_invalidate(obj);lv_refr_now(display);auto nyanFrame=pixels;
+ watchFrameAt=3800;lv_obj_invalidate(obj);lv_refr_now(display);assert(nyanFrame!=pixels);
  clockPage=true;watchFace=dragon::PersonalWatchId;
  for(int option=0;option<5;++option){std::vector<unsigned char> previous;
   const int count=option==0?3:option==1?4:option==2?3:option==3?4:2;
   for(int value=0;value<count;++value){custom={};
    if(option==0)custom.layout=value;if(option==1)custom.hands=value;
-   if(option==2)custom.font=value;if(option==3)custom.markers=value;
+   if(option==2){custom.font=value;custom.layout=2;}if(option==3)custom.markers=value;
    if(option==4)custom.flags=value?0:7;
-   lv_obj_invalidate(obj);lv_refr_now(display);assert(previous.empty()||previous!=pixels);previous=pixels;
+   lv_obj_invalidate(obj);lv_refr_now(display);if(option==0&&value==1)assert(previous==pixels);else assert(previous.empty()||previous!=pixels);previous=pixels;
    char path[512];snprintf(path,sizeof(path),"%s/%dx%d-personal-%d-%d.ppm",argv[1],width,height,option,value);FILE* out=fopen(path,"wb");assert(out);fprintf(out,"P6\n%d %d\n255\n",width,height);fwrite(pixels.data(),1,pixels.size(),out);fclose(out);
   }
  }
