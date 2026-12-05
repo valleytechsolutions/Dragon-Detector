@@ -1139,7 +1139,7 @@ static void build(){
     row(body,"Connection status",chainSummary().c_str(),n++,8101);
     String light=String("Current: ")+chainBrightness()+"% / OK to change";
     row(body,"Matrix brightness",light.c_str(),n++,8102);
-    row(body,"Test body-camera alert","Gold camera symbol and current alert sound",n++,8103);
+    row(body,"Test body-camera alert","Alternating red / blue police lights",n++,8103);
     row(body,"Test tracker alert","Cyan marker and current alert sound",n++,8104);
     row(body,"Sound settings","Tests respect quiet mode and sound level",n++,31);
 #endif

@@ -78,7 +78,7 @@ test('every board is installable; only full boards have badge preview controls',
 test('S3 CI and the isolated C5 builder cover every locally built board',()=>{
   const workflow=readFileSync(new URL('../.github/workflows/build.yml',import.meta.url),'utf8');
   const boards=workflow.match(/board: \[([^\]]+)\]/)[1].split(',').map(x=>x.trim());
-  assert.deepEqual(boards.sort(),Object.keys(boardProfiles).filter(id=>boardProfiles[id].releaseChannel!=='beta'&&boardProfiles[id].chipFamily!=='ESP32-C5').sort());
+  assert.deepEqual(boards.sort(),Object.keys(boardProfiles).filter(id=>!['beta','development'].includes(boardProfiles[id].releaseChannel)&&boardProfiles[id].chipFamily!=='ESP32-C5').sort());
   assert.ok(workflow.includes('name: dragon-detector-${{ matrix.board }}'));
   assert.ok(workflow.includes('path: web/firmware/${{ matrix.board }}'));
   const c5=readFileSync(new URL('../tools/build_c5_169.ps1',import.meta.url),'utf8');

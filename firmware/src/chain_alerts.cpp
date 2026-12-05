@@ -21,6 +21,8 @@ struct Output {
   uint32_t frame=1,tone=1,toneAt=0;
 } output;
 std::atomic<unsigned> rgbCount{0},buzzerCount{0},errors{0};
+std::atomic<unsigned> nodeCount{0},probes{0};
+std::atomic<int> probeStatus{CHAIN_TIMEOUT};
 std::atomic<bool> rescan{false};
 bool powered=false,workerReady=false,speakerReady=false;
 uint32_t previewUntil=0;
@@ -40,15 +42,17 @@ void worker(void*){
     if(!probe||uint32_t(now-probe)>=5000||(rescan.load()&&uint32_t(now-probe)>=1000)){
       const bool requested=rescan.exchange(false);
       probe=now;
-      const bool connected=bus.isDeviceConnected(1,Timeout);
       const bool changed=bus.getEnumPleaseNum()!=0;
-      if(!connected){nr=nb=0;rgbCount=0;buzzerCount=0;}
-      if(connected&&(requested||changed||(!nr&&!nb))){
-      nr=nb=0;rgbCount=0;buzzerCount=0;
       uint16_t count=0;
-      if(bus.getDeviceNum(&count,Timeout)==CHAIN_OK){
+      // Enumeration also assigns addresses; do not require a heartbeat first.
+      const chain_status_t status=bus.getDeviceNum(&count,Timeout);
+      probeStatus=status;++probes;
+      count=status==CHAIN_OK?std::min<uint16_t>(count,MaxNodes):0;
+      const bool topologyChanged=count!=nodeCount.exchange(count);
+      if(!count){nr=nb=0;rgbCount=0;buzzerCount=0;}
+      if(count&&(requested||changed||topologyChanged||(!nr&&!nb))){
+      nr=nb=0;rgbCount=0;buzzerCount=0;
         // No allocation based on module-reported counts; leave unknown nodes untouched.
-        count=std::min<uint16_t>(count,MaxNodes);
         for(uint16_t id=1;id<=count;++id){
           chain_device_type_t kind=CHAIN_UNKNOWN_TYPE_CODE;
           if(bus.getDeviceType(id,&kind,Timeout)!=CHAIN_OK){++errors;continue;}
@@ -62,7 +66,6 @@ void worker(void*){
             }
           }
         }
-      }
       rgbCount=nr;buzzerCount=nb;frame=0;
       // Never replay an old note just because a module has reconnected.
       portENTER_CRITICAL(&stateLock);tone=output.tone;portEXIT_CRITICAL(&stateLock);
@@ -91,7 +94,7 @@ void worker(void*){
   }
 }
 void publishFrame(){
-  uint16_t pixels[64];policy.frame(pixels);
+  uint16_t pixels[64];policy.frame(pixels,millis());
   portENTER_CRITICAL(&stateLock);
   if(memcmp(pixels,output.pixels,sizeof(pixels))){memcpy(output.pixels,pixels,sizeof(pixels));++output.frame;}
   portEXIT_CRITICAL(&stateLock);
@@ -128,8 +131,8 @@ void chainLoop(){
 }
 bool chainCommand(const String& c){
   if(c=="chain status"){
-    uint8_t brightness;portENTER_CRITICAL(&stateLock);brightness=output.brightness;portEXIT_CRITICAL(&stateLock);
-    Serial.printf("CHAIN_STATUS power=%u worker=%u rgb=%u buzzer=%u errors=%u brightness=%u quiet=%u\n",powered,workerReady,rgbCount.load(),buzzerCount.load(),errors.load(),brightness,detector.quiet);return true;
+    uint8_t brightness;uint32_t frame;portENTER_CRITICAL(&stateLock);brightness=output.brightness;frame=output.frame;portEXIT_CRITICAL(&stateLock);
+    Serial.printf("CHAIN_STATUS power=%u worker=%u rgb=%u buzzer=%u errors=%u brightness=%u quiet=%u nodes=%u probes=%u probe_status=%d pattern=%s frame=%lu\n",powered,workerReady,rgbCount.load(),buzzerCount.load(),errors.load(),brightness,detector.quiet,nodeCount.load(),probes.load(),probeStatus.load(),policy.active==dragon::Family::Count?"off":dragon::chainPattern(policy.active).key,(unsigned long)frame);return true;
   }
   if(c=="chain rescan"){rescan=true;Serial.println("CHAIN_OK rescan requested");return true;}
   if(c.startsWith("chain brightness ")){
@@ -140,15 +143,16 @@ bool chainCommand(const String& c){
   }
   if(c.startsWith("chain test ")){
     dragon::Family family=dragon::Family::Count;
-    if(c=="chain test axon")family=dragon::Family::Axon;
-    else if(c=="chain test camera")family=dragon::Family::Camera;
-    else if(c=="chain test tracker")family=dragon::Family::Tracker;
-    else if(c=="chain test alert")family=dragon::Family::Skimmer;
-    if(family==dragon::Family::Count){Serial.println("CHAIN_ERROR test axon|camera|tracker|alert");return true;}
+    for(unsigned i=0;i<unsigned(dragon::Family::Count);++i){
+      const auto& pattern=dragon::chainPattern(dragon::Family(i));
+      if(pattern.priority&&!strcmp(c.c_str()+11,pattern.key)){family=dragon::Family(i);break;}
+    }
+    if(c=="chain test alert")family=dragon::Family::Skimmer;
+    if(family==dragon::Family::Count){Serial.println("CHAIN_ERROR unknown detection pattern");return true;}
     if(detector.quiet){Serial.println("CHAIN_ERROR quiet mode");return true;}
     previewUntil=millis()+dragon::ChainAlertPolicy::Duration;
     policy.clear();policy.offer(family,millis(),true,true);publishFrame();audioBeep();
-    Serial.println("CHAIN_TEST queued; verify attached outputs");return true;
+    Serial.printf("CHAIN_TEST pattern=%s / %s; verify attached outputs\n",dragon::chainPattern(family).key,dragon::chainPattern(family).label);return true;
   }
   return false;
 }

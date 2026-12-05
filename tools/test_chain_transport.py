@@ -55,9 +55,10 @@ struct Chain{
  bool online=true,fail=false;unsigned probes=0,enumerations=0,lights=0,stops=0,brightness=0;
  std::vector<Frame> frames;std::vector<Note> notes;
  void begin(HardwareSerial*,unsigned baud,int rx,int tx){assert(baud==115200&&rx==17&&tx==18);}
- bool isDeviceConnected(unsigned id,unsigned timeout){assert(id==1&&timeout<=45);++probes;return online;}
+ // Some module chains answer enumeration but do not return a heartbeat.
+ bool isDeviceConnected(unsigned,unsigned){return false;}
  unsigned getEnumPleaseNum(){return 0;}
- chain_status_t getDeviceNum(uint16_t* n,unsigned){++enumerations;*n=3;return CHAIN_OK;}
+ chain_status_t getDeviceNum(uint16_t* n,unsigned timeout){assert(timeout<=45);++probes;++enumerations;*n=online?3:0;return online?CHAIN_OK:CHAIN_TIMEOUT;}
  chain_status_t getDeviceType(unsigned id,chain_device_type_t* type,unsigned){*type=id==1?CHAIN_RGB_TYPE_CODE:id==2?CHAIN_BUZZER_TYPE_CODE:CHAIN_UNKNOWN_TYPE_CODE;return CHAIN_OK;}
  chain_status_t setRGBMode(unsigned id,int,uint8_t* op,unsigned){assert(id==1);*op=1;return CHAIN_OK;}
  chain_status_t setBuzzerMode(unsigned id,int,uint8_t* op,unsigned){assert(id==2);*op=1;return CHAIN_OK;}
@@ -78,7 +79,7 @@ int main(){
  tick=[&]{
   chainLoop();
   if(fakeNow==110){assert(rgbCount==1&&buzzerCount==1);chainDetection(dragon::Family::Axon);captainTone(1500,500,40);}
-  if(fakeNow==150){assert(lit());assert(bus.frames.back().pixels[19]==0xfaa0);assert(bus.notes.size()==1&&bus.notes[0].hz==1500&&bus.notes[0].ms<=500&&bus.notes[0].ms>0);assert(M5.Speaker.notes==0);}
+  if(fakeNow==150){assert(lit());assert(bus.frames.back().pixels[16]==0xf800&&bus.frames.back().pixels[23]==0x001f);assert(bus.notes.size()==1&&bus.notes[0].hz==1500&&bus.notes[0].ms<=500&&bus.notes[0].ms>0);assert(M5.Speaker.notes==0);}
   if(fakeNow==210){detector.quiet=true;chainLoop();}
   if(fakeNow==240){assert(!lit()&&bus.stops>=2);detector.quiet=false;radioEnabled=false;chainCommand("chain test tracker");}
   if(fakeNow==300){assert(lit()&&!radioEnabled);}
@@ -89,6 +90,8 @@ int main(){
  };
  try{worker(nullptr);}catch(const Stop&){}
  assert(errors>0&&bus.probes-probesBeforeFailure<=2);
+ for(unsigned i=2;i<unsigned(dragon::Family::Count);++i){chainCommand(String("chain test ")+dragon::chainPattern(dragon::Family(i)).key);assert(policy.active==dragon::Family(i));}
+ chainCommand("chain test unknown");assert(policy.active==dragon::Family::Adult);
  puts("PASS production Chain power/discovery, unknown-node isolation, RGB/buzzer output, quiet/standby, preview, hotplug, stale-tone rejection and bounded retry");
 }
 '''

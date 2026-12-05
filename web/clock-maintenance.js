@@ -1,5 +1,5 @@
-import {readWearable} from './wearable-transfer.js?v=0.14.13-watch1';
-import {syncVerifiedClock} from './clock-verification.js?v=0.14.13-watch1';
+import {readWearable} from './wearable-transfer.js?v=0.14.13-captain1';
+import {syncVerifiedClock} from './clock-verification.js?v=0.14.13-captain1';
 
 // Called only while the granted USB connection is idle. Never infer current
 // time from an old timestamp; the computer supplies the present instant.

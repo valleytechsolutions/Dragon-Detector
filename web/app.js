@@ -1,24 +1,24 @@
-import {resourceSetup} from "./sd-resources.js?v=0.14.13-watch1";
-import {startRadarBackground} from './radar-background.js?v=0.14.13-watch1&ui=studio1';
-import {completeInstallSession,syncInstalledClock} from './install-clock.js?v=0.14.13-watch1';
-import {checkRelease,usbErrorText,installDiagnostics} from './install-checks.js?v=0.14.13-watch1';
-import {firmwareBase} from './release-source.js?v=0.14.13-watch1';
-import {createInstallCounter} from './install-counter.js?v=0.14.13-watch1';
-import {syncVerifiedClock,clockResultText} from './clock-verification.js?v=0.14.13-watch1';
-import {clockInstallDialogClass} from './clock-install-dialog.js?v=0.14.13-watch1';
+import {resourceSetup} from "./sd-resources.js?v=0.14.13-captain1";
+import {startRadarBackground} from './radar-background.js?v=0.14.13-captain1&ui=studio1';
+import {completeInstallSession,syncInstalledClock} from './install-clock.js?v=0.14.13-captain1';
+import {checkRelease,usbErrorText,installDiagnostics} from './install-checks.js?v=0.14.13-captain1';
+import {firmwareBase} from './release-source.js?v=0.14.13-captain1';
+import {createInstallCounter} from './install-counter.js?v=0.14.13-captain1';
+import {syncVerifiedClock,clockResultText} from './clock-verification.js?v=0.14.13-captain1';
+import {clockInstallDialogClass} from './clock-install-dialog.js?v=0.14.13-captain1';
 import {deviceQuery} from './device-query.js';
-import {readP4UpdateSlot} from './p4-install.js?v=0.14.13-watch1';
-import {BadgeSerial} from './serial.js?v=0.14.13-watch1';
-import {encodeBadge} from './badge-codec.js?v=0.14.13-watch1';
-import {uploadBadge} from './badge-transfer.js?v=0.14.13-watch1';
-import {boardProfiles,connectedProfile,supportsBadge} from './board-profiles.js?v=0.14.13-watch1';
-import {badgeTransform,fitBadgeZoom,panFromPointer,rescalePan,drawBadgeText} from './badge-editor.js?v=0.14.13-watch1';
-import {revealLocation} from './navigation.js?v=0.14.13-watch1&ui=studio2';
-import {parseBadgeInfo,hasClockTools} from './firmware-compat.js?v=0.14.13-watch1';
+import {readP4UpdateSlot} from './p4-install.js?v=0.14.13-captain1';
+import {BadgeSerial} from './serial.js?v=0.14.13-captain1';
+import {encodeBadge} from './badge-codec.js?v=0.14.13-captain1';
+import {uploadBadge} from './badge-transfer.js?v=0.14.13-captain1';
+import {boardProfiles,connectedProfile,supportsBadge} from './board-profiles.js?v=0.14.13-captain1';
+import {badgeTransform,fitBadgeZoom,panFromPointer,rescalePan,drawBadgeText} from './badge-editor.js?v=0.14.13-captain1';
+import {revealLocation} from './navigation.js?v=0.14.13-captain1&ui=studio2';
+import {parseBadgeInfo,hasClockTools} from './firmware-compat.js?v=0.14.13-captain1';
 
-import {setupWorkspaceTabs} from './workspace-tabs.js?v=0.14.13-watch1';
-import {createThemeStudio} from './theme-studio.js?v=0.14.13-watch1&ui=studio1';
-import {installPersonalTheme} from './theme-install.js?v=0.14.13-watch1';
+import {setupWorkspaceTabs} from './workspace-tabs.js?v=0.14.13-captain1';
+import {createThemeStudio} from './theme-studio.js?v=0.14.13-captain1&ui=studio1';
+import {installPersonalTheme} from './theme-install.js?v=0.14.13-captain1';
 
 setupWorkspaceTabs();
 revealLocation();
@@ -62,7 +62,7 @@ async function chooseBoard(next) {
   if (boardProfiles[board].guide) {
     const guide = document.createElement('a');
     guide.href = boardProfiles[board].guide;
-    guide.textContent = 'P4 beta capabilities and controls';
+    guide.textContent = board==='waveshare_p4_knob'?'P4 beta capabilities and controls':'Installation, controls and module setup';
     details.append(' ', guide);
   }
   $('board-watcher-setup').hidden=board!=='watcher';
@@ -92,7 +92,7 @@ async function chooseBoard(next) {
     const pack=resourceSetup(board,data);
     $('board-resource-setup').hidden=!pack;
     if(pack){$('resource-title').textContent=pack.title;$('resource-instructions').textContent=pack.instructions;$('resource-download').href=pack.path;$('resource-download').textContent=board==='waveshare_p4_knob'?'Download P4 microSD starter ZIP':'Download SD resource pack v1';}
-    $('board-status').textContent = `${data.version}${data.build_revision?' · '+data.build_revision:''}${board==='waveshare_c5_169'?' · C5 rectangular UI · physical check pending':board==='waveshare_143c'?' · Initial port — physical validation pending':board==='waveshare_206'?' · Full firmware · native rectangular UI':board==='guition_185_beta'?' · DISPLAY BETA 1 — physical compatibility unverified':board==='watcher'?' · BETA — SD capture/resources and RTC tested; touch and rotary confirmed':board==='waveshare_185b'?' · BETA — display/touch, SD captures and RTC restart verified; external GPS field testing pending':data.sdResources?' · SD RESOURCE BETA — hardware validation pending':board==='m5dial'?' · Dial v1.1 verified':board==='elecrow_21'?' · EXPERIMENTAL — initial hardware checks passed':board==='lilygo_175'?' · BETA — working baseline reported; new RTC/SD checks await hardware testing':boardProfiles[board].experimental?' · BETA — new SD/GPS features await field testing':''} · ${mode==='factory'?'Fresh installation replaces saved history, badges and BLE profiles.':board==='waveshare_c5_169'?'Update preserves files on this exact C5 1.69 profile, version 0.14.9 or newer. Use Fresh installation for the factory demo.':board==='waveshare_206'?'Update preserves files on this exact AMOLED 2.06 profile, version 0.14.9 or newer. Choose Fresh installation for factory firmware or another board profile.':board==='waveshare_143c'?'Update requires this exact 8 MB AMOLED 1.43C profile, version 0.14.7 or newer. Use Fresh installation for factory firmware or any other profile.':board==='waveshare_185b'?'Update requires this exact LCD 1.85B profile, version 0.14.1 or newer. Use Fresh installation for the factory demo or another firmware.':board==='waveshare'?'32 MB update preserves badge, history, settings and BLE profiles.':['waveshare_175','waveshare_175_gps'].includes(board)?'Update requires the exact selected non-C profile (1.75: 0.13.19+; 1.75-G GPS: 0.13.21+). Use Fresh installation for the factory demo or another firmware.':board==='elecrow_21'?'Update requires this exact Elecrow 2.1 rotary profile, version 0.13.20 or newer. Use Fresh installation for the factory demo or another firmware.':board==='lilygo_175'?'Update matches the provided 0.13.20 LILYGO 1.75 layout and this profile’s 0.13.25+ builds. Other firmware or another LILYGO size requires Fresh installation with its correct profile.':board==='watcher'?'Update requires this exact Watcher 0.13.29+ partition layout. Choose Fresh installation for Seeed factory firmware.':board==='m5dial'?'Update requires this Dial profile’s 0.13.26 or newer partition layout. Use Fresh installation for the factory demo or any other firmware.':board==='waveshare_lite'?'Update requires this exact Lite profile’s 0.9.4+ layout. For an older third-party port, choose Fresh installation unless its partitions have been verified.':board==='xiao_round'?'Update preserves files; requires this XIAO + Round Display profile’s 0.9.2 or newer 8 MB layout.':'Update preserves history, badges and settings; requires this board’s existing 0.3.x–0.13.x layout.'}`;
+    $('board-status').textContent = `${data.version}${data.build_revision?' · '+data.build_revision:''}${board==='chain_captain'?' · Initial release — display, buttons and Chain outputs checked':board==='waveshare_c5_169'?' · C5 rectangular UI · physical check pending':board==='waveshare_143c'?' · Initial port — physical validation pending':board==='waveshare_206'?' · Full firmware · native rectangular UI':board==='guition_185_beta'?' · DISPLAY BETA 1 — physical compatibility unverified':board==='watcher'?' · BETA — SD capture/resources and RTC tested; touch and rotary confirmed':board==='waveshare_185b'?' · BETA — display/touch, SD captures and RTC restart verified; external GPS field testing pending':data.sdResources?' · SD RESOURCE BETA — hardware validation pending':board==='m5dial'?' · Dial v1.1 verified':board==='elecrow_21'?' · EXPERIMENTAL — initial hardware checks passed':board==='lilygo_175'?' · BETA — working baseline reported; new RTC/SD checks await hardware testing':boardProfiles[board].experimental?' · BETA — new SD/GPS features await field testing':''} · ${mode==='factory'?'Fresh installation replaces saved history, badges and BLE profiles.':board==='chain_captain'?'Update preserves files on this exact Captain profile, version 0.14.13 or newer. Use Fresh installation for the factory demo or another board.':board==='waveshare_c5_169'?'Update preserves files on this exact C5 1.69 profile, version 0.14.9 or newer. Use Fresh installation for the factory demo.':board==='waveshare_206'?'Update preserves files on this exact AMOLED 2.06 profile, version 0.14.9 or newer. Choose Fresh installation for factory firmware or another board profile.':board==='waveshare_143c'?'Update requires this exact 8 MB AMOLED 1.43C profile, version 0.14.7 or newer. Use Fresh installation for factory firmware or any other profile.':board==='waveshare_185b'?'Update requires this exact LCD 1.85B profile, version 0.14.1 or newer. Use Fresh installation for the factory demo or another firmware.':board==='waveshare'?'32 MB update preserves badge, history, settings and BLE profiles.':['waveshare_175','waveshare_175_gps'].includes(board)?'Update requires the exact selected non-C profile (1.75: 0.13.19+; 1.75-G GPS: 0.13.21+). Use Fresh installation for the factory demo or another firmware.':board==='elecrow_21'?'Update requires this exact Elecrow 2.1 rotary profile, version 0.13.20 or newer. Use Fresh installation for the factory demo or another firmware.':board==='lilygo_175'?'Update matches the provided 0.13.20 LILYGO 1.75 layout and this profile’s 0.13.25+ builds. Other firmware or another LILYGO size requires Fresh installation with its correct profile.':board==='watcher'?'Update requires this exact Watcher 0.13.29+ partition layout. Choose Fresh installation for Seeed factory firmware.':board==='m5dial'?'Update requires this Dial profile’s 0.13.26 or newer partition layout. Use Fresh installation for the factory demo or any other firmware.':board==='waveshare_lite'?'Update requires this exact Lite profile’s 0.9.4+ layout. For an older third-party port, choose Fresh installation unless its partitions have been verified.':board==='xiao_round'?'Update preserves files; requires this XIAO + Round Display profile’s 0.9.2 or newer 8 MB layout.':'Update preserves history, badges and settings; requires this board’s existing 0.3.x–0.13.x layout.'}`;
     if(board==='waveshare_p4_knob'){
       const installation=mode==='factory'?'Fresh installation erases internal flash. Verify that your board is the ESP32-P4 revision 3.x model and back up saved files first.':'Update verifies the active slot on an existing P4 Dragon Detector install and preserves files and settings.';
       $('board-status').textContent=data.version+' · Hardware beta. Wi-Fi, Bluetooth LE and alternating reception were tested on one board. Field testing is in progress. '+installation;

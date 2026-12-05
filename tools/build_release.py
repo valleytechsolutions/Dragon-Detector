@@ -168,7 +168,7 @@ def build(board,skip):
             if board=='waveshare_185b':manifest['sdResources'].update(required=True,path='resources/dragon-resources-v1-20261103.zip')
         if board in ('waveshare_206','waveshare_c5_169'):manifest['build_revision']='Watch faces · December 2026'
         if board=='guition_185_beta':manifest.update(release_channel='beta',beta_iteration=1,hardware_validation='physically-unverified')
-        if board=='chain_captain':manifest.update(release_channel='development',build_revision='Chain Captain bring-up',hardware_validation='physically-unverified')
+        if board=='chain_captain':manifest.update(release_channel='development',build_revision='Chain Captain RGB alerts',hardware_validation='initial-hardware-checks-passed')
         (out/f'{mode}.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     # A merged factory image is also provided for esptool/M5Burner-style tools.
     args=['-m','esptool','--chip','esp32c5' if board=='waveshare_c5_169' else 'esp32s3','merge-bin','-o',str(out/'factory-0x0.bin')]
@@ -198,7 +198,7 @@ def build(board,skip):
     if board=='waveshare_206':metadata['hardware_validation']='display-rtc-sd-mp3-passive-radio-verified-touch-recorder-acceptance-pending'
     if board in ('waveshare_206','waveshare_c5_169'):metadata['build_revision']='watch-faces-20261204'
     if board=='waveshare_c5_169':metadata['hardware_validation']='prior-port-tested-updated-build-physical-check-pending'
-    if board=='chain_captain':metadata.update(release_channel='development',build_revision='chain-captain-bringup',hardware_validation='physically-unverified')
+    if board=='chain_captain':metadata.update(release_channel='development',build_revision='chain-captain-rgb-alerts',hardware_validation='initial-hardware-checks-passed')
     metadata['flash_size']=0x2000000 if board in ('waveshare_206','watcher','waveshare') else 0x800000 if board in ('waveshare_143c','m5dial','xiao_round') else 0x1000000
     metadata['memory']=flash_report(entries,(build/'firmware.bin').stat().st_size,metadata['flash_size'])
     (out/'memory-budget.json').write_text(json.dumps(metadata['memory'],indent=2)+'\n',encoding='utf-8')

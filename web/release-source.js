@@ -1,4 +1,4 @@
-import {knownFirmware,firmwareAtLeast} from './firmware-version.js?v=0.14.13-watch1';
+import {knownFirmware,firmwareAtLeast} from './firmware-version.js?v=0.14.13-captain1';
 
 const official='https://valleytechsolutions.github.io/Dragon-Detector-Flasher/';
 // Board updates retain the release engines and add the rectangular display work.
@@ -6,7 +6,7 @@ const watchUpdates=new Set(['waveshare_206','waveshare_c5_169']);
 const watchUpdateVersion='0.14.13';
 
 export async function firmwareBase(board,{fetchImpl=fetch,signal}={}){
-  if(board==='guition_185_beta'||board==='waveshare_p4_knob')return `firmware/${board}/`;
+  if(board==='chain_captain'||board==='guition_185_beta'||board==='waveshare_p4_knob')return `firmware/${board}/`;
   let response;
   try {response=await fetchImpl(`${official}catalog.json`,{cache:'no-cache',signal});}
   catch(error){if(signal?.aborted||!watchUpdates.has(board))throw error;return `firmware/${board}/`;}
