@@ -19,3 +19,11 @@ test('C5 manifests reject S3 binaries and preserve the existing storage offsets'
   m.builds[0].chipFamily='ESP32-S3';assert.throws(()=>validateManifest(m,'waveshare_c5_169','update'),/exact board/);
   assert.equal(p.filesystemOffset,0xc10000);assert.equal(p.width,240);assert.equal(p.height,280);
 });
+
+
+test('C5 retains Wi-Fi clock recovery, BLE tools and full application capabilities',async()=>{
+  const {hasWifiClock}=await import('../web/firmware-compat.js');
+  const {hasBleTools}=await import('../web/ble-tools.js');
+  const {hasFullLab,hasFullRecon}=await import('../web/lab-capabilities.js');
+  for(const capability of [hasWifiClock,hasBleTools,hasFullLab,hasFullRecon])assert.equal(capability('waveshare_c5_169','0.14.13'),true);
+});

@@ -29,7 +29,7 @@ export function hasWearableTools(version){return firmwareAtLeast(version,'0.9.0'
 export function hasRetainedClock(version){return firmwareAtLeast(version,'0.13.9');}
 export function hasHardwareClockCheck(version){return firmwareAtLeast(version,'0.13.10');}
 export function hasClockTools(board,version){return board==='waveshare_lite'?hasRetainedClock(version):hasWearableTools(version);}
-export function hasWifiClock(board,version){return ['waveshare_206','waveshare_p4_knob','waveshare_143c','guition_185_beta','waveshare_185b','watcher','lilygo_175','waveshare','waveshare_175','waveshare_175_gps','stopwatch','spotpear','xiao_round','elecrow_21'].includes(board)&&(board==='waveshare_206'?firmwareAtLeast(version,'0.14.9'):board==='waveshare_143c'?firmwareAtLeast(version,'0.14.7'):board==='guition_185_beta'?firmwareAtLeast(version,'0.14.2'):board==='waveshare_185b'?firmwareAtLeast(version,'0.14.1'):hasRetainedClock(version));}
+export function hasWifiClock(board,version){return ['waveshare_c5_169','waveshare_206','waveshare_p4_knob','waveshare_143c','guition_185_beta','waveshare_185b','watcher','lilygo_175','waveshare','waveshare_175','waveshare_175_gps','stopwatch','spotpear','xiao_round','elecrow_21'].includes(board)&&(board==='waveshare_206'?firmwareAtLeast(version,'0.14.9'):board==='waveshare_143c'?firmwareAtLeast(version,'0.14.7'):board==='guition_185_beta'?firmwareAtLeast(version,'0.14.2'):board==='waveshare_185b'?firmwareAtLeast(version,'0.14.1'):hasRetainedClock(version));}
 
 // Branded radar assets and indices 3..5 first shipped in 0.13.1.
 export function hasBrandedThemes(version){return firmwareAtLeast(version,'0.13.1');}
