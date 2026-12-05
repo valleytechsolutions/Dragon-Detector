@@ -11,10 +11,10 @@ from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
-parser.add_argument('--board',choices=('waveshare_206','waveshare_c5_169'),default='waveshare_206')
+parser.add_argument('--board',choices=('waveshare_206','waveshare_c5_169','chain_captain'),default='waveshare_206')
 args=parser.parse_args()
 board_define='-DBOARD_'+args.board.upper()
-work = root / ('.work/c5-watch-render' if args.board=='waveshare_c5_169' else '.work/waveshare206-render')
+work = root / ('.work/chain-watch-render' if args.board=='chain_captain' else '.work/c5-watch-render' if args.board=='waveshare_c5_169' else '.work/waveshare206-render')
 work.mkdir(parents=True, exist_ok=True)
 native = root / '.work/node-render/native'
 library = native / 'liblvgl.a'
@@ -162,7 +162,7 @@ int main(int argc,char** argv){
  puts("PASS native rectangular clocks and radar fields; full and 32-row tiles agree within one RGB565 level");
 }
 '''
-if args.board=='waveshare_c5_169':
+if args.board in ('waveshare_c5_169','chain_captain'):
     source=source.replace('#define F12 (&lv_font_montserrat_16)','#define F12 (&lv_font_montserrat_12)').replace('#define F16 (&lv_font_montserrat_20)','#define F16 (&lv_font_montserrat_16)').replace('#define F20 (&lv_font_montserrat_26)','#define F20 (&lv_font_montserrat_18)')
 (work/'render.cpp').write_text(source, encoding='utf-8')
 zig = [sys.executable, '-m', 'ziglang']
@@ -174,9 +174,9 @@ subprocess.run(zig+['cc', board_define, '-DLV_CONF_INCLUDE_SIMPLE', *includes,
                    '-c', str(root/'firmware/src/watch_digits.c'), '-o', str(font)], check=True)
 subprocess.run(zig+['cc', board_define, '-DLV_CONF_INCLUDE_SIMPLE', *includes, '-c', str(root/'firmware/src/ascii_fonts.c'), '-o', str(work/'ascii.o')], check=True)
 exe = work/'render.exe'
-subprocess.run(zig+['c++', board_define, '-DSCREEN_RES='+('240' if args.board=='waveshare_c5_169' else '410'), '-std=c++17', '-UNDEBUG', '-O2', '-DLV_CONF_INCLUDE_SIMPLE', *includes,
+subprocess.run(zig+['c++', board_define, '-DSCREEN_RES='+('240' if args.board in ('waveshare_c5_169','chain_captain') else '410'), '-std=c++17', '-UNDEBUG', '-O2', '-DLV_CONF_INCLUDE_SIMPLE', *includes,
                    str(work/'render.cpp'), str(font), str(root/'firmware/src/radar_logo.cpp'), str(root/'firmware/src/vlad_art.cpp'), str(work/'ascii.o'), str(library), '-o', str(exe)], check=True)
-for width,height in ((410,502),(502,410),(240,280),(280,240),(320,320)):
+for width,height in (((240,240),) if args.board=='chain_captain' else ((410,502),(502,410),(240,280),(280,240),(320,320))):
     subprocess.run([str(exe),str(work),str(width),str(height)], check=True)
 for path in work.glob('*.ppm'):
     Image.open(path).save(path.with_suffix('.png'))

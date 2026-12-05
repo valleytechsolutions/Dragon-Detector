@@ -48,6 +48,10 @@ static void buildClockWheels(){
     const int left=16+col*(width+8),top=std::max(151,lv_disp_get_ver_res(nullptr)/2-74);
     lv_obj_set_pos(caption,left,top);lv_obj_set_width(caption,width);
     lv_obj_set_pos(r,left,top+27);lv_obj_set_width(r,width);
+#elif defined(BOARD_CHAIN_CAPTAIN)
+    const int left=10+col*76;
+    lv_obj_set_pos(caption,left,83);lv_obj_set_width(caption,68);
+    lv_obj_set_pos(r,left,101);lv_obj_set_width(r,68);
 #elif defined(BOARD_WAVESHARE_C5_169)
     const int left=10+col*76;
     lv_obj_set_pos(caption,left,107);lv_obj_set_width(caption,68);

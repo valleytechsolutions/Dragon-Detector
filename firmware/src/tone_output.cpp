@@ -8,6 +8,10 @@
 // These boards have no configured speaker, codec or buzzer.
 bool toneOutputBegin(){return false;}
 void toneOutput(uint16_t,uint16_t,uint8_t){}
+#elif defined(BOARD_CHAIN_CAPTAIN)
+#include "chain_alerts.h"
+bool toneOutputBegin(){return captainAudioBegin();}
+void toneOutput(uint16_t hz,uint16_t ms,uint8_t volume){captainTone(hz,ms,volume);}
 #elif defined(BOARD_STOPWATCH)
 #include <M5Unified.h>
 bool toneOutputBegin(){return M5.Speaker.begin();}

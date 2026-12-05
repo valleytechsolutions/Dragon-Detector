@@ -10,11 +10,11 @@ import urllib.error
 import urllib.request
 import zipfile
 
-from build_release import BOARDS
+from build_release import BOARDS, DEVELOPMENT_BOARDS
 from fetch_p4_knob_carryover import contexts
 
 
-STABLE_BOARDS = tuple(board for board in BOARDS if not board.endswith('_beta'))
+STABLE_BOARDS = tuple(board for board in BOARDS if not board.endswith('_beta') and board not in DEVELOPMENT_BOARDS)
 RELEASES = 'https://github.com/valleytechsolutions/Dragon-Detector/releases/download'
 MAX_ASSET_BYTES = 25 * 1024 * 1024  # Cloudflare Pages also serves the original ZIP.
 MAX_IMAGE_BYTES = 32 * 1024 * 1024  # Largest stable board's physical flash.

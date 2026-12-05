@@ -1,5 +1,5 @@
 #pragma once
-#if defined(BOARD_CROWPANEL_21) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if defined(BOARD_CROWPANEL_21) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_CHAIN_CAPTAIN)
 #if defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB)
 // A knob beside a touch screen: keypad focus moves, and touch takes over input.
 #define ROTARY_TOUCH_UI 1
@@ -9,6 +9,9 @@
 bool uiP4ClockOwnsDial();
 bool uiP4TurnClock(int steps);
 bool uiP4DialInput(int steps,bool click);
+#endif
+#ifdef BOARD_CHAIN_CAPTAIN
+bool uiCaptainInput(int steps,bool click,bool back);
 #endif
 void rotaryUiBegin();
 void rotaryUiLoop();

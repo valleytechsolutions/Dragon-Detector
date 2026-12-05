@@ -15,7 +15,7 @@ using dragon::node::Core;
 using dragon::node::Phase;
 
 // Panel classes, matching the font sets in lv_conf.h.
-#if defined(BOARD_WAVESHARE_C5_169)
+#if (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 const lv_font_t* const NameFont=&lv_font_montserrat_18;
 const lv_font_t* const StatusFont=&lv_font_montserrat_12;
 const lv_font_t* const CountFont=&lv_font_montserrat_28;
@@ -41,7 +41,7 @@ const lv_font_t* const SmallFont=&lv_font_montserrat_12;
 // fonts that are large for their size, so their rows sit closer together and
 // clear of the lower curve of the glass.
 struct Rows{int16_t name,status,logo,count,label,stats,button,hint;};
-#if defined(BOARD_WAVESHARE_C5_169)
+#if (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 constexpr Rows Row={40,88,202,290,346,377,411,414};
 #elif defined(BOARD_XIAO_ROUND) || defined(BOARD_RADAR_LITE)
 constexpr Rows Row={58,93,208,295,339,363,394,392};
@@ -68,7 +68,7 @@ NodeScreenOptions options;
 NodeKind shownKind=NodeKind::None;
 float scale=1;
 lv_coord_t panel=466,markerRadius=228,markerWidth=5;
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
 lv_coord_t panelHeight=SCREEN_HEIGHT;
 int rowY(int y){return y*panelHeight/466;}
 #else
@@ -84,7 +84,7 @@ uint8_t scannedChannel=0;    // last channel scanned while linked; 0 before the 
 
 int nativeWidth=0,nativeHeight=0;
 int px(int units){return int(units*scale+(units>=0?.5f:-.5f));}
-#ifndef BOARD_WAVESHARE_C5_169
+#if !defined(BOARD_WAVESHARE_C5_169) && !defined(BOARD_CHAIN_CAPTAIN)
 int rowY(int y){return px(y);}
 #endif
 // Width the round glass leaves for a row spanning top..top+height, inside the
@@ -93,7 +93,7 @@ lv_coord_t room(int top,int height){
 #ifdef BOARD_WAVESHARE_206
   return nativeWidth-px(32);
 #endif
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
   return panel-22;
 #else
   const float r=panel/2.f,inner=r-px(16);
@@ -110,7 +110,7 @@ lv_obj_t* text(lv_obj_t* parent,const lv_font_t* font,uint32_t color,int y,int w
   lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);
   const lv_coord_t line=lv_font_get_line_height(font),fit=room(rowY(y),line);
   lv_label_set_long_mode(l,LV_LABEL_LONG_DOT);
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
   lv_obj_set_size(l,fit,line);
 #else
   lv_obj_set_size(l,px(width)<fit?px(width):fit,line);
@@ -163,7 +163,7 @@ void drawMarker(lv_event_t* e){
 #ifdef BOARD_WAVESHARE_206
   {lv_area_t a;lv_obj_get_coords(lv_event_get_target(e),&a);lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);d.bg_color=lv_color_hex(lastColor);d.radius=2;lv_draw_rect(lv_event_get_draw_ctx(e),&d,&a);return;}
 #endif
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
   lv_area_t area;
   lv_obj_get_coords(lv_event_get_target(e),&area);
   lv_draw_rect_dsc_t light;
@@ -186,7 +186,7 @@ void placeMarker(int16_t middle){
 #ifdef BOARD_WAVESHARE_206
   lv_obj_set_pos(w.marker,px(18)+middle*(nativeWidth-px(76))/359,nativeHeight-px(17));lv_obj_set_size(w.marker,px(40),px(4));return;
 #endif
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
   constexpr int inset=10,width=29;
   lv_obj_set_pos(w.marker,inset+middle*(panel-2*inset-width)/359,panelHeight-9);
   lv_obj_set_size(w.marker,width,3);
@@ -290,7 +290,7 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
 #ifdef BOARD_WAVESHARE_206
   const lv_coord_t height=lv_disp_get_ver_res(nullptr);
   panel=std::min(size,height);scale=float(panel)/466.f;
-#elif defined(BOARD_WAVESHARE_C5_169)
+#elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   const lv_coord_t height=panelHeight=lv_disp_get_ver_res(nullptr);
 #else
   const lv_coord_t height=size;
@@ -307,7 +307,7 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   w.ring=lv_obj_create(w.screen);
   lv_obj_remove_style_all(w.ring);lv_obj_set_size(w.ring,ring,height-2*px(5));lv_obj_center(w.ring);
   lv_obj_clear_flag(w.ring,LV_OBJ_FLAG_CLICKABLE);lv_obj_clear_flag(w.ring,LV_OBJ_FLAG_SCROLLABLE);
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
   lv_obj_set_style_radius(w.ring,6,0);
 #else
   lv_obj_set_style_radius(w.ring,LV_RADIUS_CIRCLE,0);
@@ -343,7 +343,7 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   lv_obj_set_style_img_recolor(w.logo,lv_color_hex(White),0);lv_obj_set_style_img_recolor_opa(w.logo,LV_OPA_COVER,0);
   #ifdef BOARD_WAVESHARE_206
   lv_obj_align(w.logo,LV_ALIGN_CENTER,0,(Row.logo-233)*height/466);
-#elif defined(BOARD_WAVESHARE_C5_169)
+#elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   lv_obj_align(w.logo,LV_ALIGN_CENTER,0,rowY(Row.logo)-height/2);
 #else
   lv_obj_align(w.logo,LV_ALIGN_CENTER,0,px(Row.logo-233));
@@ -369,8 +369,8 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   // focuses a child of the non-clickable content.
   if(options.exitButton){
     w.button=lv_btn_create(w.content);
-#ifdef BOARD_WAVESHARE_C5_169
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
     lv_obj_set_size(w.button,132,28);
 #else
     lv_obj_set_size(w.button,px(132),px(38));

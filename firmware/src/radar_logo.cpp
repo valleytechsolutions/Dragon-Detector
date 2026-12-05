@@ -49950,7 +49950,7 @@ static const uint8_t watch_skull_dagnazty_dark_pixels[]={
  lv_img_dsc_t watch_skull_dagnazty_dark = {{LV_IMG_CF_INDEXED_8BIT,0,0,56,60},4384,nullptr};
 #endif
 #endif
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 #if defined(BOARD_WAVESHARE_206)
 // Raw pixel CRC32: 8f439c15; bytes: 23424
 static const uint8_t rect_clock_valleytech_pixels[]={
@@ -50196,7 +50196,7 @@ static const uint8_t rect_clock_valleytech_pixels[]={
  lv_img_dsc_t rect_clock_valleytech = {{LV_IMG_CF_INDEXED_8BIT,0,0,25,29},1749,nullptr};
 #endif
 #endif
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 #if defined(BOARD_WAVESHARE_206)
 // Raw pixel CRC32: 54abbfc6; bytes: 26624
 static const uint8_t rect_clock_marauder_pixels[]={
@@ -50305,7 +50305,7 @@ static const uint8_t rect_clock_marauder_pixels[]={
  lv_img_dsc_t rect_clock_marauder = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
 #endif
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 #if defined(BOARD_WAVESHARE_206)
 // Raw pixel CRC32: afac45cd; bytes: 26624
 static const uint8_t rect_clock_biscuit_pixels[]={
@@ -50686,7 +50686,7 @@ static const uint8_t rect_clock_biscuit_pixels[]={
  lv_img_dsc_t rect_clock_biscuit = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
 #endif
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 #if defined(BOARD_WAVESHARE_206)
 // Raw pixel CRC32: eab9b2fe; bytes: 26624
 static const uint8_t rect_clock_toool_pixels[]={
@@ -51065,16 +51065,16 @@ static const PackedThemeLogo packedThemeLogos[]={
 #ifndef BOARD_RADAR_LITE
 {&watch_skull_dagnazty_dark,watch_skull_dagnazty_dark_pixels,sizeof(watch_skull_dagnazty_dark_pixels)},
 #endif
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 {&rect_clock_valleytech,rect_clock_valleytech_pixels,sizeof(rect_clock_valleytech_pixels)},
 #endif
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 {&rect_clock_marauder,rect_clock_marauder_pixels,sizeof(rect_clock_marauder_pixels)},
 #endif
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 {&rect_clock_biscuit,rect_clock_biscuit_pixels,sizeof(rect_clock_biscuit_pixels)},
 #endif
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 {&rect_clock_toool,rect_clock_toool_pixels,sizeof(rect_clock_toool_pixels)},
 #endif
 };

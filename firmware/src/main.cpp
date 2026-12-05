@@ -3,6 +3,7 @@
 #include "badusb_mode.h"
 #include <Arduino.h>
 #include "app.h"
+#include "chain_alerts.h"
 #ifdef BOARD_WAVESHARE_P4_KNOB
 #include "p4_radio.h"
 #endif
@@ -228,6 +229,9 @@ static void command(const String& c){
     return;}
 #ifndef BOARD_RADAR_LITE
   if(notebookCommand(c))return;
+#endif
+#ifdef BOARD_CHAIN_CAPTAIN
+  if(chainCommand(c))return;
 #endif
   if(reconCommand(c) || bleLabCommand(c) || badgeCommand(c) || wearableCommand(c) || detectorCommand(c) || audioCommand(c) || uiCommand(c))return;
   if(c=="status"){health();Serial.printf("SESSION %s\n",sessionPath.c_str());}

@@ -1,4 +1,5 @@
 #include "app.h"
+#include "chain_alerts.h"
 #include "background_radio.h"
 #include "flash_budget.h"
 #include "recon.h"
@@ -243,6 +244,7 @@ bool emitDetection(Contact& c,Family family,Confidence confidence,const char* ev
   auto key=contactKey(c);char detail[128];snprintf(detail,sizeof(detail),"%s%s%d dBm / %s",c.name,*c.name?" / ":"",c.rssi,evidence);
   addAlert(title,detail,c.mac,false,tag); // the ledgers decided: always its own row
   audioAlert(family);
+  chainDetection(family);
   if(family==Family::Axon)++axonAlertCount;
   // Keep the bubble readable; complete signature evidence stays in history,
   // the event log and contact details.

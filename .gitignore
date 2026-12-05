@@ -30,3 +30,5 @@ web/guides/
 /config.txt
 /wardriver.cfg
 /.pio-s3/
+/.pio-regression/
+/.pio-c5/

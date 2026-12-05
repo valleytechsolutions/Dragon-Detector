@@ -32,6 +32,7 @@
 #include "notifications.h"
 #include "ui_theme.h"
 #include "rotary_ui.h"
+#include "chain_alerts.h"
 #include "node_mode.h"
 #include "node_ui.h"
 #if BOARD_HAS_MIC
@@ -39,7 +40,7 @@
 #endif
 #include "usb_drive.h"
 #include <lvgl.h>
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
 #include <array>
 #endif
 #include <math.h>
@@ -64,7 +65,7 @@ extern lv_img_dsc_t radar_logo_awok,watch_logo_awok,radar_logo_baph,watch_logo_b
 #else
 #define S(v) ((v)*SCREEN_RES/360)
 #endif
-#if defined(BOARD_WAVESHARE_C5_169)
+#if (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 #define F12 (&lv_font_montserrat_12)
 #define F14 (&lv_font_montserrat_14)
 #define F16 (&lv_font_montserrat_16)
@@ -97,6 +98,9 @@ extern lv_img_dsc_t radar_logo_awok,watch_logo_awok,radar_logo_baph,watch_logo_b
 static const int CENTER=SCREEN_RES/2;
 #include "target_pages.h"
 enum Page {Boot,Radar,Menu,Devices,Details,Alerts,Channels,Files,Audio,Settings,About,Badge,Hunt,Detectors,History,HistoryDetail,Rules,Controls,Display,Diagnostics,Activity,RadarStyle,Stopwatch,Laps,Clock,ClockEdit,Orientation,FamilyColors,BleLab,Recon,Notebook,NotebookProbes,NotebookBle,NotebookDetail,ClockSettings,ClockWheels,Startup,BadUsb,Node,Recorder,Player,UsbDrive
+#ifdef BOARD_CHAIN_CAPTAIN
+  ,ChainModules
+#endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
   ,P4ActivityHub,P4Media=P4ActivityHub+2,P4Library,P4Channels,P4Beacons,P4Modes,P4BleLab,P4Profiles=P4BleLab+3
   ,P4GattPicker,P4Gatt,P4AdvertChanges,P4Sessions
@@ -106,7 +110,7 @@ static unsigned notebookPage=0,notebookRows=0;
 static dragon::DeviceKey notebookKeys[10];
 static dragon::notebook::Advert notebookSelection;
 static Page page=Boot,pending=Boot;
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 static Page watchReturnPage=Menu;
 #endif
 static lv_obj_t *root,*body,*statusLabel,*audioLabel,*audioMeter,*radar,*micBadge;
@@ -121,7 +125,7 @@ static dragon::RadarTapGesture radarGesture;
 static dragon::RadarPress radarPress;
 static uint32_t radarTouches=0,radarHits=0;
 static lv_obj_t* radarSummary=nullptr;
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
 static constexpr uint8_t DefaultRadarTheme=0;
 #else
 static constexpr uint8_t DefaultRadarTheme=1;
@@ -188,12 +192,12 @@ static int pageY(lv_obj_t* parent,int y){
   if(parent==root&&page!=Radar&&page!=Clock&&page!=Boot&&page!=Startup)
     return y*lv_disp_get_ver_res(nullptr)/360;
 #endif
-  #ifdef BOARD_WAVESHARE_C5_169
+  #if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
   if(parent==root&&page!=Clock&&page!=Stopwatch)return y*SCREEN_HEIGHT/360;
 #endif
   return S(y);
 }
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
 static void panelRow(lv_obj_t* parent,int& x,int& w){
   if(parent==root&&page!=Radar&&page!=Clock&&page!=Stopwatch&&x>=44&&x+w<=316){
     x=8+(x-44)*344/272;w=w*344/272;
@@ -219,7 +223,7 @@ if(wardriveUploadBusy()&&p!=Recon){wardriveUploadCancel();reconPage("wardrive-up
 if(wardriveBusy()&&p!=Recon){reconEndWardrive();pending=Recon;return;}
 #ifdef BOARD_WAVESHARE_206
 if(p==Clock)watchReturnPage=Menu;
-#elif defined(BOARD_WAVESHARE_C5_169)
+#elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 if(p==Clock&&page!=Clock&&page!=Boot&&page!=Startup)watchReturnPage=page;
 #endif
 if(p==Radar){recipeStop();reconStop();bleLabStop();}
@@ -283,7 +287,7 @@ static lv_obj_t* button(lv_obj_t* parent,const char* text,int x,int y,int w,int 
     lv_obj_set_width(t,lv_pct(100));
   }
 #endif
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
   lv_obj_set_height(b,pageY(parent,h));lv_obj_set_style_pad_all(b,3,0);lv_obj_set_width(t,S(w)-8);lv_obj_center(t);
 #endif
   return b;
@@ -321,8 +325,8 @@ void uiNotify(const char* text,const char* detail,const dragon::DeviceKey* key,b
   auto* message=label(notice,safe.c_str(),12,31,236,F12);lv_obj_set_height(message,S(30));lv_label_set_long_mode(message,LV_LABEL_LONG_DOT);
   if(key)button(notice,"HUNT",14,69,100,30,90);
   button(notice,"DISMISS",key?124:64,69,122,30,89);
-#ifdef BOARD_WAVESHARE_C5_169
-  lv_obj_set_pos(notice,6,164);lv_obj_set_size(notice,228,110);
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
+  lv_obj_set_pos(notice,6,SCREEN_HEIGHT-116);lv_obj_set_size(notice,228,110);
   lv_obj_set_pos(heading,8,6);lv_obj_set_width(heading,208);
   lv_obj_set_pos(message,8,29);lv_obj_set_size(message,208,36);
   for(unsigned i=0;i<lv_obj_get_child_cnt(notice);++i){auto* b=lv_obj_get_child(notice,i);if(!lv_obj_check_type(b,&lv_btn_class))continue;
@@ -381,7 +385,7 @@ static lv_obj_t* scrollBody(int y=91,int h=211){
 #ifdef BOARD_WAVESHARE_206
   lv_obj_set_x(o,16);lv_obj_set_width(o,lv_disp_get_hor_res(nullptr)-32);
   if(y==91&&h==211){lv_obj_set_y(o,90);lv_obj_set_height(o,lv_disp_get_ver_res(nullptr)-166);}
-#elif defined(BOARD_WAVESHARE_C5_169)
+#elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   lv_obj_set_pos(o,6,pageY(root,y));lv_obj_set_size(o,SCREEN_RES-12,pageY(root,h));
 #endif
   return o;
@@ -397,7 +401,7 @@ static void row(lv_obj_t* parent,const char* top,const char* bottom,int index,in
   lv_obj_set_pos(b,0,index*76);lv_obj_set_height(b,70);lv_obj_set_style_pad_all(b,12,0);
   lv_obj_set_width(heading,lv_pct(100));lv_obj_set_width(detail,lv_pct(100));
   lv_obj_set_y(detail,28);
-#elif defined(BOARD_WAVESHARE_C5_169)
+#elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   lv_obj_set_y(b,index*48);lv_obj_set_height(b,44);
   lv_obj_set_x(b,0);lv_obj_set_width(b,LV_PCT(100));
   lv_obj_set_style_pad_hor(b,6,0);
@@ -408,7 +412,7 @@ static void row(lv_obj_t* parent,const char* top,const char* bottom,int index,in
   lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);lv_obj_set_height(heading,S(19));lv_label_set_long_mode(detail,LV_LABEL_LONG_DOT);lv_obj_set_height(detail,S(17));
 #ifdef BOARD_WAVESHARE_206
   lv_obj_set_height(heading,24);lv_obj_set_height(detail,20);
-#elif defined(BOARD_WAVESHARE_C5_169)
+#elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   lv_obj_set_height(heading,18);lv_obj_set_height(detail,16);
 #endif
 }
@@ -668,7 +672,7 @@ static void build(){
 #ifdef BOARD_WAVESHARE_206
   watchLauncher.forget();
 #endif
-#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   if(page!=Clock)releaseRectangularClockArt();
 #endif
   nodeScreenClose();lv_obj_clean(root);lv_obj_set_style_bg_color(root,color(uiColors().bg),0);
@@ -690,6 +694,8 @@ static void build(){
     NodeScreenOptions options;options.exitButton=true;options.exited=nodeExited;
 #if defined(BOARD_WAVESHARE_P4_KNOB)
     options.keyHint="HOLD BOOT TO EXIT";options.keyHintShort="HOLD BOOT";   // BOOT is the knob's select key; touch EXIT works as on other boards
+#elif defined(BOARD_CHAIN_CAPTAIN)
+    options.keyHint="HOLD OK TO EXIT";options.keyHintShort="HOLD OK";
 #elif defined(BOARD_CROWPANEL_21) || defined(BOARD_WATCHER)
     options.keyHint="HOLD KNOB TO EXIT";options.keyHintShort="HOLD KNOB";   // a knob click only shows this; touch EXIT works as on other boards
 #endif
@@ -709,7 +715,7 @@ static void build(){
   }else if(page==Radar){
     radar=lv_obj_create(root);lv_obj_remove_style_all(radar);lv_obj_set_pos(radar,0,0);lv_obj_set_size(radar,SCREEN_RES,RadarHeight);lv_obj_clear_flag(radar,LV_OBJ_FLAG_SCROLLABLE|LV_OBJ_FLAG_SCROLL_CHAIN);lv_obj_add_flag(radar,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_PRESS_LOCK);
     lv_obj_add_event_cb(radar,radarDraw,LV_EVENT_DRAW_MAIN,nullptr);lv_obj_add_event_cb(radar,radarTap,LV_EVENT_PRESSED,nullptr);lv_obj_add_event_cb(radar,radarTap,LV_EVENT_CLICKED,nullptr);lv_obj_add_event_cb(radar,radarTap,LV_EVENT_PRESS_LOST,nullptr);
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
     if(const auto* source=radarLogo(radarTheme);source&&source->header.w&&source->header.h){
       auto* logo=lv_img_create(root);lv_img_set_src(logo,source);
       const int longSide=std::max<int>(source->header.w,source->header.h);
@@ -739,15 +745,15 @@ static void build(){
     auto* targets=button(root,"TARGETS",90,301,90,32,96);
     auto* tools=button(root,"TOOLS",187,301,78,32,2);
     auto* quiet=button(root,detector.quiet?LV_SYMBOL_MUTE:LV_SYMBOL_VOLUME_MAX,270,257,38,34,97);
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
     lv_obj_set_pos(statusLabel,42,11);lv_obj_set_width(statusLabel,154);
     lv_label_set_long_mode(statusLabel,LV_LABEL_LONG_DOT);lv_obj_set_height(statusLabel,19);
     lv_obj_set_pos(radarActivity,35,40);lv_obj_set_width(radarActivity,170);
-    lv_obj_set_pos(radarSummary,26,196);lv_obj_set_size(radarSummary,188,34);
-    lv_obj_set_pos(trackingLabel,32,229);lv_obj_set_width(trackingLabel,176);legible(trackingLabel);
+    lv_obj_set_pos(radarSummary,26,SCREEN_HEIGHT-84);lv_obj_set_size(radarSummary,188,34);
+    lv_obj_set_pos(trackingLabel,32,SCREEN_HEIGHT-51);lv_obj_set_width(trackingLabel,176);legible(trackingLabel);
     setHidden(trackingLabel,true);
-    lv_obj_set_pos(targets,6,245);
-    lv_obj_set_pos(tools,122,245);
+    lv_obj_set_pos(targets,6,SCREEN_HEIGHT-35);
+    lv_obj_set_pos(tools,122,SCREEN_HEIGHT-35);
     for(auto* b:{targets,tools}){
       lv_obj_set_size(b,112,30);
       auto* caption=lv_obj_get_child(b,0);lv_obj_set_width(caption,104);lv_obj_center(caption);
@@ -786,7 +792,7 @@ static void build(){
       for(auto* o:{statusLabel,radarActivity}){lv_obj_set_style_bg_color(o,color(plate),0);lv_obj_set_style_bg_opa(o,LV_OPA_80,0);lv_obj_set_style_border_color(o,color(hair),0);lv_obj_set_style_border_opa(o,90,0);lv_obj_set_style_border_width(o,1,0);lv_obj_set_style_radius(o,S(10),0);lv_obj_set_style_pad_ver(o,1,0);}
       for(auto* b:{targets,tools,quiet}){lv_obj_set_style_bg_color(b,color(plate),0);lv_obj_set_style_border_color(b,color(hair),0);lv_obj_set_style_border_opa(b,140,0);}
     }
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
     if(radarTheme==0){
       for(auto* control:{targets,tools,quiet,statusLabel}){
         lv_obj_set_style_bg_color(control,color(theme.panel),0);
@@ -813,7 +819,7 @@ static void build(){
 #endif
       const int padding=S(5);
       lv_obj_set_style_pad_hor(b,padding,0);
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
       auto* tabLabel=lv_obj_get_child(b,0);lv_obj_set_style_text_font(tabLabel,uiFont(F12),0);lv_obj_center(tabLabel);
 #endif
       auto* caption=lv_obj_get_child(b,0);
@@ -1127,12 +1133,22 @@ static void build(){
     row(body,"Customize with USB web UI","RTTTL editor beside Badge Studio",n++,95);
     row(body,"Stop current sound","Quiet mode mutes automatic feedback",n++,34);
     }
+#ifdef BOARD_CHAIN_CAPTAIN
+  }else if(page==ChainModules){
+    title("CHAIN MODULES");body=scrollBody();int n=0;
+    row(body,"Connection status",chainSummary().c_str(),n++,8101);
+    String light=String("Current: ")+chainBrightness()+"% / OK to change";
+    row(body,"Matrix brightness",light.c_str(),n++,8102);
+    row(body,"Test body-camera alert","Gold camera symbol and current alert sound",n++,8103);
+    row(body,"Test tracker alert","Cyan marker and current alert sound",n++,8104);
+    row(body,"Sound settings","Tests respect quiet mode and sound level",n++,31);
+#endif
   }else if(page==Settings){
     title("SETTINGS");body=scrollBody();int n=0;
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
     lv_obj_set_y(lv_obj_get_child(root,0),10);
-    lv_obj_set_y(lv_obj_get_child(root,1),246);
-    lv_obj_set_y(body,42);lv_obj_set_height(body,196);
+    lv_obj_set_y(lv_obj_get_child(root,1),SCREEN_HEIGHT-34);
+    lv_obj_set_y(body,42);lv_obj_set_height(body,SCREEN_HEIGHT-84);
 #endif
     row(body,"Time","Set hours, minutes and AM / PM",n++,160);
     row(body,"Date","Set month, day and year",n++,162);
@@ -1145,6 +1161,9 @@ static void build(){
     row(body,"Theme & radar labels",radarThemeNames[radarTheme],n++,117);
     if(audioReady()){String sound=String("Sound level: ")+dragon::audioLevelLabel(audioLevel());row(body,sound.c_str(),"Tap: Silent / Medium / High",n++,85);}
     row(body,"Audio & hunt tones","Sound level, target focus and RTTTL alerts",n++,31);
+#ifdef BOARD_CHAIN_CAPTAIN
+    row(body,"Chain modules","RGB matrix, buzzer and output tests",n++,8100);
+#endif
     row(body,"Detection filters","Radar families / audible alert threshold",n++,61);
 #ifndef BOARD_WAVESHARE_P4_KNOB
     row(body,activeBle?"BLE scan: ACTIVE":"BLE scan: PASSIVE",activeBle?"Requests scan-response names; transmits":"Listen only; tap for scan-response names",n++,98);
@@ -1383,6 +1402,13 @@ static void runAction(int id){
     case 160:clockTab(0);break;
     case 162:clockTab(1);break;
     case 163:clockTab(2);break;
+#ifdef BOARD_CHAIN_CAPTAIN
+    case 8100:go(ChainModules);break;
+    case 8101:chainCommand("chain rescan");uiNotify("CHAIN MODULES",chainSummary().c_str(),nullptr,false);break;
+    case 8102:{auto b=chainBrightness();chainCommand(String("chain brightness ")+(b==0?10:b<=10?25:b<=25?50:0));go(ChainModules);page=Boot;break;}
+    case 8103:chainCommand("chain test axon");break;
+    case 8104:chainCommand("chain test tracker");break;
+#endif
     case 164:go(Settings);break;
     case 171:configureClockOffset(editOffset);clockTab(2,true);break;
     case 130:go(Stopwatch);break;
@@ -1600,7 +1626,16 @@ void uiP4ReadPointer(lv_indev_data_t* data,p4ui::PointerFrame (*readPhysical)())
   data->point.x=raw.x;data->point.y=raw.y;
 }
 #endif
-#if defined(BOARD_CROWPANEL_21) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if defined(BOARD_CROWPANEL_21) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_CHAIN_CAPTAIN)
+#ifdef BOARD_CHAIN_CAPTAIN
+bool uiCaptainInput(int steps,bool click,bool back){
+  if(page!=pending || resetBox || clockPrompt || notice)return false;
+  if(back){go(page==Radar?Menu:Radar);return true;}
+  if(page==Clock){if(steps)chooseWatch(steps);if(click)go(Menu);return true;}
+  if(page==Badge){if(click)go(Menu);return true;}
+  return false;
+}
+#endif
 lv_obj_t* uiRotaryScope(){return resetBox?resetBox:clockPrompt?clockPrompt:notice?notice:root;}
 #ifdef ROTARY_TOUCH_UI
 bool uiRotaryOpenMenu(){if(nodeKey("rotary"))return true;if(resetBox||clockPrompt||notice)return false;
@@ -1710,7 +1745,7 @@ void uiBegin(){
   pageAt=millis();
 }
 void uiLoop(){
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
   // A tap can change pages before the radar starts another paint.
   ++radarPass;lv_timer_handler();
 #endif
@@ -1826,7 +1861,7 @@ void uiLoop(){
 #endif
         snprintf(primary,sizeof(primary),"%s / %d dBm",titleText,c.rssi);setTextColor(trackingLabel,familyColor(c.match.family));}else{strlcpy(primary,reconMode()==dragon::ReconMode::Radar?"":dragon::reconModes[unsigned(reconMode())].name,sizeof(primary));setTextColor(trackingLabel,radarPalette(radarTheme).text);}setText(trackingLabel,primary);}
       if(locksport()&&trackingLabel){if(trackedContact>=0)setTextColor(trackingLabel,familyColor(contacts[trackedContact].match.family));setBgColor(trackingLabel,(radarPrimary>=0||trackedContact>=0)?dragon::RadarLabelBackground:locksportBg());if(lv_obj_get_style_bg_opa(trackingLabel,0)!=LV_OPA_COVER){lv_obj_set_style_bg_opa(trackingLabel,LV_OPA_COVER,0);lv_obj_set_style_radius(trackingLabel,S(5),0);}}
-#ifdef BOARD_WAVESHARE_C5_169
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
       if(trackingLabel)setHidden(trackingLabel,!*lv_label_get_text(trackingLabel));
 #endif
       // Live: heard within RadarLiveMs. Recent: every other plotted contact.
@@ -1919,14 +1954,14 @@ void uiLoop(){
     }
     if(page==Audio && audioLabel){auto s=audioStatus();String text=String(s.mode==AudioMode::Recording?"RECORDING":s.mode==AudioMode::Playing?"PLAYING":s.mode==AudioMode::Error?"ERROR":"READY")+"  "+s.seconds+"s  Vol "+s.volume+"%\n"+s.message;lv_label_set_text(audioLabel,text.c_str());lv_bar_set_value(audioMeter,s.peak,LV_ANIM_OFF);}
   }
-#if defined(BOARD_CROWPANEL_21) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if defined(BOARD_CROWPANEL_21) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_CHAIN_CAPTAIN)
   rotaryUiLoop();
 #endif
 #ifdef BOARD_WAVESHARE_185B
   // A tap arriving during the page update should not wait through its paint.
   if(page==pending&&waveshare185bServicePointer()&&page!=pending)build();
 #endif
-#ifndef BOARD_WAVESHARE_C5_169
+#if !defined(BOARD_WAVESHARE_C5_169) && !defined(BOARD_CHAIN_CAPTAIN)
   ++radarPass;lv_timer_handler();
 #endif
 }

@@ -1,4 +1,4 @@
-#if defined(BOARD_CROWPANEL_21) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if defined(BOARD_CROWPANEL_21) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_CHAIN_CAPTAIN)
 #include "app.h"
 #include "rotary_ui.h"
 #include "rotary_input.h"
@@ -40,6 +40,9 @@ lv_obj_t* dialog(lv_obj_t* obj){
 bool selectable(lv_obj_t* obj){
   return lv_obj_has_flag(obj,LV_OBJ_FLAG_CLICKABLE)&&
     (lv_obj_check_type(obj,&lv_btn_class)||lv_obj_check_type(obj,&lv_btnmatrix_class)||
+#ifdef BOARD_CHAIN_CAPTAIN
+     lv_obj_check_type(obj,&lv_keyboard_class)||
+#endif
      lv_obj_check_type(obj,&lv_roller_class)||lv_obj_check_type(obj,&lv_dropdown_class)||
      lv_obj_check_type(obj,&lv_slider_class)||lv_obj_check_type(obj,&lv_switch_class)||
      lv_obj_check_type(obj,&lv_checkbox_class)||lv_obj_check_type(obj,&lv_textarea_class));
@@ -120,6 +123,12 @@ void rotaryUiInput(int steps,bool click,bool back){
   }
   if(!click && !back && uiP4TurnClock(steps)){
     cancelEncoder();
+    return;
+  }
+#endif
+#ifdef BOARD_CHAIN_CAPTAIN
+  if(uiCaptainInput(steps,click,back)){
+    navigation.clear();pendingClicks=0;releasing=false;lv_group_set_editing(group,false);
     return;
   }
 #endif

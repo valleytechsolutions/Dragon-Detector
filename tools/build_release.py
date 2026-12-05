@@ -5,6 +5,8 @@ from flash_budget import report as flash_report
 ROOT=Path(__file__).resolve().parents[1]
 BOARDS={'waveshare_c5_169':('Waveshare ESP32-C5-Touch-LCD-1.69','spotpear'),'waveshare_206':('Waveshare ESP32-S3-Touch-AMOLED-2.06','waveshare-amoled-206'),'waveshare_143c':('Waveshare ESP32-S3-Touch-AMOLED-1.43C','waveshare-amoled-143c'),'guition_185_beta':('Guition / Surenoo JC3636W518 Beta 1','spotpear'),'waveshare_185b':('Waveshare ESP32-S3-Touch-LCD-1.85B','waveshare-lcd-185b'),'watcher':('Seeed SenseCAP Watcher','seeed-watcher'),'m5dial':('M5Stack Dial','m5stack-dial'),'lilygo_175':('LilyGo T-Display-S3-AMOLED-1.75','lilygo-amoled-175'),'elecrow_21':('Elecrow CrowPanel 2.1 Rotary','elecrow-rotary-21'),'waveshare_175_gps':('Waveshare ESP32-S3-Touch-AMOLED-1.75-G','waveshare-amoled-175'),'waveshare_175':('Waveshare ESP32-S3-Touch-AMOLED-1.75','waveshare-amoled-175'),'spotpear':('Spotpear JC3636W518','spotpear'),'waveshare':('Waveshare ESP32-S3-Touch-AMOLED-1.75C','waveshare-amoled'),'stopwatch':('M5Stack StopWatch C152','m5stack-stopwatch'),'xiao_round':('Seeed XIAO ESP32-S3 + Round Display','xiao-round'),'waveshare_lite':('Waveshare ESP32-S3-LCD-1.28 Lite','waveshare-lite')}
 VERSION=re.search(r'#define DRAGON_VERSION "([0-9.]+)"',(ROOT/'firmware/include/dragon_version.h').read_text()).group(1)
+BOARDS['chain_captain']=('M5Stack Chain Captain C160','m5stack-chain-captain')
+DEVELOPMENT_BOARDS=('chain_captain',)
 
 def run(*args):subprocess.run([sys.executable,*args],cwd=ROOT,check=True)
 def build(board,skip):
@@ -33,6 +35,10 @@ def build(board,skip):
     shutil.copyfile(ROOT/'docs/licenses/Montserrat-OFL.txt',out/'FONT-LICENSE.txt')
     shutil.copyfile(ROOT/'docs/licenses/Unscii-NOTICE.txt',out/'ASCII-FONT-NOTICE.txt')
     shutil.copyfile(ROOT/'docs/licenses/ESP32DualBandWardriver-LICENSE.txt',out/'ESP32DualBandWardriver-LICENSE.txt')
+    if board=='chain_captain':
+        shutil.copyfile(ROOT/'hardware/m5stack-chain-captain/README.md',out/'BOARD-STATUS.txt')
+        for file in (ROOT/'third_party/m5stack-chain').iterdir():
+            if file.is_file():shutil.copyfile(file,out/file.name)
     if board=='waveshare_206':
         (out/'BOARD-STATUS.txt').write_text(
             f'Dragon Detector {VERSION} for Waveshare ESP32-S3-Touch-AMOLED-2.06.\n'
@@ -162,6 +168,7 @@ def build(board,skip):
             if board=='waveshare_185b':manifest['sdResources'].update(required=True,path='resources/dragon-resources-v1-20261103.zip')
         if board in ('waveshare_206','waveshare_c5_169'):manifest['build_revision']='Watch faces · December 2026'
         if board=='guition_185_beta':manifest.update(release_channel='beta',beta_iteration=1,hardware_validation='physically-unverified')
+        if board=='chain_captain':manifest.update(release_channel='development',build_revision='Chain Captain bring-up',hardware_validation='physically-unverified')
         (out/f'{mode}.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     # A merged factory image is also provided for esptool/M5Burner-style tools.
     args=['-m','esptool','--chip','esp32c5' if board=='waveshare_c5_169' else 'esp32s3','merge-bin','-o',str(out/'factory-0x0.bin')]
@@ -191,6 +198,7 @@ def build(board,skip):
     if board=='waveshare_206':metadata['hardware_validation']='display-rtc-sd-mp3-passive-radio-verified-touch-recorder-acceptance-pending'
     if board in ('waveshare_206','waveshare_c5_169'):metadata['build_revision']='watch-faces-20261204'
     if board=='waveshare_c5_169':metadata['hardware_validation']='prior-port-tested-updated-build-physical-check-pending'
+    if board=='chain_captain':metadata.update(release_channel='development',build_revision='chain-captain-bringup',hardware_validation='physically-unverified')
     metadata['flash_size']=0x2000000 if board in ('waveshare_206','watcher','waveshare') else 0x800000 if board in ('waveshare_143c','m5dial','xiao_round') else 0x1000000
     metadata['memory']=flash_report(entries,(build/'firmware.bin').stat().st_size,metadata['flash_size'])
     (out/'memory-budget.json').write_text(json.dumps(metadata['memory'],indent=2)+'\n',encoding='utf-8')
@@ -221,4 +229,4 @@ def build(board,skip):
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--board',choices=BOARDS,action='append');parser.add_argument('--skip-build',action='store_true');args=parser.parse_args()
-    for board in args.board or [name for name in BOARDS if not name.endswith('_beta')]:build(board,args.skip_build)
+    for board in args.board or [name for name in BOARDS if not name.endswith('_beta') and name not in DEVELOPMENT_BOARDS]:build(board,args.skip_build)

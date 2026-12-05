@@ -9,7 +9,17 @@
 #define BTN_PIN 0
 #endif
 
-#if defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_CHAIN_CAPTAIN)
+#define BOARD_NAME "M5Stack Chain Captain C160"
+#define SCREEN_RES 240
+#define SCREEN_WIDTH 240
+#define SCREEN_HEIGHT 240
+#define BOARD_RECTANGULAR 1
+#define BOARD_HAS_AUDIO 0 // M5Unified owns the codec; do not initialize a second I2S driver.
+#define BOARD_HAS_SD 0
+#define CHAIN_RX 17
+#define CHAIN_TX 18
+#elif defined(BOARD_WAVESHARE_C5_169)
 #define BOARD_NAME "Waveshare ESP32-C5-Touch-LCD-1.69"
 #define SCREEN_RES 240
 #define SCREEN_WIDTH 240

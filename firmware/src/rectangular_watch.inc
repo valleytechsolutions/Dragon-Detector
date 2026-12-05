@@ -32,6 +32,9 @@ static void rectangularWatch(lv_draw_ctx_t* ctx,WatchPalette p,const dragon::Cal
   const int w=lv_disp_get_hor_res(nullptr),h=lv_disp_get_ver_res(nullptr);
   auto l=dragon::rectangularClockLayout(w,h,p.analog);
   if(watchFace==40&&!l.landscape){l.time.x=w/5;l.time.w=w*3/5;}
+#ifdef BOARD_CHAIN_CAPTAIN
+  if(p.analog)l.date.y=l.cy+l.unit*(watchFace==23?29:23)/100;
+#endif
   const auto* small=rectangularFont(l.unit,true);const auto* textFont=rectangularFont(l.unit);
   const bool seconds=!personal||(custom.flags&1),dateVisible=!personal||(custom.flags&2);
   const int hour=personal&&!(custom.flags&4)?dragon::hour12(d.hour):d.hour;
