@@ -32,3 +32,11 @@ test('Captain installation rejects other board packages and protects its storage
   assert.match(html,/<option value="chain_captain">/);
   assert.match(html,/chain-captain-dev-kit-esp32-s3/);
 });
+
+ test('Captain badges use the whole square without circular cropping',async()=>{
+  const {fitBadgeZoom,badgeTextLayout}=await import('../web/badge-editor.js');
+  assert.equal(boardProfiles.chain_captain.shape,'square');
+  assert.equal(fitBadgeZoom(500,500,240,0,240,false),1);
+  assert.ok(fitBadgeZoom(500,500,240)<1);
+  for(const yPercent of [10,50,90])assert.equal(badgeTextLayout('CAPTAIN',240,{yPercent,circular:false})[0].maxWidth,216);
+});
