@@ -70,7 +70,7 @@ rectangular_sources={'rect_clock_valleytech':'media/theme-logos/valleytech.png',
  'rect_clock_toool':'media/theme-logos/toool.png'}
 logos += list(rectangular_sources.items())
 for name,path in logos:
-    if name in rectangular_sources:lines.append('#ifdef BOARD_WAVESHARE_206')
+    if name in rectangular_sources:lines.append('#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)')
     source=Image.open(root/path).convert('RGBA')
     if path.endswith('mcnally-source.webp'):
         # The supplied product photo contains the original square artwork at
@@ -202,7 +202,7 @@ for name,path in logos:
 lines += ['struct PackedThemeLogo {lv_img_dsc_t* image; const uint8_t* bytes; size_t length;\n#ifdef BOARD_M5DIAL\nunsigned format=image->header.cf;\n#endif\n};','static const PackedThemeLogo packedThemeLogos[]={']
 for name,_ in logos:
     if name=='radar_logo':continue
-    if name in rectangular_sources:lines.append('#ifdef BOARD_WAVESHARE_206')
+    if name in rectangular_sources:lines.append('#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)')
     if name.startswith('watch_') and name not in ('watch_logo_hackazillarex','watch_logo_m33k','watch_logo_capsule','watch_logo_sparrows','watch_logo_dzaz','watch_logo_can_commander','watch_logo_ogg','watch_logo_xombi','watch_logo_muldersrevenge','watch_logo_mitm','watch_logo_vp','watch_lock_vp','watch_logo_argyle','watch_logo_llt','watch_logo_moki','watch_logo_delta44','watch_dial_delta44'):lines.append('#ifndef BOARD_RADAR_LITE')
     lines.append(f'{{&{name},{name}_pixels,sizeof({name}_pixels)}},')
     if name in rectangular_sources:lines.append('#endif')

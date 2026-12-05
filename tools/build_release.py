@@ -3,7 +3,7 @@ from pathlib import Path
 import argparse, csv, hashlib, json, os, re, shutil, subprocess, sys, zipfile
 from flash_budget import report as flash_report
 ROOT=Path(__file__).resolve().parents[1]
-BOARDS={'waveshare_206':('Waveshare ESP32-S3-Touch-AMOLED-2.06','waveshare-amoled-206'),'waveshare_143c':('Waveshare ESP32-S3-Touch-AMOLED-1.43C','waveshare-amoled-143c'),'guition_185_beta':('Guition / Surenoo JC3636W518 Beta 1','spotpear'),'waveshare_185b':('Waveshare ESP32-S3-Touch-LCD-1.85B','waveshare-lcd-185b'),'watcher':('Seeed SenseCAP Watcher','seeed-watcher'),'m5dial':('M5Stack Dial','m5stack-dial'),'lilygo_175':('LilyGo T-Display-S3-AMOLED-1.75','lilygo-amoled-175'),'elecrow_21':('Elecrow CrowPanel 2.1 Rotary','elecrow-rotary-21'),'waveshare_175_gps':('Waveshare ESP32-S3-Touch-AMOLED-1.75-G','waveshare-amoled-175'),'waveshare_175':('Waveshare ESP32-S3-Touch-AMOLED-1.75','waveshare-amoled-175'),'spotpear':('Spotpear JC3636W518','spotpear'),'waveshare':('Waveshare ESP32-S3-Touch-AMOLED-1.75C','waveshare-amoled'),'stopwatch':('M5Stack StopWatch C152','m5stack-stopwatch'),'xiao_round':('Seeed XIAO ESP32-S3 + Round Display','xiao-round'),'waveshare_lite':('Waveshare ESP32-S3-LCD-1.28 Lite','waveshare-lite')}
+BOARDS={'waveshare_c5_169':('Waveshare ESP32-C5-Touch-LCD-1.69','spotpear'),'waveshare_206':('Waveshare ESP32-S3-Touch-AMOLED-2.06','waveshare-amoled-206'),'waveshare_143c':('Waveshare ESP32-S3-Touch-AMOLED-1.43C','waveshare-amoled-143c'),'guition_185_beta':('Guition / Surenoo JC3636W518 Beta 1','spotpear'),'waveshare_185b':('Waveshare ESP32-S3-Touch-LCD-1.85B','waveshare-lcd-185b'),'watcher':('Seeed SenseCAP Watcher','seeed-watcher'),'m5dial':('M5Stack Dial','m5stack-dial'),'lilygo_175':('LilyGo T-Display-S3-AMOLED-1.75','lilygo-amoled-175'),'elecrow_21':('Elecrow CrowPanel 2.1 Rotary','elecrow-rotary-21'),'waveshare_175_gps':('Waveshare ESP32-S3-Touch-AMOLED-1.75-G','waveshare-amoled-175'),'waveshare_175':('Waveshare ESP32-S3-Touch-AMOLED-1.75','waveshare-amoled-175'),'spotpear':('Spotpear JC3636W518','spotpear'),'waveshare':('Waveshare ESP32-S3-Touch-AMOLED-1.75C','waveshare-amoled'),'stopwatch':('M5Stack StopWatch C152','m5stack-stopwatch'),'xiao_round':('Seeed XIAO ESP32-S3 + Round Display','xiao-round'),'waveshare_lite':('Waveshare ESP32-S3-LCD-1.28 Lite','waveshare-lite')}
 VERSION=re.search(r'#define DRAGON_VERSION "([0-9.]+)"',(ROOT/'firmware/include/dragon_version.h').read_text()).group(1)
 
 def run(*args):subprocess.run([sys.executable,*args],cwd=ROOT,check=True)
@@ -15,10 +15,12 @@ def build(board,skip):
     partition=ROOT/'hardware'/BOARDS[board][1]/'partitions.csv'
     entries={row[0].strip():row for row in csv.reader(partition.read_text().splitlines()) if row and not row[0].startswith('#')}
     app_offset=int(entries['app0'][3],0);fs_offset=int(entries['spiffs'][3],0);fs_size=int(entries['spiffs'][4],0)
-    if board=='waveshare':
+    if board in ('waveshare','waveshare_c5_169'):
         # PlatformIO chooses the last filesystem partition, which is recon.
         # Build the legacy badge image explicitly at its unchanged size.
         mk=packages/'tool-mklittlefs'/('mklittlefs.exe' if os.name=='nt' else 'mklittlefs')
+        if board=='waveshare_c5_169' and not mk.exists():
+            mk=Path.home()/'.platformio/packages/tool-mklittlefs'/('mklittlefs.exe' if os.name=='nt' else 'mklittlefs')
         subprocess.run([str(mk),'-c',str(ROOT/'firmware/data'),'-b','4096','-p','256','-s',str(fs_size),str(build/'littlefs.bin')],check=True)
     else:run('-m','platformio','run','-e',board,'-t','buildfs')
     assert (build/'firmware.bin').stat().st_size<=int(entries['app0'][4],0),'Firmware exceeds partition'
@@ -58,6 +60,17 @@ def build(board,skip):
             'Helix DNA Client technology included. Copyright (c) RealNetworks, Inc., 1995-2002. All rights reserved.\n'
             'Source and licenses: helix-mp3-source.zip. The decoder is built from the vendored ESP8266Audio source.\n'
             'The forced-include allocation adapter places decoder state in PSRAM; the decoder source is unchanged.\n',encoding='utf-8')
+    if board=='waveshare_c5_169':
+        (out/'BOARD-STATUS.txt').write_text(
+            f'Dragon Detector {VERSION} for Waveshare ESP32-C5-Touch-LCD-1.69.\n'
+            '240 x 280 ST7789V2 LCD, CST816S touch, 16 MB flash, 4 MB PSRAM, PCF85063 RTC and ES8311 audio.\n'
+            'Full shared application: Wi-Fi and Bluetooth tools, BLE Lab, captures, Biscuit/JCMK nodes, themes, badge, clocks and timers.\n'
+            'No USB HID/BadUSB: the C5 USB controller supports serial/JTAG only. No microSD socket.\n'
+            'Full-panel analog OR digital watch faces; swipe up from the lower half to return, horizontally to change faces.\n'
+            'Updated build passed compilation and native rendering; physical acceptance of this update is pending.\n'
+            'Update preserves the existing C5 1.69 settings and files. Fresh installation is needed for the factory demo.\n',encoding='utf-8')
+        for name in ('UPSTREAM.md','LICENSE'):
+            shutil.copyfile(ROOT/'lib/es8311'/name,out/('ES8311-'+name))
     if board=='waveshare_143c':
         (out/'BOARD-STATUS.txt').write_text(
             'Waveshare ESP32-S3-Touch-AMOLED-1.43C / 1.43C-EN, 466 x 466, 8 MB flash, 8 MB PSRAM.\n'
@@ -140,17 +153,18 @@ def build(board,skip):
         mk=packages/'tool-mklittlefs'/('mklittlefs.exe' if os.name=='nt' else 'mklittlefs')
         subprocess.run([str(mk),'-c',str(empty),'-b','4096','-p','256','-s',str(recon_size),str(out/'reconfs.bin')],check=True)
         filesystem_segments.append(('reconfs.bin',recon_offset))
-    segments=[('bootloader.bin',0),('partitions.bin',0x8000),('boot_app0.bin',0xe000),('firmware.bin',app_offset)]
+    segments=[('bootloader.bin',0x2000 if board=='waveshare_c5_169' else 0),('partitions.bin',0x8000),('boot_app0.bin',0xe000),('firmware.bin',app_offset)]
     for mode in ('factory','update'):
         selected=segments+(filesystem_segments if mode=='factory' else [])
-        manifest={'name':f'Dragon Detector — {BOARDS[board][0]} ({mode})','version':VERSION,'new_install_prompt_erase':True,'new_install_improv_wait_time':0,'builds':[{'chipFamily':'ESP32-S3','parts':[{'path':name,'offset':offset} for name,offset in selected]}]}
+        manifest={'name':f'Dragon Detector — {BOARDS[board][0]} ({mode})','version':VERSION,'new_install_prompt_erase':True,'new_install_improv_wait_time':0,'builds':[{'chipFamily':'ESP32-C5' if board=='waveshare_c5_169' else 'ESP32-S3','parts':[{'path':name,'offset':offset} for name,offset in selected]}]}
         if board in ('waveshare_206','guition_185_beta','watcher','spotpear','waveshare_185b','waveshare_175','waveshare_175_gps','xiao_round','lilygo_175'):
             manifest['sdResources']={'schema':1,'required':False,'path':'resources/dragon-resources-v1-20261023.zip','placement':'/dragon/resources/vendors.ddr'}
             if board=='waveshare_185b':manifest['sdResources'].update(required=True,path='resources/dragon-resources-v1-20261103.zip')
+        if board in ('waveshare_206','waveshare_c5_169'):manifest['build_revision']='Watch faces · December 2026'
         if board=='guition_185_beta':manifest.update(release_channel='beta',beta_iteration=1,hardware_validation='physically-unverified')
         (out/f'{mode}.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     # A merged factory image is also provided for esptool/M5Burner-style tools.
-    args=['-m','esptool','--chip','esp32s3','merge-bin','-o',str(out/'factory-0x0.bin')]
+    args=['-m','esptool','--chip','esp32c5' if board=='waveshare_c5_169' else 'esp32s3','merge-bin','-o',str(out/'factory-0x0.bin')]
     for name,offset in segments+filesystem_segments:args += [hex(offset),str(out/name)]
     run(*args)
     merged=(out/'factory-0x0.bin').read_bytes()
@@ -175,6 +189,8 @@ def build(board,skip):
     if board=='guition_185_beta':metadata.update(release_channel='beta',beta_iteration=1,hardware_validation='physically-unverified',display_source='Guition-JC/Guition@dbadb44943658338602c5f5a584b2af026fb32da',display_commands=184,display_qspi_hz=20000000,display_id_probe_hz=3000000,display_id_autodetection=False)
     if board=='waveshare_143c':metadata['hardware_validation']='physically-unverified'
     if board=='waveshare_206':metadata['hardware_validation']='display-rtc-sd-mp3-passive-radio-verified-touch-recorder-acceptance-pending'
+    if board in ('waveshare_206','waveshare_c5_169'):metadata['build_revision']='watch-faces-20261204'
+    if board=='waveshare_c5_169':metadata['hardware_validation']='prior-port-tested-updated-build-physical-check-pending'
     metadata['flash_size']=0x2000000 if board in ('waveshare_206','watcher','waveshare') else 0x800000 if board in ('waveshare_143c','m5dial','xiao_round') else 0x1000000
     metadata['memory']=flash_report(entries,(build/'firmware.bin').stat().st_size,metadata['flash_size'])
     (out/'memory-budget.json').write_text(json.dumps(metadata['memory'],indent=2)+'\n',encoding='utf-8')

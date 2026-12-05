@@ -15,7 +15,7 @@ void toneOutput(uint16_t hz,uint16_t ms,uint8_t volume){M5.Speaker.setVolume(uns
 #else
 #include <driver/i2s_std.h>
 #include <math.h>
-#if defined(BOARD_WATCHER) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C)
+#if defined(BOARD_WATCHER) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WAVESHARE_185B) || (defined(BOARD_WAVESHARE_143C) || defined(BOARD_WAVESHARE_C5_169))
 #include <es8311.h>
 #endif
 static i2s_chan_handle_t tx=nullptr;
@@ -52,7 +52,9 @@ static void outputTask(void*){
  }
 }
 bool toneOutputBegin(){
-#ifdef BOARD_WATCHER
+#ifdef BOARD_WAVESHARE_C5_169
+ extern void c5AudioPower(bool);c5AudioPower(false);
+#elif defined(BOARD_WATCHER)
  extern void watcherAudioPower(bool);watcherAudioPower(false);
 #else
  pinMode(AUDIO_MUTE_PIN,OUTPUT);digitalWrite(AUDIO_MUTE_PIN,LOW);
@@ -77,7 +79,7 @@ bool toneOutputBegin(){
  // ES8389 DAC: configured once MCLK runs (board_waveshare_p4_knob.cpp).
  extern bool p4KnobCodecBegin();if(!p4KnobCodecBegin())return false;
 #endif
-#if defined(BOARD_WATCHER) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C)
+#if defined(BOARD_WATCHER) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WAVESHARE_185B) || (defined(BOARD_WAVESHARE_143C) || defined(BOARD_WAVESHARE_C5_169))
 #ifdef BOARD_WAVESHARE_185B
  // Touch polling shares I2C0. Serialize codec setup with its bounded reads.
  if(!waveshare185bI2cLock(100))return false;
@@ -89,7 +91,7 @@ bool toneOutputBegin(){
  // This board needs the codec's unity-gain DAC setting. 75 maps to 0xBF
  // (0 dB); app volume still controls PCM amplitude below full scale.
  constexpr int codecVolume=75;
-#elif defined(BOARD_WATCHER) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WAVESHARE_143C)
+#elif defined(BOARD_WATCHER) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || (defined(BOARD_WAVESHARE_143C) || defined(BOARD_WAVESHARE_C5_169))
  // Driver percent maps directly to DAC register: 100 -> 0xFF (+32 dB).
  // 65 -> 0xA5 (-13 dB), keeping headroom even at full application volume.
  constexpr int codecVolume=65;
@@ -99,12 +101,14 @@ bool toneOutputBegin(){
  bool ok=es8311_init(codec,&clock,ES8311_RESOLUTION_16,ES8311_RESOLUTION_16)==ESP_OK&&es8311_voice_volume_set(codec,codecVolume,nullptr)==ESP_OK&&es8311_voice_mute(codec,false)==ESP_OK;es8311_delete(codec);if(!ok)return false;
 #endif
  // Queue silence before enabling the amplifier, avoiding stale DMA startup.
-#if defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_206)
+#if defined(BOARD_WAVESHARE_185B) || (defined(BOARD_WAVESHARE_143C) || defined(BOARD_WAVESHARE_C5_169)) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_206)
  int16_t silence[128]{};size_t silentBytes=0;
  if(i2s_channel_write(tx,silence,sizeof(silence),&silentBytes,100)!=ESP_OK||silentBytes!=sizeof(silence))return false;
 #endif
  if(xTaskCreate(outputTask,"dragon-tone",3072,nullptr,2,nullptr)!=pdPASS)return false;
-#ifdef BOARD_WATCHER
+#ifdef BOARD_WAVESHARE_C5_169
+ c5AudioPower(true);
+#elif defined(BOARD_WATCHER)
  watcherAudioPower(true);
 #else
  digitalWrite(AUDIO_MUTE_PIN,HIGH);

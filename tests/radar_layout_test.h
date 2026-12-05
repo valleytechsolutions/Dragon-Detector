@@ -76,6 +76,12 @@ static void radarLayoutTests(){
       for(unsigned j=0;j<i;++j){auto b=radarLabelSlot(slots[j]);assert(a.x+a.w<b.x||b.x+b.w<a.x||a.y+a.h<b.y||b.y+b.h<a.y);}
     }
   }
+  for(int sx:{-1,1})for(int sy:{-1,1}){
+    const auto near=radarPlotRectangle(18,.707f*sx,.707f*sy,120,144,108,84);
+    const auto far=radarPlotRectangle(158,.707f*sx,.707f*sy,120,144,108,84);
+    assert(far.x==120+108*sx&&far.y==144+84*sy);
+    assert(abs(near.x-120)<abs(far.x-120)&&abs(near.y-144)<abs(far.y-144));
+  }
   RadarPoint center{100,180};uint8_t preferred,stable;placeRadarLabels(&center,1,&preferred);++center.x;placeRadarLabels(&center,1,&stable,&preferred);assert(stable==preferred);
   RadarPoint near{100,180};uint8_t slot;placeRadarLabels(&near,1,&slot);auto b=radarLabelSlot(slot);assert(near.x<b.x-9||near.x>b.x+b.w+9||near.y<b.y-9||near.y>b.y+b.h+9);
   Contact c;c.used=true;c.packets=1;c.matchHits=1;c.match={Family::Pineapple,Confidence::Low,"synthetic fixture"};c.seen=c.matchedAt=100;

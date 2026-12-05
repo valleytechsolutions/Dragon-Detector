@@ -2,7 +2,7 @@
 #ifdef BOARD_M5DIAL
 static constexpr unsigned RadarRenderLabelLimit=2;
 static constexpr bool RadarRenderLite=true;
-#elif defined(BOARD_RADAR_LITE)
+#elif defined(BOARD_RADAR_LITE) || defined(BOARD_WAVESHARE_C5_169)
 static constexpr unsigned RadarRenderLabelLimit=dragon::LiteRadarLabelLimit;
 static constexpr bool RadarRenderLite=true;
 #else
@@ -30,10 +30,16 @@ static void line(lv_draw_ctx_t* ctx,int x1,int y1,int x2,int y2,uint32_t c,int w
 static void disc(lv_draw_ctx_t* ctx,int x,int y,int r,uint32_t c,int opa=255){
   lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);d.radius=LV_RADIUS_CIRCLE;d.bg_color=color(c);d.bg_opa=opa;lv_area_t a{(lv_coord_t)(x-r),(lv_coord_t)(y-r),(lv_coord_t)(x+r),(lv_coord_t)(y+r)};lv_draw_rect(ctx,&d,&a);
 }
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
 #include "rectangular_layout.h"
 #endif
 #include "radar_fx.inc"
+#ifdef BOARD_WAVESHARE_C5_169
+static constexpr int RadarCenterY=CENTER;
+static constexpr int RadarPlotHalfWidth=108, RadarPlotAbove=62, RadarPlotBelow=106;
+#else
+static constexpr int RadarCenterY=CENTER;
+#endif
 #ifndef BOARD_RADAR_LITE
 #define RADAR_BACKDROP 1
 // Static radar field painted into PSRAM the first time the radar opens with a
@@ -70,6 +76,8 @@ static const char* radarFamilyName(Family f){
 static dragon::RadarLabelBox radarLabelBox(unsigned slot){
 #ifdef BOARD_WAVESHARE_206
   const auto b=dragon::rectangularRadarLabel(slot,lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr));return {b.x,b.y,b.w,b.h};
+#elif defined(BOARD_WAVESHARE_C5_169)
+  const auto b=dragon::radarLabelSlot(slot,RadarRenderLite);return {S(b.x),RadarCenterY+S(b.y-162),S(b.w),S(b.h)};
 #else
   const auto b=dragon::radarLabelSlot(slot,RadarRenderLite);return {S(b.x),S(b.y),S(b.w),S(b.h)};
 #endif
@@ -113,10 +121,45 @@ static dragon::RadarRect calloutBounds(const Dot& dot,unsigned slot){
 
 // ---- field -------------------------------------------------------------------
 // These fields move with time, so they are drawn on every frame, never cached.
-static bool radarFieldAnimated(unsigned theme){return theme==CanCommanderTheme||theme==31||theme==15||theme==20;}
+static bool radarFieldAnimated(unsigned theme){
+#ifdef BOARD_WAVESHARE_C5_169
+  return false;
+#else
+  return theme==CanCommanderTheme||theme==31||theme==15||theme==20;
+#endif
+}
 // Everything under the sweep: rings, grid and per-theme artwork.
 static void radarField(lv_draw_ctx_t* ctx,uint32_t now){
   const auto& theme=radarPalette(radarTheme);
+#ifdef BOARD_WAVESHARE_C5_169
+  lv_draw_rect_dsc_t field;
+  lv_draw_rect_dsc_init(&field);
+  field.bg_color=color(theme.bottom);
+  const lv_area_t screen{0,0,SCREEN_RES-1,RadarHeight-1};
+  lv_draw_rect(ctx,&field,&screen);
+
+  constexpr int Step=24;
+  const uint8_t gridOpacity=radarTheme==0?LV_OPA_COVER:180;
+  for(int x=0;x<SCREEN_RES;x+=Step)line(ctx,x,0,x,RadarHeight-1,theme.grid,1,gridOpacity);
+  for(int y=0;y<RadarHeight;y+=Step)line(ctx,0,y,SCREEN_RES-1,y,theme.grid,1,gridOpacity);
+  line(ctx,0,RadarCenterY,SCREEN_RES-1,RadarCenterY,theme.ring,1,145);
+  line(ctx,CENTER,0,CENTER,RadarHeight-1,theme.ring,1,145);
+
+  lv_draw_rect_dsc_t range;
+  lv_draw_rect_dsc_init(&range);
+  range.bg_opa=LV_OPA_TRANSP;
+  range.border_color=color(theme.ring);
+  range.border_width=1;
+  range.border_opa=108;
+  for(int step=1;step<=3;++step){
+    const int dx=RadarPlotHalfWidth*step/3;
+    const lv_area_t box{(lv_coord_t)(CENTER-dx),(lv_coord_t)(RadarCenterY-RadarPlotAbove*step/3),
+                        (lv_coord_t)(CENTER+dx),(lv_coord_t)(RadarCenterY+RadarPlotBelow*step/3)};
+    lv_draw_rect(ctx,&range,&box);
+  }
+  range.border_opa=180;
+  lv_draw_rect(ctx,&range,&screen);
+#else
   lv_draw_arc_dsc_t arc;lv_draw_arc_dsc_init(&arc);arc.color=color(theme.ring);arc.width=std::max(1,S(1));arc.opa=160;
   if(radarTheme==dragon::VladTheme)vladDial(ctx,true);else if(radarTheme==3)valleyRadarField(ctx);else if(radarTheme==Delta44Theme)delta44RadarField(ctx);else if(radarTheme==LawLockToolsTheme)lltRadarField(ctx);else if(radarTheme==MokiTheme)mokiRadarField(ctx);else if(radarTheme==ArgyleTheme)argyleRadarField(ctx);else if(radarTheme==VectorPotentialTheme)vpRadarField(ctx);else if(radarTheme==MuldersRevengeTheme)muldersRadarField(ctx);else if(greenArtTheme(radarTheme))greenRadarField(ctx,radarTheme==XombiTheme);else if(radarTheme==CanCommanderTheme)canRadarField(ctx,now,radioEnabled);else if(radarTheme==31)capsuleRadarField(ctx,now);else if(radarTheme==32)sparrowsRadarField(ctx);else{
 #ifdef BOARD_RADAR_LITE
@@ -179,6 +222,7 @@ static void radarField(lv_draw_ctx_t* ctx,uint32_t now){
     lv_draw_img_dsc_t d;lv_draw_img_dsc_init(&d);d.opa=180;lv_draw_img(ctx,&d,&area,&logo);
   }
   if(radarTheme==26)radarLplEmblem(ctx);
+#endif
 }
 #ifdef RADAR_BACKDROP
 static void releaseRadarBackdrop(){
@@ -187,8 +231,8 @@ static void releaseRadarBackdrop(){
 // Run LVGL's software renderer over a full-screen RGB565 buffer, the way
 // lv_canvas does, so field code written for the live radar caches unchanged.
 static void radarPaintInto(lv_color_t* pixels,void (*paint)(lv_draw_ctx_t*)){
-  lv_area_t area{0,0,SCREEN_RES-1,SCREEN_RES-1};
-  lv_disp_t disp;lv_disp_drv_t drv;lv_memset_00(&disp,sizeof(disp));disp.driver=&drv;lv_disp_drv_init(&drv);drv.hor_res=SCREEN_RES;drv.ver_res=SCREEN_RES;
+  lv_area_t area{0,0,SCREEN_RES-1,RadarHeight-1};
+  lv_disp_t disp;lv_disp_drv_t drv;lv_memset_00(&disp,sizeof(disp));disp.driver=&drv;lv_disp_drv_init(&drv);drv.hor_res=SCREEN_RES;drv.ver_res=RadarHeight;
   auto* ctx=(lv_draw_ctx_t*)lv_mem_alloc(drv.draw_ctx_size);if(!ctx)return;
   lv_memset_00(ctx,drv.draw_ctx_size);drv.draw_ctx_init(&drv,ctx);drv.draw_ctx=ctx;
   ctx->clip_area=&area;ctx->buf_area=&area;ctx->buf=pixels;
@@ -205,21 +249,24 @@ static uint32_t radarBackdropKey(){
 }
 static bool radarBackdropValid(){return backdropReady&&radarBackdrop.data&&backdropKey==radarBackdropKey();}
 static void prepareRadarBackdrop(){
-  fxPolarTable(CENTER,CENTER); // once per boot: the phosphor sweep reads it every frame
+  fxPolarTable(CENTER,RadarCenterY); // once per boot: the phosphor sweep reads it every frame
   if(radarFieldAnimated(radarTheme))return; // drawn live; keep any cached field for later
   const uint32_t key=radarBackdropKey();
   if(backdropReady&&radarBackdrop.data&&backdropKey==key)return;
   auto* pixels=(lv_color_t*)radarBackdrop.data;
-  if(!pixels)pixels=(lv_color_t*)ps_malloc(SCREEN_RES*SCREEN_RES*sizeof(lv_color_t));
+  if(!pixels)pixels=(lv_color_t*)ps_malloc(SCREEN_RES*RadarHeight*sizeof(lv_color_t));
   if(!pixels){radarBackdrop={};backdropReady=false;return;} // live drawing remains the fallback
   lv_img_cache_invalidate_src(&radarBackdrop);
+#ifndef BOARD_WAVESHARE_C5_169
   if(radarTheme==3)valleyBackdrop(pixels,SCREEN_RES);
-  else{
-    const lv_color_t bg=color(uiColors().bg);for(unsigned i=0;i<unsigned(SCREEN_RES)*SCREEN_RES;++i)pixels[i]=bg;
+  else
+#endif
+  {
+    const lv_color_t bg=color(uiColors().bg);for(unsigned i=0;i<unsigned(SCREEN_RES)*RadarHeight;++i)pixels[i]=bg;
     radarPaintInto(pixels,[](lv_draw_ctx_t* ctx){radarField(ctx,radarFrameAt);});
   }
-  radarBackdrop={};radarBackdrop.header.cf=LV_IMG_CF_TRUE_COLOR;radarBackdrop.header.w=SCREEN_RES;radarBackdrop.header.h=SCREEN_RES;
-  radarBackdrop.data_size=SCREEN_RES*SCREEN_RES*sizeof(lv_color_t);radarBackdrop.data=(const uint8_t*)pixels;backdropKey=key;backdropReady=true;
+  radarBackdrop={};radarBackdrop.header.cf=LV_IMG_CF_TRUE_COLOR;radarBackdrop.header.w=SCREEN_RES;radarBackdrop.header.h=RadarHeight;
+  radarBackdrop.data_size=SCREEN_RES*RadarHeight*sizeof(lv_color_t);radarBackdrop.data=(const uint8_t*)pixels;backdropKey=key;backdropReady=true;
 }
 #endif
 
@@ -227,17 +274,83 @@ static void prepareRadarBackdrop(){
 // Valleytech and the shared field use the phosphor sweep, whose repaint area
 // is known. Every other sweep shape repaints the whole radar each frame.
 enum class RadarSweep:uint8_t {Valley,Shared,Custom};
+static const bool radarHasThemeSweep(unsigned theme){
+  return theme==dragon::VladTheme||theme==dragon::PersonalThemeId||theme==LawLockToolsTheme||
+         theme==Delta44Theme||theme==MokiTheme||theme==ArgyleTheme||theme==CanCommanderTheme||
+         theme==33||theme==32||theme==29||theme==30||theme==27||theme==26||theme==9||theme==24;
+}
 static RadarSweep radarSweepKind(unsigned theme){
+#ifdef BOARD_WAVESHARE_C5_169
+  return radarHasThemeSweep(theme)?RadarSweep::Custom:RadarSweep::Shared;
+#else
   if(theme==3)return RadarSweep::Valley;
-  if(theme==dragon::VladTheme||theme==dragon::PersonalThemeId||theme==LawLockToolsTheme||theme==Delta44Theme||theme==MokiTheme||theme==ArgyleTheme||theme==CanCommanderTheme||theme==31||theme==33||theme==32||theme==29||theme==30||theme==27||theme==26||theme==28||theme==9||theme==24)return RadarSweep::Custom;
+  if(radarHasThemeSweep(theme)||theme==31||theme==28)return RadarSweep::Custom;
   return RadarSweep::Shared;
+#endif
 }
-static FxSweepStyle radarSharedSweep(){const auto& theme=radarPalette(radarTheme);return fxThemeSweepStyle(theme.sweep,theme.bottom,theme.ring);}
 static float radarSweepAngle=0;static uint32_t radarSweepAt=0;
+#ifdef BOARD_WAVESHARE_C5_169
+static constexpr float C5SweepReach=207.f, C5SweepSpan=.60f;
 static dragon::RadarOutline radarSweepOutline(float angle){
-  return radarSweepKind(radarTheme)==RadarSweep::Valley?fxSweepOutline(CENTER,CENTER,angle,valleySweepStyle()):fxSweepOutline(CENTER,CENTER,angle,radarSharedSweep());
+  const bool artwork=radarHasThemeSweep(radarTheme);
+  const float margin=artwork?15.f:5.f;
+  return dragon::sweepOutline(CENTER,RadarCenterY,angle+(artwork?.15f:0.f),C5SweepSpan+(artwork?.15f:0.f),C5SweepReach+margin,margin,artwork?24.f:10.f);
 }
+
+static void drawC5Sweep(lv_draw_ctx_t* ctx,const RadarPalette& theme,bool drawEdge){
+  static float previous=-1;
+  static lv_area_t bounds;
+  static uint16_t lead;
+  static int tipX,tipY;
+  if(previous!=radarSweepAngle){
+    previous=radarSweepAngle;
+    lead=uint16_t(lroundf(previous*FxTurn));
+    tipX=CENTER+int(lroundf(C5SweepReach*cosf(previous)));
+    tipY=RadarCenterY+int(lroundf(C5SweepReach*sinf(previous)));
+    const auto box=dragon::sectorBounds(CENTER,RadarCenterY,C5SweepReach,previous,C5SweepSpan);
+    bounds={lv_coord_t(box.x1-3),lv_coord_t(box.y1-3),lv_coord_t(box.x2+3),lv_coord_t(box.y2+3)};
+  }
+  lv_area_t clip;
+  if(!_lv_area_intersect(&clip,ctx->clip_area,&bounds))return;
+
+  // The LCD clips the beam at its edges. Only its angular fade needs a lookup.
+  static const auto fade=[]{
+    std::array<uint8_t,256> table{};
+    for(unsigned i=0;i<table.size();++i)
+      table[i]=uint8_t(100*dragon::sweepTrail(i*256/(FxTurn*C5SweepSpan)));
+    return table;
+  }();
+  if(const auto* map=fxPolarTable(CENTER,RadarCenterY)){
+    const auto tint=color(theme.sweep);
+    const auto* area=ctx->buf_area;
+    const int stride=lv_area_get_width(area);
+    auto* buffer=static_cast<lv_color_t*>(ctx->buf);
+    for(int y=clip.y1;y<=clip.y2;++y){
+      auto* pixels=buffer+(y-area->y1)*stride+(clip.x1-area->x1);
+      const auto* bearing=map+y*SCREEN_RES+clip.x1;
+      for(int x=clip.x1;x<=clip.x2;++x,++pixels,++bearing){
+        const uint8_t opacity=fade[uint16_t(lead-uint16_t(*bearing))>>8];
+        if(opacity>=4)*pixels=lv_color_mix(tint,*pixels,opacity);
+      }
+    }
+  }
+  if(drawEdge){
+    line(ctx,CENTER,RadarCenterY,tipX,tipY,theme.sweep,4,88);
+    line(ctx,CENTER,RadarCenterY,tipX,tipY,fxBlend(theme.sweep,0xffffff,.55f),1,255);
+  }
+}
+#else
+static FxSweepStyle radarSharedSweep(){const auto& theme=radarPalette(radarTheme);return fxThemeSweepStyle(theme.sweep,theme.bottom,theme.ring);}
+static dragon::RadarOutline radarSweepOutline(float angle){
+  return radarSweepKind(radarTheme)==RadarSweep::Valley?fxSweepOutline(CENTER,CENTER,angle,valleySweepStyle()):fxSweepOutline(CENTER,RadarCenterY,angle,radarSharedSweep());
+}
+#endif
 static void radarSweep(lv_draw_ctx_t* ctx){
+#ifdef BOARD_WAVESHARE_C5_169
+  const bool artwork=radarHasThemeSweep(radarTheme);
+  drawC5Sweep(ctx,radarPalette(radarTheme),!artwork);
+  if(!artwork)return;
+#endif
   const auto& theme=radarPalette(radarTheme);const uint32_t sweepAt=radarSweepAt;const float angle=radarSweepAngle;
   if(radarTheme==28){locksportPinRim(ctx,uint64_t(sweepAt%6000)*10000);lpuEmblem(ctx,150);}
   if(radarTheme==3)valleyRadarSweep(ctx,angle);
@@ -258,7 +371,9 @@ static void radarSweep(lv_draw_ctx_t* ctx){
 #ifndef BOARD_RADAR_LITE
   else if(radarTheme==9)radarPick(ctx,angle);
   else if(radarTheme==24)radarPigSweep(ctx,angle);
+#ifndef BOARD_WAVESHARE_C5_169
   else fxSweep(ctx,CENTER,CENTER,angle,radarSharedSweep());
+#endif
 #else
   else {
   float dx=cosf(angle),dy=sinf(angle);
@@ -278,7 +393,7 @@ static void radarSweep(lv_draw_ctx_t* ctx){
   (void)theme;
 }
 
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
 #include "rectangular_draw.inc"
 #endif
 
@@ -323,6 +438,9 @@ static void radarFrame(uint32_t now){
     float target=c.signal.count?dragon::radarRadius(c.signal.smooth):158.f;if(!c.plotRadius)c.plotRadius=target;else if(!(radarHasSelection&&contactKey(c)==radarSelectedKey))c.plotRadius+=(target-c.plotRadius)*.35f;
     #ifdef BOARD_WAVESHARE_206
     const auto plot=dragon::rectangularRadarPoint(c.plotRadius,c.radarX,c.radarY,lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr));dots[dotCount++]={plot.x,plot.y,i,contactKey(c)};
+#elif defined(BOARD_WAVESHARE_C5_169)
+    auto plot=dragon::radarPlotRectangle(c.plotRadius,c.radarX,c.radarY,CENTER,RadarCenterY,RadarPlotHalfWidth,c.radarY<0?RadarPlotAbove:RadarPlotBelow);
+    dots[dotCount++]={plot.x,plot.y,i,contactKey(c)};
 #else
     auto plot=dragon::radarPlotPoint(c.plotRadius,c.radarX,c.radarY);dots[dotCount++]={S(plot.x),S(plot.y),i,contactKey(c)};
 #endif
@@ -344,6 +462,9 @@ static void radarFrame(uint32_t now){
     slots[j]=best;used|=1u<<best;
   }
 #else
+  #ifdef BOARD_WAVESHARE_C5_169
+  for(unsigned j=0;j<labelCount;++j)points[j].y=(dots[labels[j]].y-RadarCenterY)*360/SCREEN_RES+162;
+  #endif
   dragon::placeRadarLabels(points,labelCount,slots,preferred,RadarRenderLite);
 #endif
   priorCount=labelCount;
@@ -452,6 +573,13 @@ static void radarPaintDot(lv_draw_ctx_t* ctx,const Dot& dot,const RadarDotLook& 
 static bool radarCenterBreathes(){return !RadarRenderLite&&(radarTheme==3||radarSweepKind(radarTheme)==RadarSweep::Shared);}
 static dragon::RadarRect radarCenterBounds(){return radarTheme==3?valleyCenterBounds():fxCenterBounds();}
 static void radarCenter(lv_draw_ctx_t* ctx,const RadarPalette& theme,uint32_t now){
+#ifdef BOARD_WAVESHARE_C5_169
+  for(int sign:{-1,1}){
+    line(ctx,CENTER+sign*3,RadarCenterY,CENTER+sign*8,RadarCenterY,theme.sweep,1,195);
+    line(ctx,CENTER,RadarCenterY+sign*3,CENTER,RadarCenterY+sign*8,theme.sweep,1,195);
+  }
+  disc(ctx,CENTER,RadarCenterY,1,theme.text);
+#else
   if(radarTheme==CanCommanderTheme||radarTheme==ArgyleTheme||radarTheme==LawLockToolsTheme||radarTheme==MokiTheme||radarTheme==Delta44Theme||radarTheme==dragon::VladTheme)return;
 #ifdef BOARD_RADAR_LITE
   for(int sign:{-1,1}){line(ctx,CENTER+sign*3,CENTER,CENTER+sign*8,CENTER,theme.ring,1);line(ctx,CENTER,CENTER+sign*3,CENTER,CENTER+sign*8,theme.ring,1);}
@@ -465,6 +593,7 @@ static void radarCenter(lv_draw_ctx_t* ctx,const RadarPalette& theme,uint32_t no
   else if(radarTheme==9){disc(ctx,CENTER,CENTER,S(7),0x000000);disc(ctx,CENTER,CENTER,S(5),0xc5cdd3);disc(ctx,CENTER,CENTER,S(3),0x30383e);line(ctx,CENTER-S(2),CENTER+S(1),CENTER+S(2),CENTER-S(1),0xe7ecef,std::max(1,S(1)));}
   else if(radarSweepKind(radarTheme)==RadarSweep::Shared)fxCenter(ctx,theme.sweep,dragon::RadarLabelBackground,now);
   else for(int y=-7;y<=6;++y){int half=(y+7)/2;line(ctx,CENTER-S(half),CENTER+S(y),CENTER+S(half),CENTER+S(y),theme.sweep,S(1)+1);}
+#endif
 #endif
 }
 #ifndef BOARD_RADAR_LITE
@@ -486,14 +615,18 @@ static void radarDraw(lv_event_t* e){
   auto* ctx=lv_event_get_draw_ctx(e);const auto& theme=radarPalette(radarTheme);
   const uint32_t now=radarFrameAt;
 #ifndef BOARD_RADAR_LITE
+#ifdef BOARD_WAVESHARE_C5_169
+  if(!radarFrameRefresh){const auto* c=ctx->clip_area;radarOffFrame.add(dragon::radarRect(c->x1,c->y1,c->x2,c->y2),SCREEN_RES,RadarHeight);}
+#else
   if(!radarFrameRefresh){const auto* c=ctx->clip_area;radarOffFrame.add(dragon::radarRect(c->x1,c->y1,c->x2,c->y2),radarDisplayExtent());}
+#endif
 #endif
   if(radarFrameBuilt!=now)radarFrame(now); // first paint after a page build
 #ifdef BOARD_WAVESHARE_206
   rectangularRadarField(ctx,now);
 #else
 #ifdef RADAR_BACKDROP
-  if(!radarFieldAnimated(radarTheme)&&radarBackdropValid()){lv_draw_img_dsc_t d;lv_draw_img_dsc_init(&d);lv_area_t a{0,0,SCREEN_RES-1,SCREEN_RES-1};lv_draw_img(ctx,&d,&a,&radarBackdrop);}
+  if(!radarFieldAnimated(radarTheme)&&radarBackdropValid()){lv_draw_img_dsc_t d;lv_draw_img_dsc_init(&d);lv_area_t a{0,0,SCREEN_RES-1,RadarHeight-1};lv_draw_img(ctx,&d,&a,&radarBackdrop);}
   else
 #endif
   radarField(ctx,now);
@@ -508,6 +641,9 @@ static void radarDraw(lv_event_t* e){
 #endif
     radarPaintDot(ctx,dots[i],look,theme);}
   for(unsigned j=0;j<radarLabelCount;++j){auto& plan=radarLabelPlan[j];if(plan.dot<0||plan.dot>=dotCount)continue;auto& dot=dots[plan.dot];if(!radarDotCurrent(dot))continue;
+#ifdef BOARD_WAVESHARE_C5_169
+    if(!radarTouchesClip(ctx,calloutBounds(dot,plan.slot)))continue;
+#endif
     auto& c=contacts[dot.index];const uint32_t age=radarAge(now,c.seen);
     callout(ctx,dot,plan.slot,plan.text,plan.color);
 #ifndef BOARD_RADAR_LITE
@@ -546,7 +682,11 @@ static void radarRecordPaint(bool full,uint32_t us,uint32_t px){
   auto& s=radarStats;++s.frames;s.full+=full;s.lastUs=us;s.maxUs=std::max(s.maxUs,us);s.totalUs+=us;s.lastPx=px;s.maxPx=std::max(s.maxPx,px);s.totalPx+=px;
   s.avgUs=s.avgUs?(s.avgUs*7+us)/8:us;
 #ifndef BOARD_WAVESHARE_185B // the 1.85B paces its UI itself and reports that interval
+#ifdef BOARD_WAVESHARE_C5_169
+  s.interval=constrain(s.avgUs*2/1000,45u,75u);
+#else
   s.interval=constrain(s.avgUs*4/1000,RadarFastMs,RadarSlowMs);
+#endif
 #endif
 }
 static void radarPrintStats(){
@@ -559,6 +699,8 @@ static bool radarPartialTheme(){
 #ifdef BOARD_WAVESHARE_206
   return !panelLocksport(radarTheme)&&radarTheme!=dragon::PersonalThemeId&&radarTheme!=24&&
     radarTheme!=27&&radarTheme!=29&&radarTheme!=30&&radarTheme!=33&&radarTheme!=35;
+#elif defined(BOARD_WAVESHARE_C5_169)
+  return radarTheme!=26&&radarTheme!=27&&radarTheme!=30&&radarTheme!=24&&radarTheme!=dragon::PersonalThemeId;
 #else
   return radarSweepKind(radarTheme)!=RadarSweep::Custom&&!radarFieldAnimated(radarTheme)&&radarTheme!=24;
 #endif
@@ -570,17 +712,29 @@ static bool radarInvalidate(lv_obj_t* radar,uint32_t now){
   if(auto* disp=lv_disp_get_default())if(!disp->driver->monitor_cb)disp->driver->monitor_cb=[](lv_disp_drv_t*,uint32_t,uint32_t px){radarPaintPixels+=px;};
   if(!radarMarks){radarMarks=(RadarMark*)heap_caps_calloc(MAX_CONTACTS+RadarRenderLabelLimit,sizeof(RadarMark),MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);radarLabelMarks=radarMarks?radarMarks+MAX_CONTACTS:nullptr;}
   dragon::RadarDirty<14> dirty;bool full=!radarMarks||!radarMarksValid||!radarPartialTheme()||radarOffFrame.full;
+#ifdef BOARD_WAVESHARE_C5_169
+  if(!full)for(unsigned i=0;i<radarOffFrame.count;++i)dirty.add(radarOffFrame.rects[i],SCREEN_RES,RadarHeight);
+#else
   if(!full)for(unsigned i=0;i<radarOffFrame.count;++i)dirty.add(radarOffFrame.rects[i],extent);
+#endif
   radarOffFrame.clear();
   // Dots, by contact slot.
   if(radarMarks){
     static uint32_t stamp=0;++stamp;
     for(int i=0;i<dotCount;++i){const auto& dot=dots[i];if(!radarDotCurrent(dot))continue;
       const auto look=radarDotLook(dot,now);const auto box=radarLookBounds(look);const uint32_t sig=radarLookHash(look);auto& m=radarMarks[dot.index];
+#ifdef BOARD_WAVESHARE_C5_169
+      if(!full&&(!m.on||!(m.key==dot.key)||m.sig!=sig||m.box.x1!=box.x1||m.box.y1!=box.y1||m.box.x2!=box.x2||m.box.y2!=box.y2)){if(m.on)dirty.add(m.box,SCREEN_RES,RadarHeight);dirty.add(box,SCREEN_RES,RadarHeight);}
+#else
       if(!full&&(!m.on||!(m.key==dot.key)||m.sig!=sig||m.box.x1!=box.x1||m.box.y1!=box.y1||m.box.x2!=box.x2||m.box.y2!=box.y2)){if(m.on)dirty.add(m.box,extent);dirty.add(box,extent);}
+#endif
       m.key=dot.key;m.box=box;m.sig=sig;m.stamp=stamp;m.on=true;
     }
+#ifdef BOARD_WAVESHARE_C5_169
+    for(size_t i=0;i<MAX_CONTACTS;++i)if(radarMarks[i].on&&radarMarks[i].stamp!=stamp){if(!full)dirty.add(radarMarks[i].box,SCREEN_RES,RadarHeight);radarMarks[i].on=false;}
+#else
     for(size_t i=0;i<MAX_CONTACTS;++i)if(radarMarks[i].on&&radarMarks[i].stamp!=stamp){if(!full)dirty.add(radarMarks[i].box,extent);radarMarks[i].on=false;}
+#endif
   }
   // Labels, by position in the plan.
   if(radarLabelMarks)for(unsigned j=0;j<RadarRenderLabelLimit;++j){auto& m=radarLabelMarks[j];RadarMark next;
@@ -588,12 +742,21 @@ static bool radarInvalidate(lv_obj_t* radar,uint32_t now){
       uint32_t h=2166136261u;for(const char* p=plan.text;*p;++p)h=(h^uint8_t(*p))*16777619u;
       h=radarHashMix(h,plan.color);h=radarHashMix(h,uint32_t(dot.x)<<16|uint16_t(dot.y));h=radarHashMix(h,plan.slot|(dot.index==radarPrimary)<<8|dragon::radarOpacity(radarAge(now,c.seen))<<9);
       next.box=calloutBounds(dot,plan.slot);next.sig=h;next.on=true;next.key=dot.key;}
+#ifdef BOARD_WAVESHARE_C5_169
+    if(!full&&(m.on!=next.on||(next.on&&(m.sig!=next.sig||!(m.key==next.key))))){if(m.on)dirty.add(m.box,SCREEN_RES,RadarHeight);if(next.on)dirty.add(next.box,SCREEN_RES,RadarHeight);}
+#else
     if(!full&&(m.on!=next.on||(next.on&&(m.sig!=next.sig||!(m.key==next.key))))){if(m.on)dirty.add(m.box,extent);if(next.on)dirty.add(next.box,extent);}
+#endif
     m=next;
   }
   // Sweep: bands that hug this frame's and the last frame's sweep, kept apart
   // from the merged dot and label areas. Then the breathing centre.
-  dragon::RadarRect bands[14];unsigned bandCount=0;
+#ifdef BOARD_WAVESHARE_C5_169
+  constexpr int BandHeight=20, BandCount=(RadarHeight+BandHeight-1)/BandHeight;
+#else
+  constexpr int BandHeight=40, BandCount=14;
+#endif
+  dragon::RadarRect bands[BandCount];unsigned bandCount=0;
   if(!full&&radarSweepAngle!=radarSweepShown){
 #ifdef BOARD_WAVESHARE_206
     const int w=lv_disp_get_hor_res(nullptr),h=lv_disp_get_ver_res(nullptr);
@@ -601,12 +764,16 @@ static bool radarInvalidate(lv_obj_t* radar,uint32_t now){
     bandCount=dragon::outlineBands(outlines,2,40,5,extent,bands,14);
 #else
     const dragon::RadarOutline outlines[2]={radarSweepOutline(radarSweepShown),radarSweepOutline(radarSweepAngle)};
-    bandCount=dragon::outlineBands(outlines,2,40,2,extent,bands,12);
+    bandCount=dragon::outlineBands(outlines,2,BandHeight,2,SCREEN_RES,bands,BandCount,RadarHeight);
 #endif
   }
   radarSweepShown=radarSweepAngle;
+#ifdef BOARD_WAVESHARE_C5_169
+  if(!full&&radarCenterBreathes())dirty.add(radarCenterBounds(),SCREEN_RES,RadarHeight);
+#else
 #ifndef BOARD_WAVESHARE_206
   if(!full&&radarCenterBreathes())dirty.add(radarCenterBounds(),extent);
+#endif
 #endif
   radarMarksValid=radarMarks!=nullptr;
   long sweepArea=0;for(unsigned i=0;i<bandCount;++i)sweepArea+=bands[i].area();

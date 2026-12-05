@@ -93,7 +93,7 @@ test('1.43C catalogue offers one installer, its guide and the exact store link',
   assert.match(profile.features,/1\.43-B/);
   // The status line speaks for this board first. The generic texts name SD, GPS and a 0.13 layout it never had.
   const status=read('../web/app.js').split('\n').find(line=>line.includes("$('board-status').textContent = `${data.version}"));
-  assert.match(status,/^[^?]*\$\{data\.version\}\$\{board==='waveshare_143c'\?' · [^']+':/);
+  assert.match(status,/board==='waveshare_143c'\?' · Initial port — physical validation pending':/);
   assert.match(status,/board==='waveshare_143c'\?'Update requires this exact 8 MB AMOLED 1\.43C profile, version 0\.14\.7 or newer\. Use Fresh installation /);
 });
 

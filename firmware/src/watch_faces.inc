@@ -67,7 +67,7 @@ static constexpr unsigned WatchCount=sizeof(WatchFaces)/sizeof(WatchFaces[0]);
 static bool watchFaceAllowed(unsigned face){if(face==dragon::PersonalWatchId&&!personalThemeReady())return false;for(auto id:WatchFaces)if(id==face)return true;return false;}
 static unsigned watchFacePosition(){for(unsigned i=0;i<WatchCount;++i)if(WatchFaces[i]==watchFace)return i;return 0;}
 static constexpr float WatchTau=6.28318530718f;
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
 #include "rectangular_clock_art.inc"
 #include "watch_art_viewport.inc"
 #endif
@@ -77,7 +77,7 @@ static void watchText(lv_draw_ctx_t* ctx,const char* text,int x,int y,int w,cons
 }
 static void watchLine(lv_draw_ctx_t* ctx,int x1,int y1,int x2,int y2,uint32_t ink,int width=1){line(ctx,S(x1),S(y1),S(x2),S(y2),ink,std::max(1,S(width)));}
 static void watchCircle(lv_draw_ctx_t* ctx,int x,int y,int r,uint32_t ink,int width=1){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   if(watchArtUnit&&x==180&&y==180&&r>=115){
     const int inset=S(180-r),dx=(watchArtWidth-watchArtUnit)/2,dy=(watchArtHeight-watchArtUnit)/2;
     lv_draw_rect_dsc_t edge;lv_draw_rect_dsc_init(&edge);edge.bg_opa=0;edge.border_color=color(ink);edge.border_width=std::max(1,S(width));edge.radius=S(16);
@@ -90,14 +90,14 @@ static void watchCircle(lv_draw_ctx_t* ctx,int x,int y,int r,uint32_t ink,int wi
 }
 static void watchRing(lv_draw_ctx_t* ctx,int r,uint32_t ink,int width=1){watchCircle(ctx,180,180,r,ink,width);}
 static lv_point_t watchPolar(float turns,int radius,int x=180,int y=180){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   if(watchArtUnit&&radius>=135&&x==180&&y==180)return watchArtChapter(turns,radius);
 #endif
   float a=turns*WatchTau;return {(lv_coord_t)(x+std::lround(radius*sinf(a))),(lv_coord_t)(y-std::lround(radius*cosf(a)))};
 }
 static lv_point_t watchHandPoint(float turns,int along,int across);
 static void watchRay(lv_draw_ctx_t* ctx,float turns,int inner,int outer,uint32_t ink,int width=1){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   if(watchArtUnit&&watchArtHands){auto a=watchHandPoint(turns,inner,0),b=watchHandPoint(turns,outer,0);watchLine(ctx,a.x,a.y,b.x,b.y,ink,width);return;}
 #endif
   auto a=watchPolar(turns,inner),b=watchPolar(turns,outer);watchLine(ctx,a.x,a.y,b.x,b.y,ink,width);
@@ -112,7 +112,7 @@ static void watchStar(lv_draw_ctx_t* ctx,int x,int y,int size,uint32_t ink){
   lv_point_t h[]={{(lv_coord_t)(x-size),(lv_coord_t)y},{(lv_coord_t)x,(lv_coord_t)(y-1)},{(lv_coord_t)(x+size),(lv_coord_t)y},{(lv_coord_t)x,(lv_coord_t)(y+1)}};watchPoly(ctx,v,4,ink);watchPoly(ctx,h,4,ink);
 }
 static void watchLogo(lv_draw_ctx_t* ctx,const lv_img_dsc_t& logo,int y,uint32_t tint=0,bool recolor=false,bool circular=false,int shift=0){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   if(watchArtUnit){
     const auto* source=&logo;
     if(source==&radar_logo_valleytech)source=&rect_clock_valleytech;
@@ -150,7 +150,7 @@ static void watchCurve(lv_draw_ctx_t* ctx,lv_point_t a,lv_point_t b,lv_point_t c
   auto previous=a;for(int i=1;i<=24;++i){float t=i/24.f,u=1-t;lv_point_t next{(lv_coord_t)std::lround(u*u*u*a.x+3*u*u*t*b.x+3*u*t*t*c.x+t*t*t*d.x),(lv_coord_t)std::lround(u*u*u*a.y+3*u*u*t*b.y+3*u*t*t*c.y+t*t*t*d.y)};watchLine(ctx,previous.x,previous.y,next.x,next.y,ink,width);previous=next;}
 }
 static void watchEnamel(lv_draw_ctx_t* ctx,int radius,uint32_t ink){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   if(watchArtUnit){const int inset=S(180-radius),dx=(watchArtWidth-watchArtUnit)/2,dy=(watchArtHeight-watchArtUnit)/2;
     panelBox(ctx,inset-dx,inset-dy,watchArtWidth-2*inset,watchArtHeight-2*inset,ink,ink,S(16));return;}
 #endif
@@ -256,7 +256,7 @@ static void watchSpear(lv_draw_ctx_t* ctx,float turns,int length,int width,uint3
 }
 static lv_point_t watchHandPoint(float turns,int along,int across){
   float a=turns*WatchTau,reach=along;
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   if(watchArtUnit&&watchArtHands){auto edge=watchArtChapter(turns,160);reach*=hypotf(edge.x-180,edge.y-180)/150.f;}
 #endif
   return {(lv_coord_t)std::lround(180+reach*sinf(a)+across*cosf(a)),(lv_coord_t)std::lround(180-reach*cosf(a)+across*sinf(a))};
@@ -332,12 +332,12 @@ static void watchCovert(lv_draw_ctx_t* ctx,const dragon::Calendar& d,bool valid)
 #include "lpl_watch.inc"
 #include "containment_watch.inc"
 #include "cyber_runner_watch.inc"
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
 #include "rectangular_watch.inc"
 #endif
 static void watchDraw(lv_event_t* e){
   auto* ctx=lv_event_get_draw_ctx(e);const auto& p=watches[watchFace];dragon::Calendar d;clockLocal(d);bool valid=wallTime()!=0;char text[64];
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   rectangularWatch(ctx,p,d,valid);return;
 #endif
   if(watchFace==0){
@@ -411,7 +411,7 @@ static void watchDraw(lv_event_t* e){
   }
   for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?p.accent:p.muted);
 }
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
 #pragma pop_macro("CENTER")
 #pragma pop_macro("S")
 #endif
@@ -437,7 +437,7 @@ static void buildWatch(){
   lv_obj_add_event_cb(watchDial,watchGesture,LV_EVENT_GESTURE,nullptr);
 #endif
   if(watchFace==27){pigFrameAt=millis();pigNextAt=millis();lv_obj_add_event_cb(watchDial,pigTap,LV_EVENT_CLICKED,nullptr);}
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
   lv_obj_set_size(watchDial,width,height);
   return;
@@ -457,11 +457,11 @@ static void watchTick(){
   if(watchFace==27)pigTick(millis());
   static uint32_t lastEpoch=0;uint32_t epoch=wallTime(),now=millis();bool mechanism=watchFace==MitmWatch||watchFace==8||watchFace==18||watchFace==CanCommanderWatch||(watchFace>=30&&watchFace<36);
   if(epoch!=lastEpoch){lastEpoch=epoch;watchFrameAt=now;lv_obj_invalidate(watchDial);}
-  #ifdef BOARD_WAVESHARE_206
+  #if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   else if((mechanism||watchFace==23||watchFace==38)&&now-watchFrameAt>=200){watchFrameAt=now;lv_obj_invalidate(watchDial);}
 #endif
   else if(mechanism&&now-watchFrameAt>=(watchFace==32?100u:200u)){watchFrameAt=now;
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
     lv_obj_invalidate(watchDial);return;
 #endif
     // The clock hands are redrawn over animated ornament in the same clipped pass.
@@ -488,7 +488,7 @@ static void updateTimerOrbit(uint64_t elapsed){
   }
 }
 static void buildChronographFrame(){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   auto* panel=lv_obj_create(root);lv_obj_remove_style_all(panel);lv_obj_set_size(panel,lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr));lv_obj_clear_flag(panel,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_event_cb(panel,[](lv_event_t* e){const int w=lv_disp_get_hor_res(nullptr),h=lv_disp_get_ver_res(nullptr);panelBox(lv_event_get_draw_ctx(e),12,12,w-24,h-24,uiColors().bg,uiColors().border,10);},LV_EVENT_DRAW_MAIN,nullptr);
   return;

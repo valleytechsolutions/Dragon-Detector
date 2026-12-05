@@ -6,6 +6,7 @@ import sys
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--native', type=Path, required=True, help='Native LVGL library/config directory')
+parser.add_argument('--board',choices=('waveshare_206','waveshare_c5_169'),default='waveshare_206')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 work = root/'.work/clock-navigation'
@@ -83,10 +84,12 @@ int main(int argc,char** argv){
  puts("PASS full-screen clock has no footer controls; slow up returns once; taps/down stay; horizontal changes once");
 }
 '''
+if args.board=='waveshare_c5_169':
+    source=source.replace('page=origin;go(Clock);assert(watchReturnPage==Menu);page=pending;','page=origin;go(Clock);assert(watchReturnPage==origin);page=pending;').replace('assert(pending==Menu);sample(w/2,h/2,false);','assert(pending==origin);sample(w/2,h/2,false);')
 (work/'test.cpp').write_text(source)
 lv = root/'hardware/spotpear/lib/lvgl'
 includes = ['-I'+str(p) for p in (args.native, lv, root/'firmware/src')]
-macro = 'BOARD_WAVESHARE_C5_169' if '#ifndef BOARD_WAVESHARE_C5_169' in builder else 'BOARD_WAVESHARE_206'
+macro = 'BOARD_'+args.board.upper()
 width = 240 if macro.endswith('169') else 410
 exe = work/'test.exe'
 subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17','-UNDEBUG','-DLV_CONF_INCLUDE_SIMPLE','-D'+macro,'-DSCREEN_RES='+str(width),'-DSCREEN_HEIGHT=280',*includes,str(work/'test.cpp'),str(args.native/'liblvgl.a'),'-o',str(exe)],check=True)

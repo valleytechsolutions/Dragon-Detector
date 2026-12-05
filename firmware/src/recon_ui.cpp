@@ -51,6 +51,11 @@ void row(const char* title,const char* detail,unsigned i,int id){auto* b=btn(bod
 #ifdef BOARD_WAVESHARE_206
   lv_obj_set_style_pad_ver(b,5,0);
   for(auto* label:{heading,description}){lv_label_set_long_mode(label,LV_LABEL_LONG_DOT);lv_obj_set_height(label,lv_font_get_line_height(lv_obj_get_style_text_font(label,LV_PART_MAIN)));}
+#elif defined(BOARD_WAVESHARE_C5_169)
+  lv_obj_set_y(b,i*50);lv_obj_set_height(b,46);lv_obj_set_style_pad_all(b,4,0);
+  lv_obj_set_pos(heading,0,0);lv_obj_set_pos(description,0,21);
+  lv_obj_set_height(heading,18);lv_obj_set_height(description,16);
+  lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);lv_label_set_long_mode(description,LV_LABEL_LONG_DOT);
 #endif
 }
 bool inputIdle(){for(auto* input=lv_indev_get_next(nullptr);input;input=lv_indev_get_next(input))if(input->proc.state==LV_INDEV_STATE_PRESSED)return false;return true;}

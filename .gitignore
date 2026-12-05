@@ -29,3 +29,4 @@ web/betas/
 web/guides/
 /config.txt
 /wardriver.cfg
+/.pio-s3/

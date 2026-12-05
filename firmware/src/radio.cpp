@@ -428,6 +428,10 @@ void radioBegin(){
 #ifdef BOARD_M5DIAL
   cfg.static_rx_buf_num=4;cfg.dynamic_rx_buf_num=8;cfg.tx_buf_type=1;
   cfg.dynamic_tx_buf_num=8;cfg.cache_tx_buf_num=8;cfg.rx_ba_win=4;
+#elif defined(BOARD_WAVESHARE_C5_169)
+  // Keep DMA/controller memory available alongside the display and BLE host.
+  cfg.static_rx_buf_num=4;cfg.dynamic_rx_buf_num=16;cfg.tx_buf_type=1;
+  cfg.dynamic_tx_buf_num=16;cfg.cache_tx_buf_num=8;cfg.rx_ba_win=4;
 #endif
   esp_err_t result=esp_wifi_init(&cfg);
   if(result==ESP_OK)result=esp_wifi_set_storage(WIFI_STORAGE_RAM);

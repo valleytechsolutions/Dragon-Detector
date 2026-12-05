@@ -2,6 +2,7 @@
 // Original Dragon Detector layout; the logos are supplied artwork (CREDITS.md).
 #include "node_ui.h"
 #include "node_mode.h"
+#include "board_pins.h"
 #include <Arduino.h>
 #include <math.h>
 #include <algorithm>
@@ -14,7 +15,12 @@ using dragon::node::Core;
 using dragon::node::Phase;
 
 // Panel classes, matching the font sets in lv_conf.h.
-#if defined(BOARD_XIAO_ROUND) || defined(BOARD_RADAR_LITE)
+#if defined(BOARD_WAVESHARE_C5_169)
+const lv_font_t* const NameFont=&lv_font_montserrat_18;
+const lv_font_t* const StatusFont=&lv_font_montserrat_12;
+const lv_font_t* const CountFont=&lv_font_montserrat_28;
+const lv_font_t* const SmallFont=&lv_font_montserrat_12;
+#elif defined(BOARD_XIAO_ROUND) || defined(BOARD_RADAR_LITE)
 const lv_font_t* const NameFont=&lv_font_montserrat_14;
 const lv_font_t* const StatusFont=&lv_font_montserrat_10;
 const lv_font_t* const CountFont=&lv_font_montserrat_22;
@@ -35,7 +41,9 @@ const lv_font_t* const SmallFont=&lv_font_montserrat_12;
 // fonts that are large for their size, so their rows sit closer together and
 // clear of the lower curve of the glass.
 struct Rows{int16_t name,status,logo,count,label,stats,button,hint;};
-#if defined(BOARD_XIAO_ROUND) || defined(BOARD_RADAR_LITE)
+#if defined(BOARD_WAVESHARE_C5_169)
+constexpr Rows Row={40,88,202,290,346,377,411,414};
+#elif defined(BOARD_XIAO_ROUND) || defined(BOARD_RADAR_LITE)
 constexpr Rows Row={58,93,208,295,339,363,394,392};
 #elif defined(BOARD_WATCHER)
 constexpr Rows Row={56,96,203,285,350,374,404,412};  // 466 fonts on a 412 px panel
@@ -60,6 +68,12 @@ NodeScreenOptions options;
 NodeKind shownKind=NodeKind::None;
 float scale=1;
 lv_coord_t panel=466,markerRadius=228,markerWidth=5;
+#ifdef BOARD_WAVESHARE_C5_169
+lv_coord_t panelHeight=SCREEN_HEIGHT;
+int rowY(int y){return y*panelHeight/466;}
+#else
+int rowY(int y);
+#endif
 uint32_t refreshedAt=0,driftAt=0,armedAt=0,armedWindow=ConfirmMs,hintAt=0,requestAt=0;  // requestAt: the last exit request, counted or not
 unsigned driftStep=0;
 bool armed=false,leaving=false,hinting=false;
@@ -70,29 +84,41 @@ uint8_t scannedChannel=0;    // last channel scanned while linked; 0 before the 
 
 int nativeWidth=0,nativeHeight=0;
 int px(int units){return int(units*scale+(units>=0?.5f:-.5f));}
+#ifndef BOARD_WAVESHARE_C5_169
+int rowY(int y){return px(y);}
+#endif
 // Width the round glass leaves for a row spanning top..top+height, inside the
 // ring with a small gap and room for the burn-in drift.
 lv_coord_t room(int top,int height){
 #ifdef BOARD_WAVESHARE_206
   return nativeWidth-px(32);
 #endif
+#ifdef BOARD_WAVESHARE_C5_169
+  return panel-22;
+#else
   const float r=panel/2.f,inner=r-px(16);
   const float above=r-top,below=top+height-r;
   const float d=above>below?above:below;
   if(d<=0)return lv_coord_t(2*inner);
   return d>=inner?0:lv_coord_t(2*sqrtf(inner*inner-d*d));
+#endif
 }
 // One line of centred text, as wide as the glass allows at that height.
 lv_obj_t* text(lv_obj_t* parent,const lv_font_t* font,uint32_t color,int y,int width){
   auto* l=lv_label_create(parent);
   lv_obj_set_style_text_font(l,font,0);lv_obj_set_style_text_color(l,lv_color_hex(color),0);
   lv_obj_set_style_text_align(l,LV_TEXT_ALIGN_CENTER,0);
-  const lv_coord_t line=lv_font_get_line_height(font),fit=room(px(y),line);
-  lv_label_set_long_mode(l,LV_LABEL_LONG_DOT);lv_obj_set_size(l,px(width)<fit?px(width):fit,line);
-#ifdef BOARD_WAVESHARE_206
+  const lv_coord_t line=lv_font_get_line_height(font),fit=room(rowY(y),line);
+  lv_label_set_long_mode(l,LV_LABEL_LONG_DOT);
+#ifdef BOARD_WAVESHARE_C5_169
+  lv_obj_set_size(l,fit,line);
+#else
+  lv_obj_set_size(l,px(width)<fit?px(width):fit,line);
+#endif
+  #ifdef BOARD_WAVESHARE_206
   lv_obj_align(l,LV_ALIGN_TOP_MID,0,y*nativeHeight/466);
 #else
-  lv_obj_align(l,LV_ALIGN_TOP_MID,0,px(y));
+  lv_obj_align(l,LV_ALIGN_TOP_MID,0,rowY(y));
 #endif
   lv_label_set_text(l,"");
   return l;
@@ -137,11 +163,20 @@ void drawMarker(lv_event_t* e){
 #ifdef BOARD_WAVESHARE_206
   {lv_area_t a;lv_obj_get_coords(lv_event_get_target(e),&a);lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);d.bg_color=lv_color_hex(lastColor);d.radius=2;lv_draw_rect(lv_event_get_draw_ctx(e),&d,&a);return;}
 #endif
+#ifdef BOARD_WAVESHARE_C5_169
+  lv_area_t area;
+  lv_obj_get_coords(lv_event_get_target(e),&area);
+  lv_draw_rect_dsc_t light;
+  lv_draw_rect_dsc_init(&light);
+  light.bg_color=lv_color_hex(lastColor);
+  lv_draw_rect(lv_event_get_draw_ctx(e),&light,&area);
+#else
   lv_area_t s;lv_obj_get_coords(lv_obj_get_parent(lv_event_get_target(e)),&s);
   const lv_point_t centre{lv_coord_t((s.x1+s.x2+1)/2),lv_coord_t((s.y1+s.y2+1)/2)};
   lv_draw_arc_dsc_t d;lv_draw_arc_dsc_init(&d);d.color=lv_color_hex(lastColor);d.width=markerWidth;d.rounded=1;
   // lv_draw_arc counts from 3 o'clock; markerAt counts from 12.
   lv_draw_arc(lv_event_get_draw_ctx(e),&d,&centre,markerRadius,uint16_t((markerAt+270+360-MarkerSpan/2)%360),uint16_t((markerAt+270+MarkerSpan/2)%360));
+#endif
 }
 // Moves the marker; its box covers the stroke, the round caps and the anti-aliasing.
 void placeMarker(int16_t middle){
@@ -151,6 +186,11 @@ void placeMarker(int16_t middle){
 #ifdef BOARD_WAVESHARE_206
   lv_obj_set_pos(w.marker,px(18)+middle*(nativeWidth-px(76))/359,nativeHeight-px(17));lv_obj_set_size(w.marker,px(40),px(4));return;
 #endif
+#ifdef BOARD_WAVESHARE_C5_169
+  constexpr int inset=10,width=29;
+  lv_obj_set_pos(w.marker,inset+middle*(panel-2*inset-width)/359,panelHeight-9);
+  lv_obj_set_size(w.marker,width,3);
+#else
   const float centre=panel/2-.5f,line=markerRadius-markerWidth/2.f,pad=markerWidth/2.f+2;
   float x1=1e9f,y1=1e9f,x2=-1e9f,y2=-1e9f;
   for(int a=-MarkerSpan/2;a<=MarkerSpan/2;a+=2){
@@ -159,6 +199,7 @@ void placeMarker(int16_t middle){
   }
   const lv_coord_t left=lv_coord_t(floorf(x1-pad)),top=lv_coord_t(floorf(y1-pad));
   lv_obj_set_pos(w.marker,left,top);lv_obj_set_size(w.marker,lv_coord_t(ceilf(x2+pad))-left+1,lv_coord_t(ceilf(y2+pad))-top+1);
+#endif
 }
 
 // The link state in a few words, longest wording first, and its colour.
@@ -249,6 +290,8 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
 #ifdef BOARD_WAVESHARE_206
   const lv_coord_t height=lv_disp_get_ver_res(nullptr);
   panel=std::min(size,height);scale=float(panel)/466.f;
+#elif defined(BOARD_WAVESHARE_C5_169)
+  const lv_coord_t height=panelHeight=lv_disp_get_ver_res(nullptr);
 #else
   const lv_coord_t height=size;
   panel=size;scale=float(size)/466.f;
@@ -262,9 +305,13 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   // Rim: a dark track centred on the glass, and the marker on it.
   const lv_coord_t ring=panel-2*px(5);
   w.ring=lv_obj_create(w.screen);
-  lv_obj_remove_style_all(w.ring);lv_obj_set_size(w.ring,ring,ring);lv_obj_center(w.ring);
+  lv_obj_remove_style_all(w.ring);lv_obj_set_size(w.ring,ring,height-2*px(5));lv_obj_center(w.ring);
   lv_obj_clear_flag(w.ring,LV_OBJ_FLAG_CLICKABLE);lv_obj_clear_flag(w.ring,LV_OBJ_FLAG_SCROLLABLE);
+#ifdef BOARD_WAVESHARE_C5_169
+  lv_obj_set_style_radius(w.ring,6,0);
+#else
   lv_obj_set_style_radius(w.ring,LV_RADIUS_CIRCLE,0);
+#endif
   lv_obj_set_style_border_width(w.ring,px(3)>1?px(3):2,0);lv_obj_set_style_border_color(w.ring,lv_color_hex(Track),0);
 #ifdef BOARD_WAVESHARE_206
   lv_obj_set_size(w.ring,size-px(12),height-px(12));lv_obj_set_style_radius(w.ring,px(12),0);lv_obj_center(w.ring);
@@ -296,6 +343,8 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   lv_obj_set_style_img_recolor(w.logo,lv_color_hex(White),0);lv_obj_set_style_img_recolor_opa(w.logo,LV_OPA_COVER,0);
   #ifdef BOARD_WAVESHARE_206
   lv_obj_align(w.logo,LV_ALIGN_CENTER,0,(Row.logo-233)*height/466);
+#elif defined(BOARD_WAVESHARE_C5_169)
+  lv_obj_align(w.logo,LV_ALIGN_CENTER,0,rowY(Row.logo)-height/2);
 #else
   lv_obj_align(w.logo,LV_ALIGN_CENTER,0,px(Row.logo-233));
 #endif
@@ -320,11 +369,20 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   // focuses a child of the non-clickable content.
   if(options.exitButton){
     w.button=lv_btn_create(w.content);
+#ifdef BOARD_WAVESHARE_C5_169
+#ifdef BOARD_WAVESHARE_C5_169
+    lv_obj_set_size(w.button,132,28);
+#else
+    lv_obj_set_size(w.button,px(132),px(38));
+#endif
+    lv_obj_align(w.button,LV_ALIGN_TOP_MID,0,rowY(Row.button));
+#else
     lv_obj_set_size(w.button,px(132),px(38));
 #ifdef BOARD_WAVESHARE_206
     lv_obj_align(w.button,LV_ALIGN_TOP_MID,0,Row.button*height/466);
 #else
     lv_obj_align(w.button,LV_ALIGN_TOP_MID,0,px(Row.button));
+#endif
 #endif
     lv_obj_set_style_radius(w.button,LV_RADIUS_CIRCLE,0);lv_obj_set_style_shadow_width(w.button,0,0);
     lv_obj_set_style_bg_opa(w.button,LV_OPA_COVER,0);lv_obj_set_style_border_width(w.button,1,0);paintButton(false);

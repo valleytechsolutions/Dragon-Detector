@@ -42,6 +42,14 @@ inline RadarPoint radarPlotPoint(float radius,float unitX,float unitY){
   float x=radius*cosf(angle),y=radius*sinf(angle);if(unitX<0)x=-x;
   return {180+int(lroundf(x)),180+int(lroundf(y))};
 }
+// RSSI stays monotonic along each decorative ray in the rectangular field.
+inline RadarPoint radarPlotRectangle(float radius,float unitX,float unitY,int cx,int cy,int halfWidth,int halfHeight){
+  const float x=fabsf(unitX),y=fabsf(unitY);
+  const float dominant=x>y?x:y;
+  if(dominant<=0)return {cx,cy};
+  const float fraction=radius/(158.f*dominant);
+  return {cx+int(lroundf(halfWidth*unitX*fraction)),cy+int(lroundf(halfHeight*unitY*fraction))};
+}
 struct RadarLabelBox {int x,y,w=94,h=32;};
 inline RadarLabelBox radarLabelSlot(unsigned slot,bool lite=false){
   if(lite)return {30+int(slot%2)*160,105+int(slot/2)*59,140,46};

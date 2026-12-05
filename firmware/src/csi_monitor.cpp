@@ -16,7 +16,16 @@ std::atomic<unsigned> lastLength{0},lastMode{0};std::atomic<int> layout{-1};
 // heard from the promiscuous path, csiClass from the CSI callback.
 std::atomic<uint32_t> heard[3]{},csiClass[3]{};
 bool resume=false;uint8_t oldLock=0,channel=0,source[6]{};
+#ifdef BOARD_WAVESHARE_C5_169
+// C5 force-LLTF uses signed 12-bit little-endian real/imaginary pairs.
+struct Sample {int8_t iq[256],rssi;uint16_t length;uint32_t at;};
+static unsigned csiPhy(const wifi_pkt_rx_ctrl_t& rx){
+ return rx.cur_bb_format==RX_BB_FORMAT_11B?0:rx.cur_bb_format==RX_BB_FORMAT_11A?1:2;
+}
+#else
 struct Sample {int8_t iq[128],rssi;uint32_t at;};
+static unsigned csiPhy(const wifi_pkt_rx_ctrl_t& rx){return MotionModel::phyClass(rx.sig_mode,rx.rate);}
+#endif
 QueueHandle_t queue=nullptr;StaticQueue_t control;uint8_t* memory=nullptr;
 MotionModel* model=nullptr; // about 3 KB, kept in PSRAM like the queue
 uint32_t started=0,window=0,total=0,seenMoved=0;
@@ -36,12 +45,25 @@ const char* const Standing="Senses movement near this detector while it sits sti
 void received(void*,wifi_csi_info_t* info){
  if(!active.load()||!info||!info->buf)return;++callbacks;
  if(info->rx_ctrl.channel!=channel||memcmp(info->mac,source,6))return;
- ++sourcePackets;lastLength=info->len;lastMode=info->rx_ctrl.sig_mode;
+ ++sourcePackets;lastLength=info->len;
+#ifdef BOARD_WAVESHARE_C5_169
+ lastMode=info->rx_ctrl.cur_bb_format;
+ unsigned phy=csiPhy(info->rx_ctrl);++csiClass[phy];
+ // Espressif's C5 CSI example excludes the two-byte LLTF trailer.
+ size_t length=info->len;
+ if(length%4==2)length-=2;
+ if(!phy||length<16||length>256||length%4)return;
+ int format=int(length),unset=-1;
+ layout.compare_exchange_strong(unset,format);if(layout.load()!=format)return;
+ Sample s{};s.length=length;memcpy(s.iq,info->buf,length);s.rssi=info->rx_ctrl.rssi;s.at=millis();
+#else
+ lastMode=info->rx_ctrl.sig_mode;
  unsigned phy=MotionModel::phyClass(info->rx_ctrl.sig_mode,info->rx_ctrl.rate);++csiClass[phy];
  if(!phy||info->len!=128||info->rx_ctrl.sig_mode>1)return;
  int format=info->rx_ctrl.sig_mode+2*info->rx_ctrl.cwb,unset=-1;
  layout.compare_exchange_strong(unset,format);if(layout.load()!=format)return;
  Sample s{};memcpy(s.iq,info->buf,128);s.rssi=info->rx_ctrl.rssi;s.at=millis();
+#endif
  if(xQueueSend(queue,&s,0)!=pdTRUE)++dropped;
 }
 void loadLast(){if(storeOpen)return;storeOpen=store.begin("dd-csi",false);if(storeOpen&&store.getBytes("last",lastMac,6)==6){lastChannel=store.getUChar("ch",0);hasLast=true;}}
@@ -68,7 +90,7 @@ void note(char* out,size_t capacity){
  else strlcpy(out,"No motion since calibration",capacity);
 }
 }
-void csiFrame(const wifi_promiscuous_pkt_t* p){if(active.load()&&p->rx_ctrl.channel==channel&&!memcmp(p->payload+10,source,6))++heard[MotionModel::phyClass(p->rx_ctrl.sig_mode,p->rx_ctrl.rate)];}
+void csiFrame(const wifi_promiscuous_pkt_t* p){if(active.load()&&p->rx_ctrl.channel==channel&&!memcmp(p->payload+10,source,6))++heard[csiPhy(p->rx_ctrl)];}
 bool csiActive(){return active.load();}
 void csiStop(){if(!active.exchange(false))return;esp_wifi_set_csi(false);esp_wifi_set_csi_rx_cb(nullptr,nullptr);esp_wifi_set_promiscuous(false);esp_wifi_set_mode(WIFI_MODE_NULL);channelLock=oldLock;setRadio(resume);state="STOPPED";strlcpy(message,"Room motion stopped / radar restored",sizeof(message));}
 bool csiStart(){using namespace dragon::toolkit;
@@ -99,7 +121,12 @@ bool begin(const uint8_t* bssid,uint8_t ch,const char* name){using namespace dra
  Sample stale;while(xQueueReceive(queue,&stale,0)==pdTRUE){}
  memcpy(source,bssid,6);channel=ch;strlcpy(label,name&&*name?name:"",sizeof(label));noData=false;noDataRun=dataRun=0;active=true;dropped=0;callbacks=0;sourcePackets=0;lastLength=lastMode=0;layout=-1;total=0;started=millis();
  for(unsigned k=0;k<3;++k)heard[k]=csiClass[k]=0;model->clearLog();recalibrate();
- wifi_csi_config_t cfg{};cfg.lltf_en=true;cfg.channel_filter_en=true;
+ wifi_csi_config_t cfg{};
+#ifdef BOARD_WAVESHARE_C5_169
+ cfg.enable=true;cfg.acquire_csi_legacy=true;cfg.acquire_csi_force_lltf=true;cfg.lltf_bit_mode=0;
+#else
+ cfg.lltf_en=true;cfg.channel_filter_en=true;
+#endif
  esp_err_t err=esp_wifi_set_mode(WIFI_MODE_STA);
  if(err==ESP_OK)err=esp_wifi_set_channel(channel,WIFI_SECOND_CHAN_NONE);
  if(err==ESP_OK)err=esp_wifi_set_csi_config(&cfg);
@@ -138,7 +165,13 @@ void csiSurvey(bool on){
  radioSurveyListen(false);
 }
 void csiLoop(){if(!active)return;uint32_t now=millis();if(now-started>=900000){csiStop();return;}
- Sample s;for(unsigned i=0;i<32&&xQueueReceive(queue,&s,0)==pdTRUE;++i){model->addSample(s.iq,sizeof(s.iq),s.rssi,s.at,true,dragon::csi::Encoding::Signed8ImagReal);++total;}
+ Sample s;for(unsigned i=0;i<32&&xQueueReceive(queue,&s,0)==pdTRUE;++i){
+#ifdef BOARD_WAVESHARE_C5_169
+ model->addSample(s.iq,s.length,s.rssi,s.at,true,dragon::csi::Encoding::Signed12LE);
+#else
+ model->addSample(s.iq,sizeof(s.iq),s.rssi,s.at,true,dragon::csi::Encoding::Signed8ImagReal);
+#endif
+ ++total;}
  model->tick(now=millis(),total,dropped.load());state=dragon::csi::stateName(model->state());
  if(now-window<1000)return;
  // Five-second view of what the selected AP sends, for the LOW DATA reason.

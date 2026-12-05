@@ -3,6 +3,12 @@
 // Each routine touches only pixels inside ctx->clip_area.
 #include "radar_fx.h"
 
+#ifdef BOARD_WAVESHARE_C5_169
+static constexpr int RadarHeight=SCREEN_HEIGHT;
+#else
+static constexpr int RadarHeight=SCREEN_RES;
+#endif
+
 struct FxSweepStyle {
   uint32_t near=0xffffff,far=0xffffff; // trail colour at the leading edge and at its end
   uint32_t edge=0xffffff,core=0xffffff; // leading-edge glow and its hot centre line
@@ -53,12 +59,12 @@ static inline uint32_t fxPolarAt(int dx,int dy){
 static uint32_t* fxPolar=nullptr;static int fxPolarX=-1,fxPolarY=-1;static bool fxPolarFailed=false;
 static const uint32_t* fxPolarTable(int cx,int cy){
   if(fxPolar&&fxPolarX==cx&&fxPolarY==cy)return fxPolar;
-  if(!fxPolar&&!fxPolarFailed){fxPolar=(uint32_t*)ps_malloc(sizeof(uint32_t)*SCREEN_RES*SCREEN_RES);fxPolarFailed=!fxPolar;}
+  if(!fxPolar&&!fxPolarFailed){fxPolar=(uint32_t*)ps_malloc(sizeof(uint32_t)*SCREEN_RES*RadarHeight);fxPolarFailed=!fxPolar;}
   if(!fxPolar)return nullptr; // fxSweep then computes each pixel itself
   // One octant (0 <= b <= a) is computed and mirrored to the other seven, so
   // building the map costs an eighth of the arctangents and square roots.
-  const int reach=std::max(std::max(cx,SCREEN_RES-1-cx),std::max(cy,SCREEN_RES-1-cy));
-  auto put=[&](int dx,int dy,uint32_t angle,uint32_t radius){const int x=cx+dx,y=cy+dy;if(x>=0&&y>=0&&x<SCREEN_RES&&y<SCREEN_RES)fxPolar[y*SCREEN_RES+x]=(angle&0xffffu)|radius;};
+  const int reach=std::max(std::max(cx,SCREEN_RES-1-cx),std::max(cy,RadarHeight-1-cy));
+  auto put=[&](int dx,int dy,uint32_t angle,uint32_t radius){const int x=cx+dx,y=cy+dy;if(x>=0&&y>=0&&x<SCREEN_RES&&y<RadarHeight)fxPolar[y*SCREEN_RES+x]=(angle&0xffffu)|radius;};
   for(int a=0;a<=reach;++a)for(int b=0;b<=a;++b){
     const uint32_t e=fxPolarAt(a,b),A=e&0xffffu,r=e&0xffff0000u;
     put(a,b,A,r);put(b,a,16384-A,r);put(-b,a,16384+A,r);put(-a,b,32768-A,r);
@@ -68,7 +74,11 @@ static const uint32_t* fxPolarTable(int cx,int cy){
 }
 // Lookup tables for one sweep style, built once per style in PSRAM.
 struct FxSweepLut {
-  static constexpr int Slots=4*(SCREEN_RES/2+24); // radius in quarter pixels
+#ifdef BOARD_WAVESHARE_C5_169
+  static constexpr int Slots=4*216;
+#else
+  static constexpr int Slots=4*(SCREEN_RES/2+24);
+#endif
   uint32_t key=0;int slots=0,edgeSlots=0,coreSlots=0;
   uint8_t trailR[Slots],edgeR[Slots],ringR[Slots],rimR[Slots]; // by radius: trail strength (lift, outer edge, centre fade), edge strength, ring proximity, spark band
   uint8_t position[1024],rimA[1024]; // by angle behind the leading edge (65536 per turn, >>6): trail position 0..254 (255 past the trail), spark brightness

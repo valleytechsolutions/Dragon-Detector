@@ -14,6 +14,7 @@ published.waveshare_185b=JSON.parse(readFileSync(new URL('./fixtures/waveshare-1
 published.guition_185_beta=JSON.parse(readFileSync(new URL('./fixtures/guition-beta1-0.14.2-manifests.json',import.meta.url)));
 published.waveshare_206=JSON.parse(readFileSync(new URL('./fixtures/waveshare-206-0.14.9-manifests.json',import.meta.url)));
 published.waveshare_143c=JSON.parse(readFileSync(new URL('./fixtures/waveshare-143c-0.14.7-manifests.json',import.meta.url)));
+published.waveshare_c5_169=JSON.parse(readFileSync(new URL('./fixtures/waveshare-c5-169-0.14.13-manifests.json',import.meta.url)));
 
 function rig(board='waveshare',mode='factory',badFile){
   const manifest=structuredClone(published[board][mode]);

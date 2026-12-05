@@ -44,7 +44,7 @@ def validate_links(output):
         parser.feed(source.read_text(encoding='utf-8'))
 
 
-def build(output, beta_firmware_dir=DEFAULT_BETA_FIRMWARE):
+def build(output, beta_firmware_dir=DEFAULT_BETA_FIRMWARE, board_update_dir=None):
     output = output.resolve()
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError('Choose an empty output directory.')
@@ -59,7 +59,7 @@ def build(output, beta_firmware_dir=DEFAULT_BETA_FIRMWARE):
         release_firmware = work / 'release'
         stage_release(VERSION, release_firmware)
         site = work / 'site'
-        assemble(site, release_firmware, beta_firmware_dir)
+        assemble(site, release_firmware, beta_firmware_dir, board_update_dir)
         if output.exists():
             output.rmdir()
         site.rename(output)
@@ -80,12 +80,19 @@ def copy_site_files(source_root, destination_root, *, skip_firmware=False):
         shutil.copy2(source, target)
 
 
-def assemble(output, release_firmware, beta_firmware_dir):
+def assemble(output, release_firmware, beta_firmware_dir, board_update_dir=None):
     firmware = output / 'firmware'
     copy_site_files(ROOT / 'web', output, skip_firmware=True)
     copy_site_files(release_firmware, firmware)
     for board in BETA_BOARDS:
         copy_site_files(beta_firmware_dir / board, firmware / board)
+    if board_update_dir:
+        for board in ('waveshare_206', 'waveshare_c5_169'):
+            source = board_update_dir / board
+            info = json.loads((source / 'build-info.json').read_text())
+            if info.get('board') != board or info.get('version') != VERSION or info.get('source_dirty'):
+                raise ValueError(f'Uncommitted or mismatched board update: {board}')
+            copy_site_files(source, firmware / board)
 
     # USB installation uses split images. Keep combined C152/LILYGO images too.
     for folder in firmware.iterdir():
@@ -176,7 +183,8 @@ def assemble(output, release_firmware, beta_firmware_dir):
     for folder in sorted(firmware.iterdir()):
         info = json.loads((folder / 'factory.json').read_text())
         downloads.append('<h2>' + html.escape(info['name'].removesuffix(' (factory)')) + '</h2>')
-        downloads.append('<p>Version ' + html.escape(info['version']) + '</p>')
+        revision = ' · ' + info['build_revision'] if info.get('build_revision') else ''
+        downloads.append('<p>Version ' + html.escape(info['version'] + revision) + '</p>')
         # Carried-over packages (the P4 Knob 0.14.8) were published without build-info.json.
         info_file = folder / 'build-info.json'
         metadata = json.loads(info_file.read_text(encoding='utf-8')) if info_file.is_file() else {}
@@ -188,6 +196,8 @@ def assemble(output, release_firmware, beta_firmware_dir):
             status = 'physical validation pending' if metadata.get('hardware_validation') == 'physically-unverified' else 'checked on one board; see the release notes for what was and was not tested'
             downloads.append(f'<p><strong>Waveshare AMOLED 1.43C — 8 MB profile for the 1.43C only, not the plain 1.43 or 1.43-B; {status}.</strong> '
                              '<a href="WAVESHARE-AMOLED-143C.html">Installation, buttons and limits</a>.</p>')
+        elif metadata.get('board') == 'waveshare_c5_169':
+            downloads.append('<p>Full rectangular C5 application; updated build physical acceptance pending. USB HID/BadUSB is unsupported by this chip. No microSD slot.</p>')
         elif metadata.get('board') == 'lilygo_175':
             downloads.append('<p><strong>Beta — working display/touch baseline reported; new RTC/SD checks await hardware testing.</strong> <a href="LILYGO-AMOLED-175.html">Installation, RTC and SD</a>.</p>')
         elif metadata.get('board') == 'elecrow_21':
@@ -213,5 +223,7 @@ if __name__ == '__main__':
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--beta-firmware-dir', type=Path, default=DEFAULT_BETA_FIRMWARE,
                         help='directory containing the separate Guition and Waveshare P4 packages (default: web/firmware)')
+    parser.add_argument('--board-update-dir', type=Path,
+                        help='verified local C5 and 2.06 packages for this release; other boards retain their release images')
     args = parser.parse_args()
-    build(args.output, args.beta_firmware_dir)
+    build(args.output, args.beta_firmware_dir, args.board_update_dir)

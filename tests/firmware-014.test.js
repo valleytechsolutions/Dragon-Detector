@@ -20,10 +20,11 @@ manifests.waveshare_185b=fixture('waveshare-185b-0.14.1-manifests.json');
 manifests.guition_185_beta=JSON.parse(readFileSync(new URL('./fixtures/guition-beta1-0.14.2-manifests.json',import.meta.url)));
 manifests.waveshare_206=JSON.parse(readFileSync(new URL('./fixtures/waveshare-206-0.14.9-manifests.json',import.meta.url)));
 manifests.waveshare_143c=fixture('waveshare-143c-0.14.7-manifests.json');
+manifests.waveshare_c5_169=JSON.parse(readFileSync(new URL('./fixtures/waveshare-c5-169-0.14.13-manifests.json',import.meta.url)));
 
 test('0.14 keeps every exact board handshake and installation contract',()=>{
  for(const [board,p] of Object.entries(builtProfiles)){
-  const version=board==='waveshare_206'?'0.14.9':board==='waveshare_143c'?'0.14.7':board==='guition_185_beta'?'0.14.2':board==='waveshare_185b'?'0.14.1':'0.14.0';
+  const version=board==='waveshare_c5_169'?'0.14.13':board==='waveshare_206'?'0.14.9':board==='waveshare_143c'?'0.14.7':board==='guition_185_beta'?'0.14.2':board==='waveshare_185b'?'0.14.1':'0.14.0';
   assert.equal(connectedProfile(compat.parseBadgeInfo(`BADGE_INFO ${version} ${p.size} ${p.lite?'LITE':'READY'} ${p.firmwareName}`)),board);
   for(const mode of ['factory','update']){
    const m=structuredClone(manifests[board][mode]);m.version=version;

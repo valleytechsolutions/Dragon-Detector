@@ -21,9 +21,10 @@ inline RadarRect rectUnion(const RadarRect& a,const RadarRect& b){
 inline bool rectsTouch(const RadarRect& a,const RadarRect& b,int gap=0){
   return !a.empty()&&!b.empty()&&a.x1<=b.x2+gap&&b.x1<=a.x2+gap&&a.y1<=b.y2+gap&&b.y1<=a.y2+gap;
 }
-inline RadarRect rectClip(const RadarRect& a,int size){
+inline RadarRect rectClip(const RadarRect& a,int size,int panelHeight=0){
   if(a.empty())return a;
-  RadarRect r=radarRect(a.x1<0?0:a.x1,a.y1<0?0:a.y1,a.x2>=size?size-1:a.x2,a.y2>=size?size-1:a.y2);
+  if(!panelHeight)panelHeight=size;
+  RadarRect r=radarRect(a.x1<0?0:a.x1,a.y1<0?0:a.y1,a.x2>=size?size-1:a.x2,a.y2>=panelHeight?panelHeight-1:a.y2);
   return r.empty()?RadarRect{}:r;
 }
 
@@ -77,9 +78,10 @@ inline RadarOutline sweepOutline(float cx,float cy,float lead,float span,float r
 }
 // Horizontal bands `height` rows tall (aligned to multiples of height) that
 // cover the union of convex outlines, padded by `pad`. Returns the count.
-inline unsigned outlineBands(const RadarOutline* outlines,unsigned count,int height,int pad,int size,RadarRect* out,unsigned maxOut){
+inline unsigned outlineBands(const RadarOutline* outlines,unsigned count,int height,int pad,int size,RadarRect* out,unsigned maxOut,int panelHeight=0){
+  if(!panelHeight)panelHeight=size;
   unsigned n=0;
-  for(int y0=0;y0<size&&n<maxOut;y0+=height){
+  for(int y0=0;y0<panelHeight&&n<maxOut;y0+=height){
     const float lo=float(y0-pad),hi=float(y0+height-1+pad);float x1=1e9f,x2=-1e9f;
     for(unsigned k=0;k<count;++k){const auto& o=outlines[k];
       for(unsigned i=0;i<o.n;++i){const unsigned j=(i+1)%o.n;float ax=o.x[i],ay=o.y[i],bx=o.x[j],by=o.y[j];
@@ -92,7 +94,7 @@ inline unsigned outlineBands(const RadarOutline* outlines,unsigned count,int hei
       }
     }
     if(x2<x1)continue;
-    const auto r=rectClip(radarRect(int(floorf(x1))-pad,y0,int(ceilf(x2))+pad,y0+height-1),size);
+    const auto r=rectClip(radarRect(int(floorf(x1))-pad,y0,int(ceilf(x2))+pad,y0+height-1),size,panelHeight);
     if(!r.empty())out[n++]=r;
   }
   return n;
@@ -125,14 +127,15 @@ inline float radarBreath(uint32_t now,uint32_t periodMs=3200){
 template<unsigned Slots=20> struct RadarDirty {
   RadarRect rects[Slots];unsigned count=0;bool full=false;
   void clear(){count=0;full=false;}
-  void add(RadarRect r,int size){
-    if(full)return;r=rectClip(r,size);if(r.empty())return;
+  void add(RadarRect r,int size,int panelHeight=0){
+    if(!panelHeight)panelHeight=size;
+    if(full)return;r=rectClip(r,size,panelHeight);if(r.empty())return;
     for(bool merged=true;merged;){merged=false;
       for(unsigned i=0;i<count;++i)if(rectsTouch(rects[i],r,6)){r=rectUnion(r,rects[i]);rects[i]=rects[--count];merged=true;break;}
     }
     if(count==Slots){full=true;return;}
     rects[count++]=r;
-    if(area()*10>long(size)*long(size)*6)full=true;
+    if(area()*10>long(size)*panelHeight*6)full=true;
   }
   long area()const{long a=0;for(unsigned i=0;i<count;++i)a+=rects[i].area();return a;}
 };

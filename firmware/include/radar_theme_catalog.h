@@ -98,6 +98,9 @@ static bool radarThemeAllowed(unsigned i){return radarThemeActive(i)&&(i!=dragon
 static unsigned savedRadarTheme(unsigned i){return radarThemeAllowed(i)?i:1;}
 static RadarPalette radarPalette(unsigned i){
   i=savedRadarTheme(i);
+#ifdef BOARD_WAVESHARE_C5_169
+  if(i==0)return {0x000000,0x000000,0x202020,0x8c724a,0xffb453,0xffa640,0xf3f0ea,0x181818};
+#endif
   if(i!=dragon::PersonalThemeId)return radarPalettes[i];
   const auto& c=personalTheme();const auto& p=themeUiColors(i);
   return {c.bg,c.bg,p.raised,p.border,c.secondary,c.accent,c.ink,p.surface};

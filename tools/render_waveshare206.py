@@ -6,10 +6,15 @@ own complete widget/input harness in render_node_screen.py.
 from pathlib import Path
 import subprocess
 import sys
+import argparse
 from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
-work = root / '.work/waveshare206-render'
+parser=argparse.ArgumentParser()
+parser.add_argument('--board',choices=('waveshare_206','waveshare_c5_169'),default='waveshare_206')
+args=parser.parse_args()
+board_define='-DBOARD_'+args.board.upper()
+work = root / ('.work/c5-watch-render' if args.board=='waveshare_c5_169' else '.work/waveshare206-render')
 work.mkdir(parents=True, exist_ok=True)
 native = root / '.work/node-render/native'
 library = native / 'liblvgl.a'
@@ -17,7 +22,7 @@ if not library.exists():
     subprocess.run([sys.executable, str(root/'tools/render_node_screen.py')], check=True)
 lv = root / 'hardware/spotpear/lib/lvgl'
 renderer = (root/'firmware/src/radar_renderer.inc').read_text(encoding='utf-8')
-helpers = renderer[renderer.index('static void line('):renderer.index('#ifdef BOARD_WAVESHARE_206')]
+helpers = renderer[renderer.index('static void line('):renderer.rfind('#if',0,renderer.index('#include "rectangular_layout.h"'))]
 catalog = (root/'firmware/include/radar_theme_catalog.h').read_text(encoding='utf-8')
 palettes = '#include "radar_theme_catalog.h"\n'
 watch = (root/'firmware/src/watch_faces.inc').read_text(encoding='utf-8')
@@ -157,17 +162,19 @@ int main(int argc,char** argv){
  puts("PASS native rectangular clocks and radar fields; full and 32-row tiles agree within one RGB565 level");
 }
 '''
+if args.board=='waveshare_c5_169':
+    source=source.replace('#define F12 (&lv_font_montserrat_16)','#define F12 (&lv_font_montserrat_12)').replace('#define F16 (&lv_font_montserrat_20)','#define F16 (&lv_font_montserrat_16)').replace('#define F20 (&lv_font_montserrat_26)','#define F20 (&lv_font_montserrat_18)')
 (work/'render.cpp').write_text(source, encoding='utf-8')
 zig = [sys.executable, '-m', 'ziglang']
 (work/'esp_heap_caps.h').write_text('#pragma once\n#include <cstdlib>\ninline size_t heapCalls=0,liveHeapCalls=0;inline bool failHeap=false;\n#define MALLOC_CAP_SPIRAM 0\n#define MALLOC_CAP_8BIT 0\ninline void* heap_caps_malloc(size_t n,int){if(failHeap)return nullptr;auto* p=malloc(n);if(p){++heapCalls;++liveHeapCalls;}return p;}\ninline void heap_caps_free(void* p){if(p){--liveHeapCalls;free(p);}}\n')
 (work/'Arduino.h').write_text('#pragma once\nclass String;\n')
 includes = ['-I'+str(p) for p in (work, native, lv, root/'firmware/include', root/'firmware/src')]
 font = work/'watch-font.o'
-subprocess.run(zig+['cc', '-DBOARD_WAVESHARE_206', '-DLV_CONF_INCLUDE_SIMPLE', *includes,
+subprocess.run(zig+['cc', board_define, '-DLV_CONF_INCLUDE_SIMPLE', *includes,
                    '-c', str(root/'firmware/src/watch_digits.c'), '-o', str(font)], check=True)
-subprocess.run(zig+['cc', '-DBOARD_WAVESHARE_206', '-DLV_CONF_INCLUDE_SIMPLE', *includes, '-c', str(root/'firmware/src/ascii_fonts.c'), '-o', str(work/'ascii.o')], check=True)
+subprocess.run(zig+['cc', board_define, '-DLV_CONF_INCLUDE_SIMPLE', *includes, '-c', str(root/'firmware/src/ascii_fonts.c'), '-o', str(work/'ascii.o')], check=True)
 exe = work/'render.exe'
-subprocess.run(zig+['c++', '-DBOARD_WAVESHARE_206', '-DSCREEN_RES=410', '-std=c++17', '-UNDEBUG', '-O2', '-DLV_CONF_INCLUDE_SIMPLE', *includes,
+subprocess.run(zig+['c++', board_define, '-DSCREEN_RES='+('240' if args.board=='waveshare_c5_169' else '410'), '-std=c++17', '-UNDEBUG', '-O2', '-DLV_CONF_INCLUDE_SIMPLE', *includes,
                    str(work/'render.cpp'), str(font), str(root/'firmware/src/radar_logo.cpp'), str(root/'firmware/src/vlad_art.cpp'), str(work/'ascii.o'), str(library), '-o', str(exe)], check=True)
 for width,height in ((410,502),(502,410),(240,280),(280,240),(320,320)):
     subprocess.run([str(exe),str(work),str(width),str(height)], check=True)

@@ -11,6 +11,7 @@ parser.add_argument('--firmware-dir',type=Path,default=ROOT/'web/firmware',
                     help='directory containing the firmware packages (default: web/firmware)')
 firmware=parser.parse_args().firmware_dir
 VERSION=re.search(r'#define DRAGON_VERSION "([0-9.]+)"',(ROOT/'firmware/include/dragon_version.h').read_text()).group(1)
+WEB_VERSION=VERSION+'-watch1'
 for md in [ROOT/'README.md',ROOT/'CREDITS.md',*ROOT.glob('docs/*.md')]:
     for target in re.findall(r'!?\[[^\]]*\]\(([^\s)]+)',md.read_text(encoding='utf-8')):
         if '://' in target or target.startswith('#'):continue
@@ -21,10 +22,11 @@ for page in ('README.md','docs/HOSTING-STATUS.md'):
     assert f'RELEASE-{VERSION}.md' in (ROOT/page).read_text(encoding='utf-8'),f'{page} does not link docs/RELEASE-{VERSION}.md'
 for page in [ROOT/'web/index.html',*sorted(ROOT.glob('web/*.js'))]:
     for token in re.findall(r'\.js\?v=([^"\'&#\s)]+)',page.read_text(encoding='utf-8')):
-        assert token==VERSION,f'web/{page.name}: script cache token ?v={token}, expected ?v={VERSION}'
+        assert token==WEB_VERSION,f'web/{page.name}: script cache token ?v={token}, expected ?v={WEB_VERSION}'
 boards=list(STABLE_BOARDS)
 # The separately requested beta is not part of the default stable build set.
 if (firmware/'guition_185_beta').exists():boards.append('guition_185_beta')
+if (firmware/'waveshare_c5_169').exists():boards.append('waveshare_c5_169')
 for board in boards:
     folder=firmware/board
     records={name:sha for sha,name in (line.split() for line in (folder/'SHA256SUMS.txt').read_text().splitlines())}
@@ -75,6 +77,9 @@ for board in boards:
             assert manifest['release_channel']=='beta' and manifest['beta_iteration']==1
             assert manifest['hardware_validation']=='physically-unverified'
         parts=manifest['builds'][0]['parts'];end=0
+        if board=='waveshare_c5_169':
+            assert manifest['builds'][0]['chipFamily']=='ESP32-C5'
+            assert parts[0]=={'path':'bootloader.bin','offset':0x2000}
         for part in parts:
             file=folder/part['path'];assert file.parent==folder and file.exists()
             assert part['offset']>=end,'Overlapping segments'

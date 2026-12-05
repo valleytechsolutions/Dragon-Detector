@@ -23,7 +23,13 @@ void apply(lv_theme_t*,lv_obj_t* obj){
   if(lv_obj_check_type(obj,&lv_obj_class)||lv_obj_check_type(obj,&lv_msgbox_class)||lv_obj_check_type(obj,&lv_textarea_class))lv_obj_add_style(obj,&panel,0);
 }
 }
-const dragon::UiPalette& uiColors(){return themeUiColors(selected);}
+const dragon::UiPalette& uiColors(){
+#ifdef BOARD_WAVESHARE_C5_169
+  static constexpr dragon::UiPalette dragonBall{0x000000,0x181818,0x303030,0xf3f0ea,0xb8b8b8,0xffa640,0x494949,0x19130d,false};
+  if(selected==0)return dragonBall;
+#endif
+  return themeUiColors(selected);
+}
 lv_obj_t* uiMessageBox(lv_obj_t* parent,const char* title,const char* text,const char* buttons[],bool close){
   const auto& p=uiColors();auto* box=lv_msgbox_create(parent,title,text,buttons,close);
 #ifdef BOARD_WAVESHARE_143C

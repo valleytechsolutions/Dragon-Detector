@@ -45,6 +45,15 @@ static void radarFxTests(){
     d.add(radarRect(460,460,500,500),466);assert(d.count==3&&d.rects[2].x2==465);}
   {RadarDirty<3> d;for(int i=0;i<4;++i)d.add(rectAround(30+i*100,30,5),466);assert(d.full);}
   {RadarDirty<20> d;d.add(radarRect(0,0,465,300),466);assert(d.full);} // most of the panel: repaint it all
+  {
+    RadarDirty<4> dirty;
+    dirty.add(radarRect(220,247,259,289),240,280);
+    assert(dirty.count==1&&dirty.rects[0].x2==239&&dirty.rects[0].y2==279);
+    const auto sweep=sweepOutline(120,144,1.5707963f,0.8f,194,5,8);
+    RadarRect bands[12];
+    const unsigned count=outlineBands(&sweep,1,40,2,240,bands,12,280);
+    assert(count>0&&bands[count-1].y2==279&&bands[count-1].x1<=120);
+  }
   // Random boxes: the merged set covers each one.
   {uint32_t seed=7;auto rnd=[&](int n){seed=seed*1103515245u+12345u;return int((seed>>16)%unsigned(n));};
     for(int round=0;round<200;++round){RadarDirty<20> d;RadarRect added[12];unsigned n=0;

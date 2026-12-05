@@ -1,0 +1,64 @@
+{
+  "factory": {
+    "name": "Dragon Detector \u2014 Waveshare ESP32-C5-Touch-LCD-1.69 (factory)",
+    "version": "0.14.13",
+    "new_install_prompt_erase": true,
+    "new_install_improv_wait_time": 0,
+    "builds": [
+      {
+        "chipFamily": "ESP32-C5",
+        "parts": [
+          {
+            "path": "bootloader.bin",
+            "offset": 8192
+          },
+          {
+            "path": "partitions.bin",
+            "offset": 32768
+          },
+          {
+            "path": "boot_app0.bin",
+            "offset": 57344
+          },
+          {
+            "path": "firmware.bin",
+            "offset": 65536
+          },
+          {
+            "path": "littlefs.bin",
+            "offset": 12648448
+          }
+        ]
+      }
+    ]
+  },
+  "update": {
+    "name": "Dragon Detector \u2014 Waveshare ESP32-C5-Touch-LCD-1.69 (update)",
+    "version": "0.14.13",
+    "new_install_prompt_erase": true,
+    "new_install_improv_wait_time": 0,
+    "builds": [
+      {
+        "chipFamily": "ESP32-C5",
+        "parts": [
+          {
+            "path": "bootloader.bin",
+            "offset": 8192
+          },
+          {
+            "path": "partitions.bin",
+            "offset": 32768
+          },
+          {
+            "path": "boot_app0.bin",
+            "offset": 57344
+          },
+          {
+            "path": "firmware.bin",
+            "offset": 65536
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,13 +1,37 @@
 #ifndef _PINCFG_H_
 #define _PINCFG_H_
 
-#if defined(BOARD_WAVESHARE_P4_KNOB)
+#ifdef BOARD_WAVESHARE_C5_169
+#define BTN_PIN 28
+#elif defined(BOARD_WAVESHARE_P4_KNOB)
 #define BTN_PIN 35
 #else
 #define BTN_PIN 0
 #endif
 
-#if defined(BOARD_WAVESHARE_P4_KNOB)
+#if defined(BOARD_WAVESHARE_C5_169)
+#define BOARD_NAME "Waveshare ESP32-C5-Touch-LCD-1.69"
+#define SCREEN_RES 240
+#define SCREEN_WIDTH 240
+#define SCREEN_HEIGHT 280
+#define BOARD_RECTANGULAR 1
+#define BOARD_HAS_AUDIO 1
+#define BOARD_HAS_SD 0
+#define IIC_SDA 8
+#define IIC_SCL 9
+#define LCD_SCLK 23
+#define LCD_MOSI 7
+#define LCD_CS 27
+#define LCD_DC 24
+#define LCD_BACKLIGHT 26
+#define TP_INT 5
+#define TP_I2C_ADDR 0x15
+#define AUDIO_I2S_MCK_IO 0
+#define AUDIO_I2S_BCK_IO 1
+#define AUDIO_I2S_WS_IO 3
+#define AUDIO_I2S_DO_IO 10
+#define AUDIO_I2S_DI_IO 2
+#elif defined(BOARD_WAVESHARE_P4_KNOB)
 // Waveshare ESP32-P4-Knob-Touch-AMOLED-1.75 (ESP32-P4NRW32X). Wiring follows
 // Waveshare's pin_config.h and waveshare_boards 0.3.5; see
 // docs/WAVESHARE-P4-KNOB-175.md. The 2.4 GHz radio is a classic ESP32 on SDIO.

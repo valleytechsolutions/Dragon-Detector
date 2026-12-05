@@ -130,6 +130,10 @@ static void health(){
 }
 static uint32_t loopLastUs[6]{},loopMaxUs[6]{};
 static void command(const String& c){
+#ifdef BOARD_WAVESHARE_C5_169
+  if(c=="c5 status"||c=="touch status"){extern void c5HardwareStatus();c5HardwareStatus();return;}
+  if(c.startsWith("touch inject ")){int x,y,pressed;char extra;if(sscanf(c.c_str(),"touch inject %d %d %d %c",&x,&y,&pressed,&extra)==3&&x>=0&&x<SCREEN_RES&&y>=0&&y<SCREEN_HEIGHT&&(pressed==0||pressed==1)){extern void testTouch(int,int,bool);testTouch(x,y,pressed);Serial.println("TOUCH_INJECT_OK");}else Serial.println("TOUCH_INJECT_ERROR");return;}
+#endif
   // USB drive mode (P4 Knob): its own commands, and no card commands while the PC has the card.
   if(usbDriveCommand(c))return;
 #if BOARD_RADIO_AP_SURVEY_ONLY
@@ -359,7 +363,11 @@ void setup(){
 #ifndef BOARD_WAVESHARE_P4_KNOB
   Serial.setTxBufferSize(2048);  // TinyUSB CDC (P4 Knob) has a fixed transmit FIFO
 #endif
-  Serial.begin(115200);delay(500);Serial.println("DRAGON DETECTOR " DRAGON_VERSION " / " BOARD_NAME " / boot");
+  Serial.begin(115200);
+#ifdef BOARD_WAVESHARE_C5_169
+  Serial.setTxTimeoutMs(1);
+#endif
+  delay(500);Serial.println("DRAGON DETECTOR " DRAGON_VERSION " / " BOARD_NAME " / boot");
   previousCaptureStage=captureTrace[0]==CAPTURE_TRACE_MAGIC?captureTrace[1]:0;
   Serial.printf("PREVIOUS_CAPTURE stage=%lu reset=%d\n",previousCaptureStage,esp_reset_reason());captureStage(0);
   Serial.printf("Flash=%u PSRAM=%u reset=%d\n",ESP.getFlashChipSize(),ESP.getPsramSize(),esp_reset_reason());

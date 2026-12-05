@@ -17,11 +17,21 @@ static bool validHeader(const uint8_t* h){return !memcmp(h,"DDB1",4) && (h[4]|h[
 static bool load(){
   File f;if(ready && LittleFS.exists("/badges/active.rgb565"))f=LittleFS.open("/badges/active.rgb565");uint8_t h[8];
   size_t size=SCREEN_WIDTH*SCREEN_HEIGHT*2;
-  bool saved=f && f.size()==size+8 && f.read(h,8)==8 && validHeader(h);
+  const bool headerRead=f && f.read(h,8)==8;
+  bool saved=headerRead && f.size()==size+8 && validHeader(h);
+#ifdef BOARD_WAVESHARE_C5_169
+  // Keep an existing 0.14.9 square badge centered until its owner uploads a new one.
+  const size_t legacyBytes=SCREEN_RES*SCREEN_RES*2;
+  const bool legacy=headerRead && f.size()==legacyBytes+8 && !memcmp(h,"DDB1",4) &&
+    (h[4]|h[5]<<8)==SCREEN_RES && (h[6]|h[7]<<8)==SCREEN_RES;
+#endif
   uint8_t* next=(uint8_t*)ps_malloc(size);
   bool ok=false;
   if(next){
     if(saved)ok=f.read(next,size)==size;
+#ifdef BOARD_WAVESHARE_C5_169
+    else if(legacy){memset(next,0,size);ok=f.read(next+(SCREEN_HEIGHT-SCREEN_RES)/2*SCREEN_WIDTH*2,legacyBytes)==legacyBytes;}
+#endif
     else {memset(next,0,size);const size_t stockBytes=SCREEN_RES*SCREEN_RES*2;ok=badgeStockPixels(next+(SCREEN_HEIGHT-SCREEN_RES)/2*SCREEN_WIDTH*2,stockBytes);}
   }f.close();if(!ok){free(next);return false;}
   lv_img_cache_invalidate_src(&image);if(pixels)free(pixels);pixels=next;image={};
