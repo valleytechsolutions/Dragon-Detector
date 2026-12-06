@@ -1,8 +1,11 @@
 """Drive production launcher widgets with real LVGL pointer events."""
 from pathlib import Path
-import subprocess,sys
+import argparse,subprocess,sys
 from PIL import Image
 root=Path(__file__).resolve().parents[1]
+parser=argparse.ArgumentParser()
+parser.add_argument('--mosaico',action='store_true',help='Also exercise the 480 x 480 Mosaico layout')
+args=parser.parse_args()
 work=root/'.work/watch-launcher';work.mkdir(parents=True,exist_ok=True)
 native=root/'.work/node-render/native'
 entries=(root/'firmware/src/rectangular_launcher.inc').read_text().split('static const dragon::WatchApp watchApps[]=')[1].split(';',1)[0]
@@ -61,5 +64,6 @@ int main(int argc,char** argv){width=atoi(argv[2]);height=atoi(argv[3]);lv_init(
 includes=['-I'+str(p) for p in (native,root/'hardware/spotpear/lib/lvgl',root/'firmware/include')]
 exe=work/'test.exe'
 subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17','-O2','-UNDEBUG','-DBOARD_WAVESHARE_206','-DLV_CONF_INCLUDE_SIMPLE',*includes,str(work/'test.cpp'),str(root/'firmware/src/node_logo.cpp'),str(native/'liblvgl.a'),'-o',str(exe)],check=True)
-for w,h in [(410,502),(502,410)]:subprocess.run([str(exe),str(work),str(w),str(h)],check=True)
+sizes=[(410,502),(502,410)]+([(480,480)] if args.mosaico else [])
+for w,h in sizes:subprocess.run([str(exe),str(work),str(w),str(h)],check=True)
 for f in work.glob('*.ppm'):Image.open(f).save(f.with_suffix('.png'))

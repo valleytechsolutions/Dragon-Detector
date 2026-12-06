@@ -12,9 +12,12 @@ from PIL import Image
 root = Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
 parser.add_argument('--board',choices=('waveshare_206','waveshare_c5_169','chain_captain'),default='waveshare_206')
+parser.add_argument('--size',nargs=2,type=int,metavar=('WIDTH','HEIGHT'),help='Validate the shared renderer at another panel size')
 args=parser.parse_args()
+if args.size and not all(240<=dimension<=1024 for dimension in args.size):
+    parser.error('Panel dimensions must be between 240 and 1024 pixels')
 board_define='-DBOARD_'+args.board.upper()
-work = root / ('.work/chain-watch-render' if args.board=='chain_captain' else '.work/c5-watch-render' if args.board=='waveshare_c5_169' else '.work/waveshare206-render')
+work = root / (f'.work/rectangular-{args.size[0]}x{args.size[1]}' if args.size else '.work/chain-watch-render' if args.board=='chain_captain' else '.work/c5-watch-render' if args.board=='waveshare_c5_169' else '.work/waveshare206-render')
 work.mkdir(parents=True, exist_ok=True)
 native = root / '.work/node-render/native'
 library = native / 'liblvgl.a'
@@ -176,7 +179,7 @@ subprocess.run(zig+['cc', board_define, '-DLV_CONF_INCLUDE_SIMPLE', *includes, '
 exe = work/'render.exe'
 subprocess.run(zig+['c++', board_define, '-DSCREEN_RES='+('240' if args.board in ('waveshare_c5_169','chain_captain') else '410'), '-std=c++17', '-UNDEBUG', '-O2', '-DLV_CONF_INCLUDE_SIMPLE', *includes,
                    str(work/'render.cpp'), str(font), str(root/'firmware/src/radar_logo.cpp'), str(root/'firmware/src/vlad_art.cpp'), str(work/'ascii.o'), str(library), '-o', str(exe)], check=True)
-for width,height in (((240,240),) if args.board=='chain_captain' else ((410,502),(502,410),(240,280),(280,240),(320,320))):
+for width,height in ((tuple(args.size),) if args.size else ((240,240),) if args.board=='chain_captain' else ((410,502),(502,410),(240,280),(280,240),(320,320))):
     subprocess.run([str(exe),str(work),str(width),str(height)], check=True)
 for path in work.glob('*.ppm'):
     Image.open(path).save(path.with_suffix('.png'))

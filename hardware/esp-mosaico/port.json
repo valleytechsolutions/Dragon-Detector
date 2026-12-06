@@ -1,0 +1,61 @@
+{
+  "board": "esp_mosaico",
+  "name": "Espressif ESP-Mosaico",
+  "target": "esp32s31",
+  "status": "port-preparation",
+  "public_installer": false,
+  "base_commit": "1ea8a976b38e5c3665c84f02d09f6cd11e96a381",
+  "sdk_candidates": {
+    "probe_platform": "pioarduino-61.04.00",
+    "probe_arduino": "4.0.0",
+    "probe_idf": "6.1.1",
+    "bsp_compatible_arduino_commit": "6793dff02773fcccce2faee1296a8ac8c451be9e",
+    "bsp_compatible_arduino_idf_range": ">=5.3,<6.3",
+    "idf_nimble_wrapper_commit": "83b3a2338c86ca15cf7a198cff99dc81a9abeae3",
+    "full_stack_verified": false
+  },
+  "bsp": {
+    "repository": "https://github.com/esp-mosaico/esp-mosaico-bsp",
+    "commit": "72705d960806c6c0890d465ce2e617ac9ea5beba",
+    "idf_minimum": "6.2",
+    "display_adapter_lvgl": "9.5",
+    "raw_panel_api": true,
+    "license": "Apache-2.0"
+  },
+  "display": {"width": 480, "height": 480, "shape": "square", "controller": "CO5300", "bus": "QSPI", "touch": "CST9220-series"},
+  "memory": {"nor_bytes": 16777216, "psram_bytes": 16777216, "nand_bytes": 134217728, "micro_sd": false},
+  "pins": {
+    "lcd_cs": 50, "lcd_te": 43, "lcd_data": [36, 51, 35, 9],
+    "touch_interrupt": 6, "function_button": 7, "boot_button": 61,
+    "motor": 8, "power_switch": 57, "supply_enable": 60,
+    "audio_mclk": 54, "audio_bclk": 37, "audio_ws": 49,
+    "audio_dout": 40, "audio_din": 52, "amplifier_enable": 45,
+    "nand_clock": 20, "nand_cs": 23, "nand_data": [21, 22, 25, 24]
+  },
+  "revisions": {
+    "1.0": {"efuse": 256, "i2c_sda": 0, "i2c_scl": 1, "lcd_reset": 42, "lcd_clock": 44, "codec_supply": 56, "status_led": 3},
+    "1.1": {"efuse": 257, "i2c_sda": 56, "i2c_scl": 3, "lcd_reset": 44, "lcd_clock": 42, "codec_supply": null, "status_led": null},
+    "1.2": {"efuse": 258, "i2c_sda": 56, "i2c_scl": 3, "lcd_reset": 44, "lcd_clock": 42, "codec_supply": null, "status_led": null}
+  },
+  "onboard_i2c": {"magnetometers": [17, 18], "codec": 25, "fuel_gauge": 85, "touch": 90, "imu": 105},
+  "external_rtc_documented": false,
+  "required_features": [
+    "detection-and-classification", "radar", "hunt", "room-motion-csi", "capture-and-analysis",
+    "wifi-research-menu", "bluetooth-research-menu", "ble-lab-and-gatt", "biscuit-node", "jcmk-node",
+    "all-themes", "square-watch-faces", "badge-studio", "custom-themes", "locksport-timer",
+    "stopwatch-and-laps", "usb-clock-sync", "saved-wifi-clock", "history", "notebook",
+    "usb-hid", "usb-file-transfer", "microphone-recording", "music-playback", "speaker-alerts",
+    "haptics", "battery-and-power", "imu", "magnetometers", "nand-files", "expansion-discovery"
+  ],
+  "preparation_checks": {
+    "native_sdk_compile_link": true,
+    "idf_nimble_wrapper_compile_link": true,
+    "launcher_480_square_host": true,
+    "renderer_480_square_host": true
+  },
+  "acceptance": {
+    "full_firmware_build": false, "factory_backup": false, "physical_display_touch": false,
+    "radio_receive": false, "node_pairing": false, "audio": false, "nand_retention": false,
+    "usb_recovery": false, "feature_parity": false
+  }
+}
