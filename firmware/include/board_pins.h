@@ -276,6 +276,18 @@
 #define LCD_CS 12
 #define LCD_COL_OFFSET 6
 
+#ifdef BOARD_AMOLED_216
+// Waveshare ESP32-S3-Touch-AMOLED-2.16: 480x480 CO5300 + CST9220. Same QSPI,
+// I2C, reset, SD (SDMMC 2/1/3) and audio wiring as the non-C 1.75 above.
+// Waveshare's Arduino_GFX example passes 0 for every panel offset.
+#undef BOARD_NAME
+#define BOARD_NAME "Waveshare ESP32-S3-Touch-AMOLED-2.16"
+#undef SCREEN_RES
+#define SCREEN_RES 480
+#undef LCD_COL_OFFSET
+#define LCD_COL_OFFSET 0
+#endif
+
 // Touch, AXP2101 and QMI8658 share this bus. Probe optional RTC revisions.
 #define IIC_SDA 15
 #define IIC_SCL 14
