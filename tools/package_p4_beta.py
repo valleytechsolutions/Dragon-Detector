@@ -1,4 +1,4 @@
-"""Package the Waveshare P4 Knob 0.14.12 Beta 2 after its PlatformIO build."""
+"""Package the Waveshare P4 Knob Beta 2 after its PlatformIO build."""
 import argparse
 import hashlib
 import json
@@ -11,8 +11,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 BOARD = 'waveshare_p4_knob'
 NAME = 'Waveshare ESP32-P4-Knob-Touch-AMOLED-1.75'
-VERSION = '0.14.12'
-TAG = 'v0.14.12-p4-beta.2'
+VERSION = re.search(r'#define DRAGON_VERSION "([0-9.]+)"', (ROOT/'firmware/include/dragon_version.h').read_text()).group(1)
+TAG = f'v{VERSION}-p4-beta.2'
 
 
 def sha(data):
