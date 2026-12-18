@@ -60,9 +60,10 @@ static const WatchPalette watches[]={
   {"DAGNAZTY DARK",0x050505,0xf2ead8,0xe8323f,0x6e1a22,true},
   {"DAGNAZTY DIGITAL",0xf7f7f5,0x101010,0xa3121f,0x73736d,false},
   {"DAGNAZTY DARK DIGITAL",0x050505,0xf2ead8,0xe8323f,0x6e1a22,false},
-  {"LockpickingVlad",0x070708,0xffedcb,0xf0ce83,0xb5955f,true}
+  {"LockpickingVlad",0x070708,0xffedcb,0xf0ce83,0xb5955f,true},
+  {"LockPickingDev",0x03090f,0xe0f1f3,0x50c7b7,0x92b2c0,true}
 };
-static constexpr uint8_t WatchFaces[]={0,1,2,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,44,45,46,47,48,49,50,51,dragon::VladWatch};
+static constexpr uint8_t WatchFaces[]={0,1,2,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,44,45,46,47,48,49,50,51,dragon::VladWatch,dragon::LockPickingDevWatch};
 static constexpr unsigned WatchCount=sizeof(WatchFaces)/sizeof(WatchFaces[0]);
 static bool watchFaceAllowed(unsigned face){if(face==dragon::PersonalWatchId&&!personalThemeReady())return false;for(auto id:WatchFaces)if(id==face)return true;return false;}
 static unsigned watchFacePosition(){for(unsigned i=0;i<WatchCount;++i)if(WatchFaces[i]==watchFace)return i;return 0;}
@@ -353,6 +354,7 @@ static void watchDraw(lv_event_t* e){
   if(watchFace==dragon::PersonalWatchId){personalThemeClock(ctx,d,valid);return;}
   if(watchFace==MuldersRevengeWatch){muldersWatch(ctx,d,valid);return;}
   if(watchFace==LawLockToolsWatch){lltWatch(ctx,d,valid);return;}
+  if(watchFace==dragon::LockPickingDevWatch){lpdWatch(ctx,d,valid,watchFrameAt);return;}
   if(watchFace==dragon::VladWatch){vladWatch(ctx,d,valid);return;}
   if(watchFace==Delta44Watch){delta44Watch(ctx,d,valid);return;}
   if(watchFace==26||watchFace==DagNaztyDarkWatch){dagWatch(ctx,d,valid,watchFace==DagNaztyDarkWatch);return;}
@@ -455,7 +457,7 @@ static void buildWatch(){
 static void watchTick(){
   if(!watchDial)return;
   if(watchFace==27)pigTick(millis());
-  static uint32_t lastEpoch=0;uint32_t epoch=wallTime(),now=millis();bool mechanism=watchFace==MitmWatch||watchFace==8||watchFace==18||watchFace==CanCommanderWatch||(watchFace>=30&&watchFace<36);
+  static uint32_t lastEpoch=0;uint32_t epoch=wallTime(),now=millis();bool mechanism=watchFace==dragon::LockPickingDevWatch||watchFace==MitmWatch||watchFace==8||watchFace==18||watchFace==CanCommanderWatch||(watchFace>=30&&watchFace<36);
   if(epoch!=lastEpoch){lastEpoch=epoch;watchFrameAt=now;lv_obj_invalidate(watchDial);}
   #if defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_C5_169)
   else if((mechanism||watchFace==23||watchFace==38)&&now-watchFrameAt>=200){watchFrameAt=now;lv_obj_invalidate(watchDial);}
@@ -490,7 +492,7 @@ static void updateTimerOrbit(uint64_t elapsed){
 static void buildChronographFrame(){
 #if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   auto* panel=lv_obj_create(root);lv_obj_remove_style_all(panel);lv_obj_set_size(panel,lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr));lv_obj_clear_flag(panel,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
-  lv_obj_add_event_cb(panel,[](lv_event_t* e){const int w=lv_disp_get_hor_res(nullptr),h=lv_disp_get_ver_res(nullptr);panelBox(lv_event_get_draw_ctx(e),12,12,w-24,h-24,uiColors().bg,uiColors().border,10);},LV_EVENT_DRAW_MAIN,nullptr);
+  lv_obj_add_event_cb(panel,[](lv_event_t* e){const int w=lv_disp_get_hor_res(nullptr),h=lv_disp_get_ver_res(nullptr);panelBox(lv_event_get_draw_ctx(e),12,12,w-24,h-24,uiColors().bg,uiColors().border,10);if(radarTheme==dragon::LockPickingDevTheme&&page==Stopwatch)lpdPanelTimerHeader(lv_event_get_draw_ctx(e));},LV_EVENT_DRAW_MAIN,nullptr);
   return;
 #endif
 
@@ -509,6 +511,7 @@ static void buildChronographFrame(){
     }
     if(lpu()&&page==Stopwatch){watchLogo(ctx,radar_logo_lpu,14);watchText(ctx,"LOCKSPORT TIMER",48,74,264,F20,uiColors().accent);}
     if(lawLockTools()&&page==Stopwatch){lltArtwork(ctx,radar_logo_llt,59);watchText(ctx,"LOCKSPORT TIMER",48,90,264,F16,LltInk);}
+    if(radarTheme==dragon::LockPickingDevTheme&&page==Stopwatch)lpdTimerHeader(ctx);
     if(radarTheme==dragon::VladTheme&&page==Stopwatch){themeArtwork(ctx,vladSeal,18);watchText(ctx,"LOCKSPORT TIMER",48,74,264,F20,uiColors().accent);}
     if(delta44()&&page==Stopwatch){themeArtwork(ctx,watch_logo_delta44,26);watchText(ctx,"LOCKSPORT TIMER",48,74,264,F20,uiColors().accent);}
     if(moki()&&page==Stopwatch){themeArtwork(ctx,radar_logo_moki,19);watchText(ctx,"LOCKSPORT TIMER",48,74,264,F20,uiColors().accent);}

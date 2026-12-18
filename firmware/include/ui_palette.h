@@ -52,9 +52,11 @@ inline constexpr UiPalette UiPalettes[]={
   {0x050505,0x170a0c,0x2c1217,0xf2ead8,0xb8a99c,0xe8323f,0x6e1a22,0x1a0205,false},
   {0xf7f7f5,0xffffff,0xe2e2df,0x101010,0x51514f,0x161616,0x858580,0xffffff,true}, // DagNazty Digital.
   {0x050505,0x170a0c,0x2c1217,0xf2ead8,0xb8a99c,0xe8323f,0x6e1a22,0x1a0205,false}, // DagNazty Dark Digital.
-  {0x070708,0x181511,0x28231a,0xffedcb,0xcbbb9a,0xf0ce83,0x9a7941,0x221b11,false}
+  {0x070708,0x181511,0x28231a,0xffedcb,0xcbbb9a,0xf0ce83,0x9a7941,0x221b11,false},
+  {0x03090f,0x0b1b29,0x153143,0xe0f1f3,0x92b2c0,0x50c7b7,0x35677b,0x04171b,false}
 };
 inline constexpr unsigned VladTheme=49, VladWatch=52;
+inline constexpr unsigned LockPickingDevTheme=50, LockPickingDevWatch=53;
 inline constexpr unsigned UiPaletteCount=sizeof(UiPalettes)/sizeof(UiPalettes[0]);
 inline constexpr bool uiThemeActive(unsigned id){return id<UiPaletteCount&&id!=40;}
 inline constexpr unsigned uiThemeIndex(unsigned id){return uiThemeActive(id)?id:1;}
