@@ -66,6 +66,8 @@ static bool backdropReady=false;
 #include "delta44_theme.inc"
 #include "dagnazty_dark_theme.inc"
 #include "lockpickingvlad_theme.inc"
+#include "lockpickingdev_theme.inc"
+#include "lockpickingdev_panel.inc"
 static const char* radarFamilyName(Family f){
 #if SCREEN_RES<=240
   // Keep the family on one line, leaving the second line for signal/age.
@@ -131,6 +133,7 @@ static bool radarFieldAnimated(unsigned theme){
 // Everything under the sweep: rings, grid and per-theme artwork.
 static void radarField(lv_draw_ctx_t* ctx,uint32_t now){
   const auto& theme=radarPalette(radarTheme);
+  if(radarTheme==dragon::LockPickingDevTheme){lpdPanelFill(ctx,SCREEN_RES,RadarHeight);lpdRadarField(ctx);return;}
 #ifdef BOARD_WAVESHARE_C5_169
   lv_draw_rect_dsc_t field;
   lv_draw_rect_dsc_init(&field);
@@ -161,7 +164,7 @@ static void radarField(lv_draw_ctx_t* ctx,uint32_t now){
   lv_draw_rect(ctx,&range,&screen);
 #else
   lv_draw_arc_dsc_t arc;lv_draw_arc_dsc_init(&arc);arc.color=color(theme.ring);arc.width=std::max(1,S(1));arc.opa=160;
-  if(radarTheme==dragon::VladTheme)vladDial(ctx,true);else if(radarTheme==3)valleyRadarField(ctx);else if(radarTheme==Delta44Theme)delta44RadarField(ctx);else if(radarTheme==LawLockToolsTheme)lltRadarField(ctx);else if(radarTheme==MokiTheme)mokiRadarField(ctx);else if(radarTheme==ArgyleTheme)argyleRadarField(ctx);else if(radarTheme==VectorPotentialTheme)vpRadarField(ctx);else if(radarTheme==MuldersRevengeTheme)muldersRadarField(ctx);else if(greenArtTheme(radarTheme))greenRadarField(ctx,radarTheme==XombiTheme);else if(radarTheme==CanCommanderTheme)canRadarField(ctx,now,radioEnabled);else if(radarTheme==31)capsuleRadarField(ctx,now);else if(radarTheme==32)sparrowsRadarField(ctx);else{
+  if(radarTheme==dragon::LockPickingDevTheme)lpdRadarField(ctx);else if(radarTheme==dragon::VladTheme)vladDial(ctx,true);else if(radarTheme==3)valleyRadarField(ctx);else if(radarTheme==Delta44Theme)delta44RadarField(ctx);else if(radarTheme==LawLockToolsTheme)lltRadarField(ctx);else if(radarTheme==MokiTheme)mokiRadarField(ctx);else if(radarTheme==ArgyleTheme)argyleRadarField(ctx);else if(radarTheme==VectorPotentialTheme)vpRadarField(ctx);else if(radarTheme==MuldersRevengeTheme)muldersRadarField(ctx);else if(greenArtTheme(radarTheme))greenRadarField(ctx,radarTheme==XombiTheme);else if(radarTheme==CanCommanderTheme)canRadarField(ctx,now,radioEnabled);else if(radarTheme==31)capsuleRadarField(ctx,now);else if(radarTheme==32)sparrowsRadarField(ctx);else{
 #ifdef BOARD_RADAR_LITE
   if(liteBackdrop.data){lv_draw_img_dsc_t d;lv_draw_img_dsc_init(&d);lv_area_t a{0,0,SCREEN_RES-1,SCREEN_RES-1};lv_draw_img(ctx,&d,&a,&liteBackdrop);}
   else {
@@ -275,7 +278,7 @@ static void prepareRadarBackdrop(){
 // is known. Every other sweep shape repaints the whole radar each frame.
 enum class RadarSweep:uint8_t {Valley,Shared,Custom};
 static const bool radarHasThemeSweep(unsigned theme){
-  return theme==dragon::VladTheme||theme==dragon::PersonalThemeId||theme==LawLockToolsTheme||
+  return theme==dragon::LockPickingDevTheme||theme==dragon::VladTheme||theme==dragon::PersonalThemeId||theme==LawLockToolsTheme||
          theme==Delta44Theme||theme==MokiTheme||theme==ArgyleTheme||theme==CanCommanderTheme||
          theme==33||theme==32||theme==29||theme==30||theme==27||theme==26||theme==9||theme==24;
 }
@@ -348,7 +351,7 @@ static dragon::RadarOutline radarSweepOutline(float angle){
 static void radarSweep(lv_draw_ctx_t* ctx){
 #ifdef BOARD_WAVESHARE_C5_169
   const bool artwork=radarHasThemeSweep(radarTheme);
-  drawC5Sweep(ctx,radarPalette(radarTheme),!artwork);
+  if(radarTheme!=dragon::LockPickingDevTheme)drawC5Sweep(ctx,radarPalette(radarTheme),!artwork);
   if(!artwork)return;
 #endif
   const auto& theme=radarPalette(radarTheme);const uint32_t sweepAt=radarSweepAt;const float angle=radarSweepAngle;
@@ -356,6 +359,7 @@ static void radarSweep(lv_draw_ctx_t* ctx){
   if(radarTheme==3)valleyRadarSweep(ctx,angle);
   else if(radarTheme==dragon::PersonalThemeId)personalThemeSweep(ctx,angle);
   else if(radarTheme==LawLockToolsTheme)lltRadarSweep(ctx,angle/6.28318530718f+.25f);
+  else if(radarTheme==dragon::LockPickingDevTheme)lpdRadarSweep(ctx,angle/6.28318530718f+.25f,sweepAt);
   else if(radarTheme==dragon::VladTheme)vladPick(ctx,angle/6.28318530718f+.25f,pickMcTickler,pickMcTicklerTriangles,true,1.16f);
   else if(radarTheme==Delta44Theme)delta44RadarSweep(ctx,angle/6.28318530718f+.25f);
   else if(radarTheme==MokiTheme)mokiRadarSweep(ctx,angle/6.28318530718f+.25f);
@@ -573,6 +577,7 @@ static void radarPaintDot(lv_draw_ctx_t* ctx,const Dot& dot,const RadarDotLook& 
 static bool radarCenterBreathes(){return !RadarRenderLite&&(radarTheme==3||radarSweepKind(radarTheme)==RadarSweep::Shared);}
 static dragon::RadarRect radarCenterBounds(){return radarTheme==3?valleyCenterBounds():fxCenterBounds();}
 static void radarCenter(lv_draw_ctx_t* ctx,const RadarPalette& theme,uint32_t now){
+  if(radarTheme==dragon::LockPickingDevTheme)return;
 #ifdef BOARD_WAVESHARE_C5_169
   for(int sign:{-1,1}){
     line(ctx,CENTER+sign*3,RadarCenterY,CENTER+sign*8,RadarCenterY,theme.sweep,1,195);

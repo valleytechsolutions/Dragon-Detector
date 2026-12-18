@@ -340,8 +340,8 @@ test('firmware keeps its retired theme slot and the flasher exposes only the per
   const catalog=readFileSync(new URL('../firmware/include/radar_theme_catalog.h',import.meta.url),'utf8');
   const commands=JSON.parse('['+catalog.split('radarThemeCommands[]={')[1].split('};')[0].replace(/\bnullptr\b/g,'null')+']');
   assert.ok(commands[40]===null||commands[40]==='','slot 40 must stay reserved without an active command');
-  assert.deepEqual(commands.slice(41),['vectorpotential','argyle','lawlocktools','moki','44delta','dagnazty-dark','dagnazty-digital','dagnazty-dark-digital','lockpickingvlad']);
-  assert.equal(commands.filter(x=>x&&x!=='custom').length,48);
+  assert.deepEqual(commands.slice(41),['vectorpotential','argyle','lawlocktools','moki','44delta','dagnazty-dark','dagnazty-digital','dagnazty-dark-digital','lockpickingvlad','lockpickingdev']);
+  assert.equal(commands.filter(x=>x&&x!=='custom').length,49);
   assert.doesNotMatch(html,/hypnotic|45 built-in themes/i);
   assert.doesNotMatch(readFileSync(new URL('../web/app.js',import.meta.url),'utf8'),/hypnotic/i);
 });
