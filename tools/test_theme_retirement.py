@@ -42,6 +42,9 @@ logos = '\n'.join(line.removeprefix('extern ') for line in catalog.splitlines()
                   if line.startswith('extern ') and 'lv_img_dsc_t' in line)
 logos = logos.replace('const lv_img_dsc_t radar_logo;', 'const lv_img_dsc_t radar_logo{};')
 watch_data = watch[watch.index('struct WatchPalette'):watch.index('static constexpr float WatchTau')]
+default_at = ui.index('static constexpr uint8_t DefaultRadarTheme')
+default_start = ui.rfind('#if', 0, default_at)
+default_theme = ui[default_start:ui.index('#endif', default_at)+len('#endif')]
 menu_loop = block(ui, 'for(unsigned i=0;i<RadarThemeCount;++i){if(!radarThemeAllowed(i))continue;')
 full_usb = block(ui, 'if(cmd.startsWith("radar theme "))')
 dial_usb = block(dial_ui, 'if(c.startsWith("radar theme "))')
@@ -81,6 +84,7 @@ struct Preferences {
 };
 Preferences settings,litePrefs;
 struct SerialStub {std::string last;void println(const char* message){last=message;}template<class... A>void printf(const char* fmt,A... args){char out[128];snprintf(out,sizeof(out),fmt,args...);last=out;}} Serial;
+DEFAULT_THEME
 unsigned radarTheme=1,brightness=100,themeChanges=0,applied=1;
 uint8_t watchFace=0;
 bool candidatesOnly=false,radarLabels=true,radarRecent=true,prefsReady=false;
@@ -121,7 +125,7 @@ int main(){
   loaded=true;const bool valid=id<RadarThemeCount&&id!=40;
   assert(radarThemeActive(id)==valid&&radarThemeAllowed(id)==valid);
   assert(savedRadarTheme(id)==(valid?id:1));
-  seed(settings,id,43);fullBoot();assert(radarTheme==(valid?id:1)&&watchFace==0);
+  seed(settings,id,43);fullBoot();assert(radarTheme==(valid?id:DefaultRadarTheme)&&watchFace==0);
   assert(settings.values["watch-face"]==0&&settings.values["radar-theme"]==radarTheme&&settings.values["keep-user-data"]==123);
   assert(settings.writes==(valid?1u:2u));
   seed(litePrefs,id);liteBoot();assert(radarTheme==(valid?id:1)&&litePrefs.values["theme"]==radarTheme&&litePrefs.values["keep-user-data"]==123);
@@ -145,7 +149,7 @@ int main(){
   radarTheme=39;uiKey(false);assert(radarTheme==41);radarTheme=45;uiKey(false);assert(radarTheme==46);radarTheme=46;uiKey(false);assert(radarTheme==47);radarTheme=48;uiKey(false);assert(radarTheme==dragon::VladTheme);uiKey(false);assert(radarTheme==dragon::LockPickingDevTheme);uiKey(false);assert(radarTheme==0);
   unsigned before=themeChanges;uiKey(true);assert(radarTheme==0&&themeChanges==before);
  }
- loaded=false;seed(settings,34,37);fullBoot();assert(radarTheme==1&&watchFace==0);seed(litePrefs,34);liteBoot();assert(radarTheme==1);
+ loaded=false;seed(settings,34,37);fullBoot();assert(radarTheme==DefaultRadarTheme&&watchFace==0);seed(litePrefs,34);liteBoot();assert(radarTheme==1);
  loaded=true;assert(&themeUiColors(34)==&palette);
  std::vector<unsigned> dialIds;for(unsigned id=0;id<RadarThemeCount;++id)if(id!=34&&id!=40)dialIds.push_back(id);
  assert(dialThemeCount()==49);for(int n=0;n<49;++n)assert(dialThemeAt(n)==dialIds[n]&&dialThemeLabel(dialThemeAt(n))[0]);
@@ -161,7 +165,7 @@ int main(){
 }
 '''
 replacements = {
-    'LOGOS': logos, 'FULL_PALETTE': palette_functions[1], 'DIAL_PALETTE': palette_functions[0],
+    'DEFAULT_THEME': default_theme, 'LOGOS': logos, 'FULL_PALETTE': palette_functions[1], 'DIAL_PALETTE': palette_functions[0],
     'WATCH_DATA': watch_data, 'SELECT': block(ui, 'static void selectRadarTheme('),
     'DIAL_ALLOWED': block(dial, 'static bool dialThemeAllowed('),
     'DIAL_AT': block(dial, 'static unsigned dialThemeAt('),
@@ -177,6 +181,7 @@ for key, value in replacements.items():
 cpp = work / 'themes.cpp'
 cpp.write_text(source)
 exe = work / 'themes.exe'
-subprocess.run(compiler + ['-std=c++17', '-O1', '-g', '-UNDEBUG', '-I'+str(work),
-                          '-I'+str(root/'firmware/include'), str(cpp), '-o', str(exe)], check=True)
-subprocess.run([str(exe)], check=True)
+for board_flags in ([], ['-DBOARD_WAVESHARE_C5_169']):
+    subprocess.run(compiler + board_flags + ['-std=c++17', '-O1', '-g', '-UNDEBUG', '-I'+str(work),
+                              '-I'+str(root/'firmware/include'), str(cpp), '-o', str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
