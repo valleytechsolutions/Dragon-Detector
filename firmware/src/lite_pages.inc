@@ -10,7 +10,7 @@ static unsigned signalIndex=0;
 static uint64_t timerFrame=0;
 static dragon::Calendar clockFrame;
 static bool clockValid=false;
-static bool liteLocksport(){return radarTheme==6||radarTheme==8||radarTheme==9||radarTheme==21||radarTheme==26||radarTheme==28||radarTheme==32||radarTheme==VectorPotentialTheme||radarTheme==ArgyleTheme||radarTheme==LawLockToolsTheme||radarTheme==MokiTheme||radarTheme==Delta44Theme||radarTheme==dragon::VladTheme||(radarTheme==dragon::PersonalThemeId&&(personalTheme().flags&8));}
+static bool liteLocksport(){return radarTheme==6||radarTheme==8||radarTheme==9||radarTheme==21||radarTheme==26||radarTheme==28||radarTheme==32||radarTheme==VectorPotentialTheme||radarTheme==ArgyleTheme||radarTheme==LawLockToolsTheme||radarTheme==MokiTheme||radarTheme==Delta44Theme||radarTheme==dragon::VladTheme||radarTheme==dragon::LockPickingDevTheme||(radarTheme==dragon::PersonalThemeId&&(personalTheme().flags&8));}
 static void pageText(lv_draw_ctx_t* ctx,const char* value,int x,int y,int width,uint32_t rgb){
   lv_draw_label_dsc_t d;lv_draw_label_dsc_init(&d);d.color=color(rgb);d.font=&lv_font_montserrat_10;d.align=LV_TEXT_ALIGN_CENTER;
   lv_area_t a{lv_coord_t(x),lv_coord_t(y),lv_coord_t(x+width-1),lv_coord_t(y+15)};lv_draw_label(ctx,&d,&a,value,nullptr);
@@ -24,6 +24,7 @@ static void liteHand(lv_draw_ctx_t* ctx,float angle,float length,uint32_t rgb,bo
 }
 static void litePageDraw(lv_event_t* e){
   auto* ctx=lv_event_get_draw_ctx(e);const auto& p=themeUiColors(radarTheme);
+  if(litePage==LitePage::Clock&&radarTheme==dragon::LockPickingDevTheme){lpdWatch(ctx,clockFrame,clockValid,radarFrameAt);return;}
   if(litePage==LitePage::Clock&&radarTheme==LawLockToolsTheme){lltWatch(ctx,clockFrame,clockValid);return;}
   if(litePage==LitePage::Clock&&radarTheme==dragon::VladTheme){vladWatch(ctx,clockFrame,clockValid);return;}
   if(litePage==LitePage::Clock&&radarTheme==Delta44Theme){delta44Watch(ctx,clockFrame,clockValid);return;}
@@ -66,6 +67,7 @@ static void litePageDraw(lv_event_t* e){
       liteHand(ctx,seconds*.104719755f,79,p.muted,false);disc(ctx,120,120,5,p.accent);disc(ctx,120,120,2,p.bg);
     }
   }else if(litePage==LitePage::Timer){
+    if(radarTheme==dragon::LockPickingDevTheme)lpdTimerHeader(ctx);
     if(radarTheme==LawLockToolsTheme){lltPinRim(ctx,timerFrame/1000000);return;}
     if(radarTheme==CanCommanderTheme){canBusRim(ctx,uint32_t(timerFrame/10000),true);return;}
     if(radarTheme==28){locksportPinRim(ctx,timerFrame);return;}
@@ -97,7 +99,8 @@ static void setLitePage(LitePage next){
   lv_obj_set_style_img_recolor(logo,color(radarTheme==3?0xd6b46e:LltBlue),0);
   lv_obj_set_style_img_recolor_opa(logo,(radarTheme==LawLockToolsTheme||radarTheme==3)?LV_OPA_COVER:LV_OPA_TRANSP,0);
   if(special){lv_obj_add_flag(pageTitle,LV_OBJ_FLAG_HIDDEN);lv_obj_set_y(pageValue,radarTheme==29?24:157);lv_obj_set_y(pageSub,radarTheme==29?48:188);}
-  if(next==LitePage::Clock&&(radarTheme==MitmTheme||radarTheme==31||radarTheme==32||radarTheme==VectorPotentialTheme||radarTheme==ArgyleTheme||radarTheme==LawLockToolsTheme||radarTheme==MokiTheme||radarTheme==Delta44Theme||radarTheme==dragon::VladTheme||radarTheme==33||radarTheme==CanCommanderTheme||radarTheme==MuldersRevengeTheme||greenArtTheme(radarTheme)||radarTheme==dragon::PersonalThemeId))for(auto* o:{pageTitle,pageValue,pageSub,pageHint})lv_obj_add_flag(o,LV_OBJ_FLAG_HIDDEN);
+  if(next==LitePage::Clock&&(radarTheme==MitmTheme||radarTheme==31||radarTheme==32||radarTheme==VectorPotentialTheme||radarTheme==ArgyleTheme||radarTheme==LawLockToolsTheme||radarTheme==MokiTheme||radarTheme==Delta44Theme||radarTheme==dragon::VladTheme||radarTheme==dragon::LockPickingDevTheme||radarTheme==33||radarTheme==CanCommanderTheme||radarTheme==MuldersRevengeTheme||greenArtTheme(radarTheme)||radarTheme==dragon::PersonalThemeId))for(auto* o:{pageTitle,pageValue,pageSub,pageHint})lv_obj_add_flag(o,LV_OBJ_FLAG_HIDDEN);
+  if(next==LitePage::Timer&&radarTheme==dragon::LockPickingDevTheme)lv_obj_add_flag(pageTitle,LV_OBJ_FLAG_HIDDEN);
   lv_obj_invalidate(root);
 }
 static void createLitePages(){

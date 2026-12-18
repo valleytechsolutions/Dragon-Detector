@@ -26,6 +26,7 @@ static unsigned rectangularWatchTheme(unsigned face){
   return face>=13?face-3:face==12?9:face==11?8:face==10?7:face==9?6:face==8?4:face==2?5:face==1?3:0;
 }
 static void rectangularWatch(lv_draw_ctx_t* ctx,WatchPalette p,const dragon::Calendar& d,bool valid){
+  if(watchFace==dragon::LockPickingDevWatch){lpdPanelWatch(ctx,d,valid,watchFrameAt);return;}
   if(watchFace==35)p.analog=true;
   const bool personal=watchFace==dragon::PersonalWatchId;const auto& custom=personalTheme();
   if(personal){p.bg=custom.bg;p.ink=custom.ink;p.accent=custom.accent;p.muted=custom.secondary;p.name=custom.name;p.analog=custom.layout!=2;}

@@ -94,7 +94,7 @@ void dismissNotice(){}
 void uiApplyTheme(unsigned id){applied=dragon::uiThemeIndex(id);}
 void refreshLiteTheme(){++themeChanges;}
 void dialMenuRefresh(){}
-bool locksport(){return radarTheme==dragon::VladTheme;}
+bool locksport(){return radarTheme==dragon::VladTheme||radarTheme==dragon::LockPickingDevTheme;}
 bool delta44(){return radarTheme==45;}bool lawLockTools(){return radarTheme==43;}bool moki(){return radarTheme==44;}bool argyle(){return radarTheme==42;}bool vectorPotential(){return radarTheme==41;}
 bool sparrows(){return false;}bool lpu(){return false;}bool lpl(){return false;}bool dmac(){return false;}bool covert(){return false;}bool locksportDark(){return false;}
 constexpr unsigned Delta44Watch=48,LawLockToolsWatch=46,MokiWatch=47,ArgyleWatch=45,VectorPotentialWatch=44;
@@ -115,24 +115,24 @@ void row(void*,const char* name,const char* detail,unsigned,unsigned action){ass
 void gallery(){shown.clear();void* body=nullptr;unsigned n=0;MENU_LOOP}
 void seed(Preferences& prefs,unsigned radar,unsigned face=0){prefs.values={{"panel-v04",1},{"radar-v07",1},{"radar-theme",radar},{"theme",radar},{"watch-face",face},{"brightness",75},{"keep-user-data",123}};prefs.writes=0;}
 int main(){
- assert(RadarThemeCount==50&&dragon::UiPaletteCount==50);
+ assert(RadarThemeCount==51&&dragon::UiPaletteCount==51);
  assert(!radarThemeNames[40][0]&&!radarThemeCommands[40][0]&&!radarThemeDescriptions[40][0]);
  assert(watches[43].name==nullptr);
- const char* later[]={"vectorpotential","argyle","lawlocktools","moki","44delta","dagnazty-dark","dagnazty-digital","dagnazty-dark-digital","lockpickingvlad"};
- for(unsigned n=0;n<9;++n){assert(std::string(radarThemeCommands[41+n])==later[n]);assert(watches[44+n].name);}
+ const char* later[]={"vectorpotential","argyle","lawlocktools","moki","44delta","dagnazty-dark","dagnazty-digital","dagnazty-dark-digital","lockpickingvlad","lockpickingdev"};
+ for(unsigned n=0;n<10;++n){assert(std::string(radarThemeCommands[41+n])==later[n]);assert(watches[44+n].name);}
  for(unsigned id=0;id<256;++id){
   loaded=true;const bool valid=id<RadarThemeCount&&id!=40;
   assert(radarThemeActive(id)==valid&&radarThemeAllowed(id)==valid);
   assert(savedRadarTheme(id)==(valid?id:1));
-  seed(settings,id,43);fullBoot();assert(radarTheme==(valid?id:1)&&watchFace==0);
+  seed(settings,id,43);fullBoot();assert(radarTheme==(valid?id:DefaultRadarTheme)&&watchFace==0);
   assert(settings.values["watch-face"]==0&&settings.values["radar-theme"]==radarTheme&&settings.values["keep-user-data"]==123);
   assert(settings.writes==(valid?1u:2u));
   seed(litePrefs,id);liteBoot();assert(radarTheme==(valid?id:1)&&litePrefs.values["theme"]==radarTheme&&litePrefs.values["keep-user-data"]==123);
   assert(litePrefs.writes==(valid?0u:1u));
  }
  loaded=true;for(auto id:WatchFaces){seed(settings,41,id);fullBoot();assert(watchFace==id&&radarTheme==41&&settings.writes==0&&watches[id].name);}
- for(unsigned face:{3u,4u,5u,6u,7u,43u,53u,255u,UINT_MAX})assert(!watchFaceAllowed(face));
- for(unsigned id:{40u,50u,255u,256u,UINT_MAX}){
+ for(unsigned face:{3u,4u,5u,6u,7u,43u,54u,255u,UINT_MAX})assert(!watchFaceAllowed(face));
+ for(unsigned id:{40u,51u,255u,256u,UINT_MAX}){
   radarTheme=41;watchFace=44;settings.writes=0;selectRadarTheme(id);
   assert(radarTheme==41&&watchFace==44&&settings.writes==0);
   assert(&themeUiColors(id)==&dragon::UiPalettes[1]&&&dialPalette::themeUiColors(id)==&dragon::UiPalettes[1]);
@@ -140,19 +140,19 @@ int main(){
  }
  for(unsigned id=41;id<RadarThemeCount;++id){selectRadarTheme(id);assert(radarTheme==id&&watchFace==id+3&&applied==id);}
  for(bool personal:{false,true}){
-  loaded=personal;gallery();assert(shown.size()==(personal?49:48));
+  loaded=personal;gallery();assert(shown.size()==(personal?50:49));
   for(auto id:shown)assert(id!=40&&radarThemeAllowed(id));
   radarTheme=0;std::vector<unsigned> cycled;
-  do{uiKey(false);cycled.push_back(radarTheme);assert(radarTheme!=40&&radarThemeAllowed(radarTheme));}while(radarTheme!=0&&cycled.size()<50);
+  do{uiKey(false);cycled.push_back(radarTheme);assert(radarTheme!=40&&radarThemeAllowed(radarTheme));}while(radarTheme!=0&&cycled.size()<51);
   assert(cycled.size()==shown.size());
-  radarTheme=39;uiKey(false);assert(radarTheme==41);radarTheme=45;uiKey(false);assert(radarTheme==46);radarTheme=46;uiKey(false);assert(radarTheme==47);radarTheme=48;uiKey(false);assert(radarTheme==dragon::VladTheme);uiKey(false);assert(radarTheme==0);
+  radarTheme=39;uiKey(false);assert(radarTheme==41);radarTheme=45;uiKey(false);assert(radarTheme==46);radarTheme=46;uiKey(false);assert(radarTheme==47);radarTheme=48;uiKey(false);assert(radarTheme==dragon::VladTheme);uiKey(false);assert(radarTheme==dragon::LockPickingDevTheme);uiKey(false);assert(radarTheme==0);
   unsigned before=themeChanges;uiKey(true);assert(radarTheme==0&&themeChanges==before);
  }
- loaded=false;seed(settings,34,37);fullBoot();assert(radarTheme==1&&watchFace==0);seed(litePrefs,34);liteBoot();assert(radarTheme==1);
+ loaded=false;seed(settings,34,37);fullBoot();assert(radarTheme==DefaultRadarTheme&&watchFace==0);seed(litePrefs,34);liteBoot();assert(radarTheme==1);
  loaded=true;assert(&themeUiColors(34)==&palette);
  std::vector<unsigned> dialIds;for(unsigned id=0;id<RadarThemeCount;++id)if(id!=34&&id!=40)dialIds.push_back(id);
- assert(dialThemeCount()==48);for(int n=0;n<48;++n)assert(dialThemeAt(n)==dialIds[n]&&dialThemeLabel(dialThemeAt(n))[0]);
- assert(dialThemeAt(-1)==0&&dialThemeAt(48)==0&&!dialThemeLabel(40)[0]&&!dialThemeLabel(UINT_MAX)[0]);
+ assert(dialThemeCount()==49);for(int n=0;n<49;++n)assert(dialThemeAt(n)==dialIds[n]&&dialThemeLabel(dialThemeAt(n))[0]);
+ assert(dialThemeAt(-1)==0&&dialThemeAt(49)==0&&!dialThemeLabel(40)[0]&&!dialThemeLabel(UINT_MAX)[0]);
  for(const char* command:{"radar theme hypnotic","radar theme ","radar theme 40"}){
   radarTheme=41;watchFace=44;settings.writes=0;themeChanges=0;
   assert(fullCommand(command)&&Serial.last.find("ERROR")!=std::string::npos);assert(radarTheme==41&&watchFace==44&&settings.writes==0);
@@ -181,6 +181,7 @@ for key, value in replacements.items():
 cpp = work / 'themes.cpp'
 cpp.write_text(source)
 exe = work / 'themes.exe'
-subprocess.run(compiler + ['-std=c++17', '-O1', '-g', '-UNDEBUG', '-I'+str(work),
-                          '-I'+str(root/'firmware/include'), str(cpp), '-o', str(exe)], check=True)
-subprocess.run([str(exe)], check=True)
+for board_flags in ([], ['-DBOARD_ESP_MOSAICO']):
+    subprocess.run(compiler + board_flags + ['-std=c++17', '-O1', '-g', '-UNDEBUG', '-I'+str(work),
+                              '-I'+str(root/'firmware/include'), str(cpp), '-o', str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)

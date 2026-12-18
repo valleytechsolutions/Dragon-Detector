@@ -19,6 +19,7 @@ static void rectangularRadarField(lv_draw_ctx_t* ctx,uint32_t now){
   panelBox(ctx,0,0,w,h,p.top,p.top,0);
   const auto b=dragon::rectangularRadarField(w,h);
   const int cx=b.x+b.w/2,cy=b.y+b.h/2;
+  if(radarTheme==dragon::LockPickingDevTheme){lpdPanelRadar(ctx,cx,cy,radarSweepAt);return;}
   const int step=std::min(w,h)/9;
   for(int x=cx%step;x<w;x+=step)line(ctx,x,0,x,h-1,p.grid,1,140);
   for(int y=cy%step;y<h;y+=step)line(ctx,0,y,w-1,y,p.grid,1,140);
