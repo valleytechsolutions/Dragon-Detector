@@ -1,5 +1,9 @@
 # Changes
 
+## 0.14.14
+
+- Add the LockPickingDev locksport theme with animated logo artwork, a custom lockpick radar sweep, analog lockpick clock hands and a matching timer across theme-capable hardware.
+
 ## 0.14.13
 
 - Integrate the AMOLED 2.06 rectangular UI with the complete shared firmware, including Wi-Fi and Bluetooth tools, BLE Lab, recipes, wardriving nodes and USB HID.

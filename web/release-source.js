@@ -1,4 +1,4 @@
-import {knownFirmware} from './firmware-version.js?v=0.14.13';
+import {knownFirmware} from './firmware-version.js?v=0.14.14';
 
 const official='https://valleytechsolutions.github.io/Dragon-Detector-Flasher/';
 
