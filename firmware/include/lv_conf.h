@@ -18,8 +18,13 @@
 #define LV_MEM_CUSTOM_REALLOC realloc
 #endif
 #define LV_TICK_CUSTOM 1
+#ifdef DRAGON_NATIVE_LVGL
+#define LV_TICK_CUSTOM_INCLUDE "esp_timer.h"
+#define LV_TICK_CUSTOM_SYS_TIME_EXPR ((uint32_t)(esp_timer_get_time()/1000))
+#else
 #define LV_TICK_CUSTOM_INCLUDE "Arduino.h"
 #define LV_TICK_CUSTOM_SYS_TIME_EXPR (millis())
+#endif
 #if (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 #define LV_FONT_MONTSERRAT_8 1
 #define LV_FONT_MONTSERRAT_10 1
@@ -44,7 +49,7 @@
 #define LV_FONT_MONTSERRAT_28 1
 #endif
 #define LV_FONT_DEFAULT &lv_font_montserrat_10
-#elif defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_STOPWATCH) || defined(BOARD_CROWPANEL_21) || defined(BOARD_WAVESHARE_P4_KNOB)
+#elif defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_STOPWATCH) || defined(BOARD_CROWPANEL_21) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_ESP_MOSAICO)
 // 466 px panel: each 360 px layout font moves up to keep the same proportions.
 #define LV_FONT_MONTSERRAT_14 1
 #define LV_FONT_MONTSERRAT_16 1

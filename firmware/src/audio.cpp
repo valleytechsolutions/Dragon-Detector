@@ -183,7 +183,7 @@ bool audioCommand(const String& c){
  }
  Serial.println("TONE_ERROR command");return true;
 }
-#if !defined(BOARD_STOPWATCH) && !defined(BOARD_CROWPANEL_21) && !defined(BOARD_CHAIN_CAPTAIN)
+#if !defined(BOARD_STOPWATCH) && !defined(BOARD_CROWPANEL_21) && !defined(BOARD_CHAIN_CAPTAIN) && !defined(BOARD_ESP_MOSAICO)
 #if !defined(BOARD_WATCHER) && !defined(BOARD_LILYGO_175) && !defined(BOARD_AMOLED_175C) && !defined(BOARD_AMOLED_175) && !defined(BOARD_XIAO_ROUND) && !defined(BOARD_WAVESHARE_185B) && !defined(BOARD_WAVESHARE_143C) && !defined(BOARD_WAVESHARE_P4_KNOB) && !defined(BOARD_WAVESHARE_206) && !defined(BOARD_WAVESHARE_C5_169)
 void boardBegin(){}
 void boardLoop(){}

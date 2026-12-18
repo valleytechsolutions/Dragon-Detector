@@ -1,24 +1,25 @@
-import {resourceSetup} from "./sd-resources.js?v=0.14.13-captain1";
-import {startRadarBackground} from './radar-background.js?v=0.14.13-captain1&ui=studio1';
-import {completeInstallSession,syncInstalledClock} from './install-clock.js?v=0.14.13-captain1';
-import {checkRelease,usbErrorText,installDiagnostics} from './install-checks.js?v=0.14.13-captain1';
-import {firmwareBase} from './release-source.js?v=0.14.13-captain1';
-import {createInstallCounter} from './install-counter.js?v=0.14.13-captain1';
-import {syncVerifiedClock,clockResultText} from './clock-verification.js?v=0.14.13-captain1';
-import {clockInstallDialogClass} from './clock-install-dialog.js?v=0.14.13-captain1';
-import {deviceQuery} from './device-query.js';
-import {readP4UpdateSlot} from './p4-install.js?v=0.14.13-captain1';
-import {BadgeSerial} from './serial.js?v=0.14.13-captain1';
-import {encodeBadge} from './badge-codec.js?v=0.14.13-captain1';
-import {uploadBadge} from './badge-transfer.js?v=0.14.13-captain1';
-import {boardProfiles,connectedProfile,supportsBadge} from './board-profiles.js?v=0.14.13-captain1';
-import {badgeTransform,fitBadgeZoom,panFromPointer,rescalePan,drawBadgeText} from './badge-editor.js?v=0.14.13-captain1';
-import {revealLocation} from './navigation.js?v=0.14.13-captain1&ui=studio2';
-import {parseBadgeInfo,hasClockTools} from './firmware-compat.js?v=0.14.13-captain1';
+import {resourceSetup} from "./sd-resources.js?v=0.14.13-flasher2";
+import {startRadarBackground} from './radar-background.js?v=0.14.13-flasher2&ui=studio1';
+import {completeInstallSession,syncInstalledClock} from './install-clock.js?v=0.14.13-flasher2';
+import {checkRelease,usbErrorText,installDiagnostics} from './install-checks.js?v=0.14.13-flasher2';
+import {firmwareBase} from './release-source.js?v=0.14.13-flasher2';
+import {requestedInstallBoard,installerDestination} from './installer-routing.js?v=0.14.13-flasher2';
+import {createInstallCounter} from './install-counter.js?v=0.14.13-flasher2';
+import {syncVerifiedClock,clockResultText} from './clock-verification.js?v=0.14.13-flasher2';
+import {clockInstallDialogClass} from './clock-install-dialog.js?v=0.14.13-flasher2';
+import {deviceQuery} from './device-query.js?v=0.14.13-flasher2';
+import {readP4UpdateSlot} from './p4-install.js?v=0.14.13-flasher2';
+import {BadgeSerial} from './serial.js?v=0.14.13-flasher2';
+import {encodeBadge} from './badge-codec.js?v=0.14.13-flasher2';
+import {uploadBadge} from './badge-transfer.js?v=0.14.13-flasher2';
+import {boardProfiles,connectedProfile,supportsBadge} from './board-profiles.js?v=0.14.13-flasher2';
+import {badgeTransform,fitBadgeZoom,panFromPointer,rescalePan,drawBadgeText} from './badge-editor.js?v=0.14.13-flasher2';
+import {revealLocation} from './navigation.js?v=0.14.13-flasher2&ui=studio2';
+import {parseBadgeInfo,hasClockTools} from './firmware-compat.js?v=0.14.13-flasher2';
 
-import {setupWorkspaceTabs} from './workspace-tabs.js?v=0.14.13-captain1';
-import {createThemeStudio} from './theme-studio.js?v=0.14.13-captain1&ui=studio1';
-import {installPersonalTheme} from './theme-install.js?v=0.14.13-captain1';
+import {setupWorkspaceTabs} from './workspace-tabs.js?v=0.14.13-flasher2';
+import {createThemeStudio} from './theme-studio.js?v=0.14.13-flasher2&ui=studio1';
+import {installPersonalTheme} from './theme-install.js?v=0.14.13-flasher2';
 
 setupWorkspaceTabs();
 revealLocation();
@@ -49,6 +50,9 @@ customElements.whenDefined('ewt-install-dialog').then(()=>{
 installEnabled();
 async function chooseBoard(next) {
   if(installActive)return;
+  if(!Object.hasOwn(boardProfiles,next))return;
+  const destination=installerDestination(next);
+  if(destination){location.assign(destination);return;}
   releaseController?.abort();releaseController=new AbortController();
   board = next; releaseReady = false; releaseVersion='';const revision = ++request;
   $('retry-release').hidden=true;
@@ -198,8 +202,8 @@ $('install-button').onclick=async()=>{
   }
 };
 $('finish-clock').onclick=async()=>{
-  if(busy||!board||(serial&&deviceProfile!==board))return;
-  const selected=board;
+  const selected=serial?deviceProfile:board;
+  if(busy||!selected||(serial&&!hasClockTools(deviceProfile,firmwareVersion)))return;
   installLock(true);
   try{
     $('clock-setup-status').textContent='Reading the board and verifying its clock…';
@@ -231,7 +235,7 @@ function controls(){
   $('connect').disabled=busy||!!serial;
   $('disconnect').disabled=busy;
   $('disconnect').hidden=!serial;
-  $('finish-clock').disabled=busy||!board||!usb||!!serial&&(board!==deviceProfile||!hasClockTools(deviceProfile,firmwareVersion));
+  $('finish-clock').disabled=busy||!usb||(serial?!hasClockTools(deviceProfile,firmwareVersion):!board);
   $('badge-board').disabled=busy||!!serial;
   for(const id of ['image','stock-bwm','background','guides','badge-text','text-size','text-y','text-color'])$(id).disabled=busy;
   for(const id of ['zoom','pan-x','pan-y','center','fill','fit','rotate-left','rotate-right','mirror','reset-art','download-badge'])$(id).disabled=busy||!photo;
@@ -365,3 +369,5 @@ $('upload').onclick=async()=>{
 };
 
 draw();loadStock();
+const initialBoard=requestedInstallBoard(location.search,boardProfiles);
+if(initialBoard)void chooseBoard(initialBoard);

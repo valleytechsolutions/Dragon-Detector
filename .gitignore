@@ -26,6 +26,7 @@ managed_components/
 
 # Generated site imports and private future SD configuration.
 web/betas/
+web/resources/mosaico-build-materials-*/
 web/guides/
 /config.txt
 /wardriver.cfg

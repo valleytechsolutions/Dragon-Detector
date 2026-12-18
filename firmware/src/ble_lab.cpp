@@ -9,10 +9,14 @@
 #include "beeper_session.h"
 #include "flash_budget.h"
 #include "recon_storage.h"
+#ifndef BOARD_ESP_MOSAICO
 #include "attack_frames.h"
-#ifdef BOARD_WAVESHARE_P4_KNOB
+#endif
+#if defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_ESP_MOSAICO)
 #include "app.h"
+#ifdef BOARD_WAVESHARE_P4_KNOB
 #include "p4_gatt.h"
+#endif
 #include <lvgl.h>
 namespace {
 ReconFS store;
@@ -20,15 +24,22 @@ bool mounted=false;
 }
 void bleLabBegin() {
     mounted=store.select();
+#ifdef BOARD_WAVESHARE_P4_KNOB
     if (mounted) {
         store.mkdir("/profiles");
         store.mkdir("/events");
     }
+#endif
 }
 bool bleLabStorageOnCard() { return mounted && store.onCard(); }
 const char* bleLabStorageName() { return mounted?store.medium():"unavailable"; }
 fs::FS* bleLabStorage() { return mounted?&store:nullptr; }
 bool bleLabStorageSpace(size_t bytes) { return mounted && store.fits(bytes); }
+#ifdef BOARD_ESP_MOSAICO
+bool bleLabCommand(const String&) { return false; }
+bool bleLabOwnsRadio() { return false; }
+void bleLabStop() {}
+#else
 bool bleLabCommand(const String& c) {
     if (!c.startsWith("lab ")) return false;
     if(c=="lab status"){
@@ -57,8 +68,9 @@ bool bleLabCommand(const String& c) {
     return true;
 }
 bool bleLabOwnsRadio() { return p4GattBusy(); }
-void bleLabLoop() {}
 void bleLabStop() { p4GattCancel(); }
+#endif
+void bleLabLoop() {}
 void bleLabObserve(const uint8_t*,uint8_t,int,const uint8_t*,size_t,size_t,uint32_t) {}
 void bleLabBeeperPage() {}
 void bleLabViewLoop() {}

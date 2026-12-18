@@ -1,15 +1,23 @@
 #include "portal.h"
 #include "storage_replace.h"
 #include "background_radio.h"
-#if defined(BOARD_WAVESHARE_P4_KNOB)
+#if defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_ESP_MOSAICO)
 bool portalActive(){return false;}
 bool portalStart(){return false;}
 void portalStop(){}
 void portalLoop(){}
-void portalStatus(char* out,size_t capacity,bool){snprintf(out,capacity,"Portal is pending for the P4 Knob beta");}
+namespace {
+#if defined(BOARD_ESP_MOSAICO)
+constexpr char PortalUnavailable[] = "Portal is unavailable on this board";
+#else
+constexpr char PortalUnavailable[] = "Portal is pending for the P4 Knob beta";
+#endif
+}
+void portalStatus(char* out,size_t capacity,bool){snprintf(out,capacity,"%s",PortalUnavailable);}
 bool portalCommand(const String& command){
   if(!command.startsWith("portal "))return false;
-  Serial.println("RECON_ERROR Portal is pending for the P4 Knob beta");
+  Serial.print("RECON_ERROR ");
+  Serial.println(PortalUnavailable);
   return true;
 }
 #elif !defined(BOARD_RADAR_LITE)

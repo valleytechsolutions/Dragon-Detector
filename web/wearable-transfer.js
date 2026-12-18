@@ -1,4 +1,4 @@
-import {deviceQuery} from './device-query.js';
+import {deviceQuery} from './device-query.js?v=0.14.13-flasher2';
 export async function syncComputerClock(link,now=new Date()){
   // Date computes the offset for this instant, including local daylight saving.
   await setClock(link,Math.floor(now.getTime()/1000),-now.getTimezoneOffset());

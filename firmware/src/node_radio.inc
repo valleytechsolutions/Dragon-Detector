@@ -160,8 +160,14 @@ struct RadioPort final : Port {
     return false;
   }
   bool scan(uint8_t channel,uint16_t dwellMs) override {
-    wifi_scan_config_t config{};config.channel=channel;config.show_hidden=true;config.scan_type=WIFI_SCAN_TYPE_ACTIVE;
+    wifi_scan_config_t config{};config.channel=channel;config.show_hidden=true;
+#ifdef BOARD_ESP_MOSAICO
+    config.scan_type=WIFI_SCAN_TYPE_PASSIVE;
+    config.scan_time.passive=dwellMs;
+#else
+    config.scan_type=WIFI_SCAN_TYPE_ACTIVE;
     config.scan_time.active.min=0;config.scan_time.active.max=dwellMs;
+#endif
     scanResult=-1;scanWaiting=true;
     if(esp_wifi_scan_start(&config,false)!=ESP_OK){scanWaiting=false;esp_wifi_clear_ap_list();return false;}
     scanning=true;wifiChannel=channel;return true;

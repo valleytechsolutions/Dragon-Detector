@@ -2,7 +2,7 @@
 static void watchGesture(lv_event_t* event){
   auto* input=lv_indev_get_act();
   if(!input)return;
-#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_WAVESHARE_206)
+#if defined(BOARD_WAVESHARE_C5_169) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
   static lv_point_t start{};
   static bool tracking=false;
   const auto code=lv_event_get_code(event);

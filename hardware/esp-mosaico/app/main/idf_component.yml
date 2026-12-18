@@ -1,0 +1,4 @@
+dependencies:
+  joltwallet/littlefs:
+    version: "==1.23.0"
+    override_path: ../../../../.work/esp-mosaico-bsp/components/joltwallet__littlefs

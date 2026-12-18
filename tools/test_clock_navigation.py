@@ -6,7 +6,9 @@ import sys
 
 parser = argparse.ArgumentParser()
 parser.add_argument('--native', type=Path, required=True, help='Native LVGL library/config directory')
-parser.add_argument('--board',choices=('waveshare_206','waveshare_c5_169'),default='waveshare_206')
+sizes = {'waveshare_206': ((410, 502), (502, 410)),
+         'waveshare_c5_169': ((240, 280),), 'esp_mosaico': ((480, 480),)}
+parser.add_argument('--board', choices=sizes, default='waveshare_206')
 args = parser.parse_args()
 root = Path(__file__).resolve().parents[1]
 work = root/'.work/clock-navigation'
@@ -90,8 +92,8 @@ if args.board=='waveshare_c5_169':
 lv = root/'hardware/spotpear/lib/lvgl'
 includes = ['-I'+str(p) for p in (args.native, lv, root/'firmware/src')]
 macro = 'BOARD_'+args.board.upper()
-width = 240 if macro.endswith('169') else 410
+width, height = sizes[args.board][0]
 exe = work/'test.exe'
-subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17','-UNDEBUG','-DLV_CONF_INCLUDE_SIMPLE','-D'+macro,'-DSCREEN_RES='+str(width),'-DSCREEN_HEIGHT=280',*includes,str(work/'test.cpp'),str(args.native/'liblvgl.a'),'-o',str(exe)],check=True)
-for w,h in ([(240,280)] if width==240 else [(410,502),(502,410)]):
+subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17','-UNDEBUG','-DLV_CONF_INCLUDE_SIMPLE','-D'+macro,f'-DSCREEN_RES={width}',f'-DSCREEN_HEIGHT={height}',*includes,str(work/'test.cpp'),str(args.native/'liblvgl.a'),'-o',str(exe)],check=True)
+for w,h in sizes[args.board]:
     subprocess.run([str(exe),str(w),str(h)],check=True)

@@ -1,7 +1,7 @@
 #include "app.h"
 #include "background_radio.h"
 #include "board_pins.h"
-#if (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if (defined(BOARD_AMOLED_175) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
 #include "recon_internal.h"
 #endif
 #include <esp_timer.h>
@@ -14,7 +14,7 @@ bool sdReady=false,loggingEnabled=false,captureEnabled=false;
 SemaphoreHandle_t sdMutex; String sessionPath;
 
 void macText(const uint8_t* m,char* out){snprintf(out,18,"%02X:%02X:%02X:%02X:%02X:%02X",m[0],m[1],m[2],m[3],m[4],m[5]);}
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
 static File eventFile,pcapFile; static uint32_t lastFlush=0,segment=0;
 static String quoted(const char* s){String o="\"";const char* start=s;while(*start==' '||*start=='\t')++start;if(*start && strchr("=+-@",*start))o+='\'';for(;*s;++s){if(*s=='"')o+='"';if(*s!='\r'&&*s!='\n')o+=*s;}return o+'"';}
 static bool openLog(){
@@ -48,7 +48,9 @@ static const char* prepareCard(){
 const char* storagePrepareCard(){return prepareCard();}
 #endif
 static void mount(){
-#if defined(BOARD_SD_SPI)
+#if BOARD_HAS_NAND
+  bool mounted=CardFS.begin();
+#elif defined(BOARD_SD_SPI)
   extern bool boardMountCard();bool mounted=boardMountCard();
 #elif defined(BOARD_WAVESHARE_185B)
   // Dedicated four-bit SDMMC bus; never format a user's card on mount failure.
@@ -70,7 +72,7 @@ static void mount(){
 #ifdef BOARD_WAVESHARE_185B
   mounted=sdMaintenanceBoot(mounted);
 #endif
-  if(!mounted){Serial.println("SD: not mounted; insert FAT32 card and restart");return;}
+  if(!mounted){Serial.println(BOARD_HAS_NAND?"STORAGE: NAND mount failed; filesystem left intact":"SD: not mounted; insert FAT32 card and restart");return;}
   prepareCard();
 }
 void storageBegin(){
@@ -113,14 +115,14 @@ void addAlert(const char* title,const char* detail,const uint8_t* mac,bool coale
   const uint32_t now=millis();char text[18]="";if(mac)macText(mac,text);
   if(Alert* same=coalesce?alertRow(title,text,0):nullptr;same&&uint32_t(now-(same->last?same->last:same->at))<60000){fold(*same,now);return;}
   Alert& a=alerts[alertTotal%MAX_ALERTS];a={};a.at=now;strlcpy(a.title,title,sizeof(a.title));strlcpy(a.detail,detail,sizeof(a.detail));strlcpy(a.mac,text,sizeof(a.mac));a.tag=tag;++alertTotal;
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
   if(sdReady && loggingEnabled)append(String(a.at)+",alert,,"+a.mac+","+quoted(title)+",,,,,"+quoted(detail));
 #endif
   if(!radioTransferDepth)Serial.printf("ALERT %s: %s\n",title,detail);
 }
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
 bool setCapture(bool enabled){
-#if (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if (defined(BOARD_AMOLED_175) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
   if(enabled)return dragon::toolkit::captureStart(false);
   dragon::toolkit::captureStop();return false;
 #else
@@ -148,7 +150,7 @@ void writePcap(const uint8_t* p,size_t n,size_t original,uint64_t us){
   if(!ok)addAlert("SD capture failed","Capture stopped after a write failure");
   else if(full)addAlert("Capture complete","16 MB capture limit reached; start a new capture to continue");
 }
-#if defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_ESP_MOSAICO)
 bool watcherCloseStorage(){
  if(!sdReady)return true;
  if(xSemaphoreTake(sdMutex,pdMS_TO_TICKS(1000))!=pdTRUE)return false;

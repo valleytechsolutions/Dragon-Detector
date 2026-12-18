@@ -2,9 +2,13 @@
   "board": "esp_mosaico",
   "name": "Espressif ESP-Mosaico",
   "target": "esp32s31",
-  "status": "port-preparation",
-  "public_installer": false,
-  "base_commit": "1ea8a976b38e5c3665c84f02d09f6cd11e96a381",
+  "status": "published-beta",
+  "version": "0.14.13",
+  "build": "0.14.13-mosaico-beta.1",
+  "supported_hardware": ["ESP-Mosaico CoreBoard v1.2"],
+  "physical_validation": false,
+  "public_installer": true,
+  "installer": {"channel": "beta", "mode": "fresh-only", "state": "published", "url": "https://valleytech-dragon-detector.pages.dev/mosaico.html", "published_date": "2026-12-13", "factory_nor_backup_required": true, "preserve_nand": true},
   "sdk_candidates": {
     "probe_platform": "pioarduino-61.04.00",
     "probe_arduino": "4.0.0",
@@ -12,7 +16,8 @@
     "bsp_compatible_arduino_commit": "6793dff02773fcccce2faee1296a8ac8c451be9e",
     "bsp_compatible_arduino_idf_range": ">=5.3,<6.3",
     "idf_nimble_wrapper_commit": "83b3a2338c86ca15cf7a198cff99dc81a9abeae3",
-    "full_stack_verified": false
+    "native_app_idf_commit": "528030656a8b10decb096b811a1bdd5ddc1eb4dd",
+    "native_app_link": true
   },
   "bsp": {
     "repository": "https://github.com/esp-mosaico/esp-mosaico-bsp",
@@ -41,21 +46,46 @@
   "external_rtc_documented": false,
   "required_features": [
     "detection-and-classification", "radar", "hunt", "room-motion-csi", "capture-and-analysis",
-    "wifi-research-menu", "bluetooth-research-menu", "ble-lab-and-gatt", "biscuit-node", "jcmk-node",
+    "nearby-bluetooth", "biscuit-node", "jcmk-node",
     "all-themes", "square-watch-faces", "badge-studio", "custom-themes", "locksport-timer",
     "stopwatch-and-laps", "usb-clock-sync", "saved-wifi-clock", "history", "notebook",
-    "usb-hid", "usb-file-transfer", "microphone-recording", "music-playback", "speaker-alerts",
-    "haptics", "battery-and-power", "imu", "magnetometers", "nand-files", "expansion-discovery"
+    "usb-file-transfer", "microphone-recording", "music-playback", "speaker-alerts",
+    "haptics", "battery-and-power", "imu", "magnetometers", "nand-files"
   ],
+  "board_capabilities": {
+    "display_touch": true,
+    "touch_fault_cancel_and_retry": true,
+    "function_button": true,
+    "speaker_microphone": true,
+    "battery_haptics": true,
+    "imu_and_magnetometer_diagnostics": true,
+    "nand_file_backend": true,
+    "usb_cdc_file_transfer": true,
+    "power_off_with_usb_fallback": true,
+    "external_rtc": false,
+    "sleep": false,
+    "usb_disk": false,
+    "expansion_discovery": false,
+    "expansion_module_apps": false
+  },
   "preparation_checks": {
     "native_sdk_compile_link": true,
     "idf_nimble_wrapper_compile_link": true,
     "launcher_480_square_host": true,
-    "renderer_480_square_host": true
+    "renderer_480_square_host": true,
+    "touch_sensor_power_storage_host": true,
+    "prior_main_firmware_build": true,
+    "prior_v1_2_emulator_startup": true,
+    "candidate_main_firmware_build": true,
+    "candidate_v1_2_emulator_startup": true,
+    "candidate_clock_timer_emulator": true,
+    "candidate_fresh_littlefs_mount": true,
+    "candidate_application_bytes": 4345760,
+    "candidate_application_slot_free_bytes": 2469984
   },
   "acceptance": {
-    "full_firmware_build": false, "factory_backup": false, "physical_display_touch": false,
+    "factory_backup": false, "physical_display_touch": false,
     "radio_receive": false, "node_pairing": false, "audio": false, "nand_retention": false,
-    "usb_recovery": false, "feature_parity": false
+    "usb_recovery": false, "battery_and_sensors": false, "power_off": false, "feature_parity": false
   }
 }

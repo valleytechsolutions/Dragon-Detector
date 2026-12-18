@@ -1,5 +1,5 @@
 #include "sd_resources.h"
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
 #include "app.h"
 #include "resource_index.h"
 #ifdef SD_BLE_LABELS

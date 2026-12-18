@@ -1,4 +1,4 @@
-import {knownFirmware,firmwareAtLeast} from './firmware-version.js?v=0.14.13-captain1';
+import {knownFirmware,firmwareAtLeast} from './firmware-version.js?v=0.14.13-flasher2';
 
 const official='https://valleytechsolutions.github.io/Dragon-Detector-Flasher/';
 // Board updates retain the release engines and add the rectangular display work.

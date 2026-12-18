@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="Dragon Detector beta installer for ESP-Mosaico CoreBoard v1.2 with ESP32-S31 and a 480 by 480 touch display.">
+  <title>ESP-Mosaico beta · Dragon Detector</title>
+  <link rel="icon" href="mosaico-assets/logo.png">
+  <link rel="stylesheet" href="mosaico.css?v=0.14.13-flasher2">
+  <script type="module" src="mosaico-install.js?v=0.14.13-flasher2"></script>
+  <style>progress{width:100%;margin-top:18px}pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:22rem;overflow:auto;font-size:11px}ol{padding-left:20px;line-height:1.8;font-size:13px;color:var(--muted)}</style>
+</head>
+<body>
+  <header><a class="brand" href="./"><img src="mosaico-assets/logo.png" alt="">Dragon Detector</a><a href="https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s31/esp-mosaico/user_guide.html">Hardware guide ↗</a></header>
+  <main>
+    <section class="intro">
+      <p class="eyebrow">ESP-MOSAICO · COREBOARD V1.2</p>
+      <h1>Dragon Detector<br><span>on Mosaico.</span></h1>
+      <p class="lede">A dedicated beta for the square 480 × 480 touch display, native Wi-Fi and Bluetooth, clocks, timers, themes and onboard storage.</p>
+      <p id="version" class="muted">Dragon Detector 0.14.13 · Beta 1</p>
+      <p class="muted">The application builds and runs in an emulator. Physical display, touch, radio, audio, power and NAND storage checks are pending. This is an experimental hardware port.</p>
+    </section>
+    <section class="installer" aria-labelledby="installer-title">
+      <h2 id="installer-title">Install the Mosaico beta</h2>
+      <p>CoreBoard v1.2 only · ESP32-S31 · 16 MB NOR flash</p>
+      <p class="muted">Fresh installation replaces the factory Vibe Mode firmware and erases internal NOR settings and files. Back up the factory firmware first. The separate 128 MB NAND volume is not erased by this installer.</p>
+      <p class="muted">This beta uses a different partition layout from the factory firmware. Application-only Update is not available.</p>
+      <div id="browser-help" class="details" hidden><p>Use desktop Chrome or Edge with Web Serial support and open this page directly.</p></div>
+      <ol>
+        <li>Check that the CoreBoard silkscreen says <strong>V1.2</strong>.</li>
+        <li>Connect USB-C with a data cable. Hold <strong>BOOT</strong> while powering on or reconnecting to enter download mode, then release it.</li>
+        <li>Confirm the fresh installation below, click Install, and select the ESP32-S31 USB port.</li>
+      </ol>
+      <label class="check"><input id="confirm-revision" type="checkbox">My board is ESP-Mosaico CoreBoard v1.2.</label>
+      <label class="check"><input id="confirm-erase" type="checkbox">I have backed up the firmware I need and agree to erase the 16 MB internal NOR flash.</label>
+      <button id="install" disabled>Install Mosaico beta</button>
+      <progress id="progress" value="0" max="100" aria-label="Installation progress" hidden></progress>
+      <p id="status" role="status" aria-live="polite">Loading package details…</p>
+      <div id="downloads" class="links" hidden><a id="download" download>Download firmware ZIP</a><a id="checksums">Checksums</a></div>
+    </section>
+    <section class="support">
+      <div><h2>After installation</h2><p>Release BOOT and restart if the screen does not start automatically. Open the <a href="https://valleytech-dragon-detector.pages.dev/#studio">device companion for badges, themes and file tools</a>, then connect your running Mosaico there. Use Clock sync to set the date, time and timezone. Mosaico has no external RTC; after a full shutdown, sync again or use saved Wi-Fi time recovery.</p><p>This beta needs a physical check of its screen, touch, buttons, audio, radio reception and file storage. Keep your factory backup until those checks pass.</p></div>
+      <div><h2>Connection help</h2><p>Close other serial monitors and browser flashers. If the port does not appear, reconnect in BOOT/download mode and try a known data cable. A different chip, flash capacity or CoreBoard revision stops installation before erasing.</p></div>
+    </section>
+    <details><summary>Installation log</summary><pre id="log"></pre></details>
+  </main>
+  <footer><span>Dragon Detector · ESP-Mosaico beta</span><a href="https://valleytech-dragon-detector.pages.dev/resources/mosaico-build-materials-0.14.13-beta1/README.html">Dependency source &amp; relinking files</a><a href="./">All hardware installers</a></footer>
+</body>
+</html>

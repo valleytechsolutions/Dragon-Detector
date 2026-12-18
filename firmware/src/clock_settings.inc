@@ -13,7 +13,7 @@ static void clockTabs(unsigned active){
   const char* names[]={"Time","Date","Sync"};const int ids[]={160,162,163};
   for(int i=0;i<3;++i){
     auto* tab=button(root,names[i],58+i*82,92,80,32,ids[i]);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     const int width=(lv_disp_get_hor_res(nullptr)-48)/3;
     lv_obj_set_pos(tab,16+i*(width+8),96);lv_obj_set_size(tab,width,44);
     lv_obj_set_width(lv_obj_get_child(tab,0),lv_pct(100));
@@ -43,7 +43,7 @@ static void buildClockWheels(){
   for(int col=0;col<3;++col){int field=fields[col],x=64+col*80;
     auto* caption=label(root,names[field],x,140,72,F12,uiColors().accent);centered(caption);
     auto* r=dateWheels[field]=lv_roller_create(root);lv_obj_set_pos(r,S(x),S(160));lv_obj_set_width(r,S(72));
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     const int width=(lv_disp_get_hor_res(nullptr)-48)/3;
     const int left=16+col*(width+8),top=std::max(151,lv_disp_get_ver_res(nullptr)/2-74);
     lv_obj_set_pos(caption,left,top);lv_obj_set_width(caption,width);
@@ -68,7 +68,7 @@ static void buildClockWheels(){
   }
   [[maybe_unused]] auto* cancel=button(root,"Cancel",65,274,100,32,164);
   [[maybe_unused]] auto* save=button(root,wallTime()||(clockDateTab?clockEditor.timeConfirmed:clockEditor.dateConfirmed)?"Save":clockDateTab?"Next: time":"Next: date",185,274,110,32,141);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   const int width=(lv_disp_get_hor_res(nullptr)-42)/2,y=lv_disp_get_ver_res(nullptr)-123;
   lv_obj_set_pos(cancel,16,y);lv_obj_set_pos(save,26+width,y);
   for(auto* b:{cancel,save}){lv_obj_set_size(b,width,48);lv_obj_set_width(lv_obj_get_child(b,0),lv_pct(100));}

@@ -4,23 +4,25 @@ import argparse
 import hashlib,json,re,zipfile
 from fetch_github_release import STABLE_BOARDS
 from flash_budget import RESERVE_PERCENT
-from urllib.parse import unquote
+from release_links import resolve_document_link
+from package_mosaico_release import validate_release as validate_mosaico_release
 ROOT=Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--firmware-dir',type=Path,default=ROOT/'web/firmware',
                     help='directory containing the firmware packages (default: web/firmware)')
-firmware=parser.parse_args().firmware_dir
+firmware=parser.parse_args().firmware_dir.resolve()
 VERSION=re.search(r'#define DRAGON_VERSION "([0-9.]+)"',(ROOT/'firmware/include/dragon_version.h').read_text()).group(1)
-WEB_VERSION=VERSION+'-watch1'
+WEB_VERSION=VERSION+'-flasher2'
 for md in [ROOT/'README.md',ROOT/'CREDITS.md',*ROOT.glob('docs/*.md')]:
     for target in re.findall(r'!?\[[^\]]*\]\(([^\s)]+)',md.read_text(encoding='utf-8')):
         if '://' in target or target.startswith('#'):continue
-        file=unquote(target.split('#')[0]);assert (md.parent/file).exists(),f'{md.name}: missing {file}'
+        file=resolve_document_link(ROOT,md,target,firmware)
+        assert file.exists(),f'{md.name}: missing {target} (resolved to {file})'
 # This version's release: its notes, the links to them, and one cache token on every script.
 assert (ROOT/f'docs/RELEASE-{VERSION}.md').is_file(),f'Missing release notes docs/RELEASE-{VERSION}.md'
 for page in ('README.md','docs/HOSTING-STATUS.md'):
     assert f'RELEASE-{VERSION}.md' in (ROOT/page).read_text(encoding='utf-8'),f'{page} does not link docs/RELEASE-{VERSION}.md'
-for page in [ROOT/'web/index.html',*sorted(ROOT.glob('web/*.js'))]:
+for page in [*sorted(ROOT.glob('web/*.html')),*sorted(ROOT.glob('web/*.js'))]:
     for token in re.findall(r'\.js\?v=([^"\'&#\s)]+)',page.read_text(encoding='utf-8')):
         assert token==WEB_VERSION,f'web/{page.name}: script cache token ?v={token}, expected ?v={WEB_VERSION}'
 boards=list(STABLE_BOARDS)
@@ -94,3 +96,5 @@ for board in boards:
         if board=='waveshare' and mode=='factory':assert parts[-1]=={'path':'reconfs.bin','offset':0x1000000}
     print(f'PASS {board}: both manifests, checksums, image paths and nonoverlapping offsets')
 print('PASS current documentation links')
+validate_mosaico_release(firmware.parent/'betas/esp-mosaico-v1.2')
+print('PASS ESP-Mosaico dedicated beta package, checksums and image layout')

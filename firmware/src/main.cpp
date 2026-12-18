@@ -49,7 +49,7 @@ static void printP4InstallLayout() {
                 unsigned(boot ? boot->address : 0));
 }
 #endif
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
 #include <mbedtls/base64.h>
 #endif
 static String serialLine;
@@ -111,7 +111,7 @@ static void screenshot(){
 static void health(){
   unsigned count=0;for(auto& c:contacts)if(c.used&&millis()-c.seen<30000)++count;
   Serial.printf("HEALTH uptime=%lu heap=%u psram=%u contacts=%u wifi=%lu ble=%lu alerts=%lu drops=%lu storage_drops=%lu malformed=%lu channel=%u phase=%s"
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
     " sd=%s"
 #elif defined(BOARD_RADAR_LITE)
     " storage=RADAR_ONLY"
@@ -120,7 +120,7 @@ static void health(){
 #endif
     " audio=%u\n",
     millis(),ESP.getFreeHeap(),ESP.getFreePsram(),count,wifiFrames,bleFrames,alertTotal,queueDrops,storageDrops,malformedFrames,wifiChannel,radioEnabled?(blePhase?"BLE":"WIFI"):"IDLE",
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
     sdReady?"OK":"MISSING",
 #endif
     unsigned(audioStatus().mode));
@@ -131,6 +131,9 @@ static void health(){
 }
 static uint32_t loopLastUs[6]{},loopMaxUs[6]{};
 static void command(const String& c){
+#ifdef BOARD_ESP_MOSAICO
+  if(c=="mosaico status"||c=="touch status"){extern void mosaicoHardwareStatus();mosaicoHardwareStatus();return;}
+#endif
 #ifdef BOARD_WAVESHARE_C5_169
   if(c=="c5 status"||c=="touch status"){extern void c5HardwareStatus();c5HardwareStatus();return;}
   if(c.startsWith("touch inject ")){int x,y,pressed;char extra;if(sscanf(c.c_str(),"touch inject %d %d %d %c",&x,&y,&pressed,&extra)==3&&x>=0&&x<SCREEN_RES&&y>=0&&y<SCREEN_HEIGHT&&(pressed==0||pressed==1)){extern void testTouch(int,int,bool);testTouch(x,y,pressed);Serial.println("TOUCH_INJECT_OK");}else Serial.println("TOUCH_INJECT_ERROR");return;}
@@ -217,7 +220,7 @@ static void command(const String& c){
   if(!allowed&&!timing&&!page&&!dial){Serial.println("LITE_LIMITED no touch menus, badge, audio or radio controls");return;}
 #endif
   if(c.startsWith("vendor ")){uint8_t mac[6];unsigned v[6];char tail;if(sscanf(c.c_str(),"vendor %2x:%2x:%2x:%2x:%2x:%2x %c",&v[0],&v[1],&v[2],&v[3],&v[4],&v[5],&tail)==6){for(unsigned i=0;i<6;++i)mac[i]=v[i];auto* name=dragon::registeredVendor(mac);Serial.printf("REGISTRY_VENDOR %s\n",name?name:"No universal registry match");}else Serial.println("REGISTRY_ERROR address");return;}
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
   if(c=="resources status"){sdResourcesStatus();return;}
 #endif
   if(c=="registry status"){
@@ -289,7 +292,7 @@ static void command(const String& c){
   else if(c.startsWith("screen "))uiShow(c.substring(7));
   else if(c=="audio status"){auto a=audioStatus();Serial.printf("AUDIO mode=%u seconds=%lu peak=%u volume=%u file=%s\n",unsigned(a.mode),a.seconds,a.peak,a.volume,a.message);}
   else if(c.startsWith("volume "))audioVolume(c.substring(7).toInt());
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
   else if(c.startsWith("ls ") && sdReady){xSemaphoreTake(sdMutex,portMAX_DELAY);File dir=CardFS.open(c.substring(3));File f=dir.openNextFile();for(int i=0;f&&i<128;++i){Serial.printf("%s %u %s\n",f.isDirectory()?"DIR":"FILE",unsigned(f.size()),f.path());f.close();f=dir.openNextFile();}f.close();dir.close();xSemaphoreGive(sdMutex);}
   else if(c.startsWith("put ") && sdReady){
     int split=c.lastIndexOf(' ');String path=c.substring(4,split);long total=c.substring(split+1).toInt();
@@ -340,14 +343,14 @@ static void command(const String& c){
   }
 #endif
   else if(c.startsWith("play "))audioPlay(c.substring(5));
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
   else if(c=="capture on")setCapture(true);
   else if(c=="capture off")setCapture(false);
 #endif
   else if(c=="contacts"){for(auto& d:contacts)if(d.used){char mac[18];macText(d.mac,mac);Serial.printf("%s %s %d %s [%s] %s\n",d.ble?"BLE":"WIFI",mac,d.rssi,d.name,dragon::familyName(d.match.family),d.match.evidence);}}
   else if(c=="screenshot")screenshot();
   else Serial.println("Commands: status, contacts, selftest, resume, screen radar, screenshot"
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
     ", ls /, get /path, get framed /path, capture on|off"
 #elif !defined(BOARD_RADAR_LITE)
     ", screen files, screen captures, tool status, lab status"
@@ -364,7 +367,7 @@ void setup(){
   pinMode(DIAL_HOLD,OUTPUT);digitalWrite(DIAL_HOLD,HIGH);
 #endif
   Serial.setRxBufferSize(4096);
-#ifndef BOARD_WAVESHARE_P4_KNOB
+#if !defined(BOARD_WAVESHARE_P4_KNOB) && !defined(BOARD_ESP_MOSAICO)
   Serial.setTxBufferSize(2048);  // TinyUSB CDC (P4 Knob) has a fixed transmit FIFO
 #endif
   Serial.begin(115200);

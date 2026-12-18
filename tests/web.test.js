@@ -70,7 +70,7 @@ test('every board is installable; only full boards have badge preview controls',
   const html=readFileSync(new URL('../web/index.html',import.meta.url),'utf8');
   const options=html.match(/<select id="badge-board">([\s\S]*?)<\/select>/)[1];
   for(const id of Object.keys(boardProfiles)){
-    assert.ok(html.includes(`data-board="${id}"`),`installer ${id}`);
+    assert.ok(html.includes(boardProfiles[id].dedicatedInstaller?`href="${boardProfiles[id].dedicatedInstaller}"`:`data-board="${id}"`),`installer ${id}`);
     assert.equal(options.includes(`value="${id}"`),supportsBadge(id),`badge preview ${id}`);
   }
 });

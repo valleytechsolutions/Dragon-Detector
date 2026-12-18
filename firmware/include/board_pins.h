@@ -1,7 +1,9 @@
 #ifndef _PINCFG_H_
 #define _PINCFG_H_
 
-#ifdef BOARD_WAVESHARE_C5_169
+#ifdef BOARD_ESP_MOSAICO
+#define BTN_PIN 7
+#elif defined(BOARD_WAVESHARE_C5_169)
 #define BTN_PIN 28
 #elif defined(BOARD_WAVESHARE_P4_KNOB)
 #define BTN_PIN 35
@@ -9,7 +11,18 @@
 #define BTN_PIN 0
 #endif
 
-#if defined(BOARD_CHAIN_CAPTAIN)
+#if defined(BOARD_ESP_MOSAICO)
+#define BOARD_NAME "Espressif ESP-Mosaico"
+#define SCREEN_RES 480
+#define SCREEN_WIDTH 480
+#define SCREEN_HEIGHT 480
+#define BOARD_RECTANGULAR 1
+#define BOARD_HAS_AUDIO 1
+#define BOARD_HAS_MIC 1
+#define BOARD_HAS_MP3 1
+#define BOARD_HAS_SD 0
+#define BOARD_HAS_NAND 1
+#elif defined(BOARD_CHAIN_CAPTAIN)
 #define BOARD_NAME "M5Stack Chain Captain C160"
 #define SCREEN_RES 240
 #define SCREEN_WIDTH 240
@@ -370,7 +383,12 @@
 
 #endif
 
-// A microphone driver (Voice Recorder). Only the P4 Knob has one so far.
+#ifndef BOARD_HAS_NAND
+#define BOARD_HAS_NAND 0
+#endif
+#define BOARD_HAS_STORAGE (BOARD_HAS_SD || BOARD_HAS_NAND)
+
+// A microphone driver (Voice Recorder).
 #ifndef BOARD_HAS_MIC
 #define BOARD_HAS_MIC 0
 #endif

@@ -1067,7 +1067,7 @@ static const uint8_t radar_logo_church_pixels[]={
  lv_img_dsc_t radar_logo_church = {{LV_IMG_CF_INDEXED_8BIT,0,0,31,29},1923,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 7beba9c0; bytes: 30544
 static const uint8_t watch_logo_church_pixels[]={
 255,50,249,249,249,253,0,0,0,0,6,6,6,253,162,162,162,253,96,96,96,253,2,2,2,92,1,1,1,161,99,99,99,2,192,191,
@@ -2617,7 +2617,7 @@ static const uint8_t radar_logo_mcnally_pixels[]={
  lv_img_dsc_t radar_logo_mcnally = {{LV_IMG_CF_INDEXED_4BIT,0,0,96,96},4672,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: bb8fd1db; bytes: 5984
 static const uint8_t watch_logo_ci_pixels[]={
 253,55,135,135,135,255,57,57,57,255,71,71,71,255,0,0,0,255,254,254,254,255,120,120,120,255,190,190,190,255,210,210,210,255,228,228,
@@ -2688,7 +2688,7 @@ static const uint8_t watch_logo_ci_pixels[]={
 #endif
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: e738a075; bytes: 12864
 static const uint8_t watch_logo_mcnally_pixels[]={
 255,50,103,103,103,255,159,159,159,255,55,55,55,255,192,191,192,255,128,127,128,255,224,223,224,255,0,0,0,255,253,253,253,255,231,231,
@@ -3951,7 +3951,7 @@ static const uint8_t radar_logo_lpl_pixels[]={
  lv_img_dsc_t radar_logo_lpl = {{LV_IMG_CF_INDEXED_4BIT,0,0,96,96},4672,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 3dc2461b; bytes: 79424
 static const uint8_t watch_logo_lpl_pixels[]={
 255,255,255,255,33,254,254,254,255,61,211,254,255,37,150,202,255,70,212,252,255,109,44,4,255,1,3,17,255,111,216,243,255,81,39,11,
@@ -5422,7 +5422,7 @@ static const uint8_t radar_logo_awok_pixels[]={
  lv_img_dsc_t radar_logo_awok = {{LV_IMG_CF_INDEXED_8BIT,0,0,47,29},2387,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 308c61df; bytes: 42784
 static const uint8_t watch_logo_awok_pixels[]={
 18,0,1,0,240,10,253,0,0,0,208,0,0,0,46,0,0,0,110,0,0,0,78,0,0,0,176,0,0,0,143,29,0,15,1,0,
@@ -6138,7 +6138,7 @@ static const uint8_t radar_logo_baph_pixels[]={
  lv_img_dsc_t radar_logo_baph = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 9238d58e; bytes: 26624
 static const uint8_t watch_logo_baph_pixels[]={
 255,255,255,255,255,0,34,224,222,255,150,43,212,255,159,97,208,255,236,220,161,255,154,34,168,255,94,19,91,255,35,224,160,255,33,39,
@@ -7592,7 +7592,7 @@ static const uint8_t radar_logo_wdgwars_pixels[]={
  lv_img_dsc_t radar_logo_wdgwars = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: ab324759; bytes: 26624
 static const uint8_t watch_logo_wdgwars_pixels[]={
 255,255,255,255,5,1,1,1,255,22,21,15,255,41,39,19,255,235,216,48,255,249,230,50,255,44,21,47,255,55,54,20,255,213,199,47,
@@ -8185,7 +8185,7 @@ static const uint8_t radar_logo_n3rdsec_pixels[]={
  lv_img_dsc_t radar_logo_n3rdsec = {{LV_IMG_CF_INDEXED_4BIT,0,0,28,29},470,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: b53a93e4; bytes: 12384
 static const uint8_t watch_logo_n3rdsec_pixels[]={
 255,50,95,95,95,255,56,56,56,255,134,134,134,255,223,225,225,255,254,254,254,255,1,1,1,255,232,232,232,255,216,216,216,255,23,23,
@@ -8692,7 +8692,7 @@ static const uint8_t radar_logo_halehound_pixels[]={
  lv_img_dsc_t radar_logo_halehound = {{LV_IMG_CF_INDEXED_8BIT,0,0,58,29},2706,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 0f6c276d; bytes: 52224
 static const uint8_t watch_logo_halehound_pixels[]={
 255,255,159,3,0,6,255,19,7,44,255,46,10,43,255,38,7,25,255,235,90,253,255,44,19,82,255,50,21,109,255,204,71,252,255,39,
@@ -9486,7 +9486,7 @@ static const uint8_t watch_logo_halehound_pixels[]={
 #endif
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: d8385ba7; bytes: 18944
 static const uint8_t watch_logo_halehound_splash_pixels[]={
 240,21,0,0,0,0,255,255,255,249,255,255,255,7,255,255,255,46,255,255,255,207,255,255,255,78,255,255,255,111,255,255,255,176,255,255,
@@ -10126,7 +10126,7 @@ static const uint8_t radar_logo_waveshare_pixels[]={
  lv_img_dsc_t radar_logo_waveshare = {{LV_IMG_CF_INDEXED_4BIT,0,0,29,29},499,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 7f361364; bytes: 12864
 static const uint8_t watch_logo_waveshare_pixels[]={
 240,42,0,176,102,15,0,173,100,158,0,173,100,210,0,173,100,97,0,255,0,1,0,127,127,2,0,251,123,2,0,255,255,1,0,127,
@@ -10534,7 +10534,7 @@ static const uint8_t radar_logo_m5stack_pixels[]={
  lv_img_dsc_t radar_logo_m5stack = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: a8e76b29; bytes: 26624
 static const uint8_t watch_logo_m5stack_pixels[]={
 240,236,253,253,253,255,0,0,0,255,178,108,8,255,37,40,44,255,180,114,12,255,231,232,233,255,18,21,25,255,52,54,56,255,198,200,
@@ -11085,7 +11085,7 @@ static const uint8_t radar_logo_lab5_pixels[]={
  lv_img_dsc_t radar_logo_lab5 = {{LV_IMG_CF_INDEXED_8BIT,0,0,33,29},1981,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: e526659d; bytes: 66304
 static const uint8_t watch_logo_lab5_pixels[]={
 255,255,255,255,245,219,99,92,255,159,94,221,255,221,96,158,255,223,159,156,255,33,155,242,255,37,40,90,255,222,159,217,255,225,101,216,
@@ -12790,7 +12790,7 @@ static const uint8_t radar_logo_sasquach_pixels[]={
  lv_img_dsc_t radar_logo_sasquach = {{LV_IMG_CF_INDEXED_8BIT,0,0,19,29},1575,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: fad3c84a; bytes: 26624
 static const uint8_t watch_logo_sasquach_pixels[]={
 240,255,255,255,255,2,21,148,15,255,93,38,24,255,148,93,25,255,99,230,30,255,163,42,216,255,157,221,35,255,217,159,90,255,141,27,
@@ -14295,7 +14295,7 @@ static const uint8_t radar_logo_nyan_pixels[]={
  lv_img_dsc_t radar_logo_nyan = {{LV_IMG_CF_INDEXED_8BIT,0,0,24,29},1720,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: a3fb17b7; bytes: 22464
 static const uint8_t watch_logo_nyan_pixels[]={
 240,255,255,99,0,0,0,0,101,101,101,254,1,1,1,252,201,89,250,254,7,4,8,45,4,4,4,209,202,68,139,254,1,1,2,80,
@@ -14933,7 +14933,7 @@ static const uint8_t radar_logo_dmac_pixels[]={
  lv_img_dsc_t radar_logo_dmac = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 6f362609; bytes: 26624
 static const uint8_t watch_logo_dmac_pixels[]={
 255,255,243,254,253,250,255,213,165,1,255,150,119,2,255,202,154,1,255,39,38,40,255,109,88,14,255,172,135,3,255,247,233,206,255,133,
@@ -15662,7 +15662,7 @@ static const uint8_t radar_logo_seeed_pixels[]={
  lv_img_dsc_t radar_logo_seeed = {{LV_IMG_CF_INDEXED_4BIT,0,0,29,29},499,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 38c37b87; bytes: 12864
 static const uint8_t watch_logo_seeed_pixels[]={
 255,50,73,57,0,254,31,194,141,254,0,0,0,0,249,251,250,255,23,188,133,255,84,74,20,255,60,43,0,255,161,229,207,255,91,210,
@@ -16012,7 +16012,7 @@ static const uint8_t radar_logo_dagnazty_pixels[]={
  lv_img_dsc_t radar_logo_dagnazty = {{LV_IMG_CF_INDEXED_4BIT,0,0,29,29},499,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 398cb7c8; bytes: 12064
 static const uint8_t watch_dial_dagnazty_pixels[]={
 255,50,30,30,30,236,102,102,102,21,39,39,39,162,219,219,219,255,246,246,246,6,94,94,94,253,162,162,162,254,81,81,81,90,48,48,
@@ -16739,7 +16739,7 @@ static const uint8_t radar_logo_deflock_pixels[]={
  lv_img_dsc_t radar_logo_deflock = {{LV_IMG_CF_INDEXED_4BIT,0,0,26,29},441,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 200b7f89; bytes: 26464
 static const uint8_t watch_logo_deflock_pixels[]={
 255,50,175,144,106,255,204,175,138,255,149,114,75,255,107,78,52,255,76,53,34,255,117,93,70,255,133,97,59,255,184,159,133,255,221,198,
@@ -17693,7 +17693,7 @@ static const uint8_t radar_logo_lpu_pixels[]={
  lv_img_dsc_t radar_logo_lpu = {{LV_IMG_CF_INDEXED_4BIT,0,0,29,29},499,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 4b3ea1a5; bytes: 39264
 static const uint8_t watch_logo_lpu_pixels[]={
 255,50,150,150,150,255,71,71,71,255,0,0,0,255,253,253,253,255,23,23,23,255,231,231,231,255,38,38,38,255,215,215,215,255,199,199,
@@ -18337,7 +18337,7 @@ static const uint8_t radar_logo_ghostbusters_pixels[]={
  lv_img_dsc_t radar_logo_ghostbusters = {{LV_IMG_CF_INDEXED_4BIT,0,0,46,29},731,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 0fde5474; bytes: 20384
 static const uint8_t watch_logo_ghostbusters_pixels[]={
 255,50,0,0,0,255,20,21,232,255,252,252,252,255,95,95,94,255,15,13,93,255,161,160,159,255,18,15,162,255,158,157,238,255,98,96,
@@ -19227,7 +19227,7 @@ static const uint8_t radar_logo_hackazillarex_pixels[]={
 };
  lv_img_dsc_t radar_logo_hackazillarex = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: e3ac40ca; bytes: 58624
 static const uint8_t watch_logo_hackazillarex_pixels[]={
 255,255,167,1,1,5,255,6,6,43,255,21,22,44,255,8,8,76,255,21,22,77,255,17,18,26,255,50,55,76,255,37,39,53,255,22,
@@ -21374,7 +21374,7 @@ static const uint8_t radar_logo_m33k_pixels[]={
 };
  lv_img_dsc_t radar_logo_m33k = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 3a023b1c; bytes: 58144
 static const uint8_t watch_logo_m33k_pixels[]={
 255,255,255,255,245,158,101,158,253,217,101,234,253,98,34,92,252,157,34,97,251,97,36,28,246,159,35,46,251,159,147,166,252,163,41,153,
@@ -23377,7 +23377,7 @@ static const uint8_t radar_logo_capsule_pixels[]={
 };
  lv_img_dsc_t radar_logo_capsule = {{LV_IMG_CF_INDEXED_4BIT,0,0,29,29},499,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 57bf828a; bytes: 12864
 static const uint8_t watch_logo_capsule_pixels[]={
 240,49,0,0,0,0,4,4,3,253,248,248,248,253,176,124,46,253,159,159,159,253,93,93,94,253,186,131,49,253,0,0,0,158,0,0,
@@ -23825,7 +23825,7 @@ static const uint8_t radar_logo_sparrows_pixels[]={
 };
  lv_img_dsc_t radar_logo_sparrows = {{LV_IMG_CF_INDEXED_4BIT,0,0,36,36},712,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 4c5caaf9; bytes: 28864
 static const uint8_t watch_logo_sparrows_pixels[]={
 241,36,32,23,154,255,19,13,110,255,230,230,230,255,163,163,163,255,39,39,39,255,100,100,100,255,49,34,226,255,64,49,185,255,65,47,
@@ -24631,7 +24631,7 @@ static const uint8_t radar_logo_dzaz_pixels[]={
 };
  lv_img_dsc_t radar_logo_dzaz = {{LV_IMG_CF_INDEXED_8BIT,0,0,31,29},1923,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: f6033159; bytes: 28544
 static const uint8_t watch_logo_dzaz_pixels[]={
 240,255,250,0,0,0,0,9,7,6,252,25,19,17,252,36,27,22,252,50,40,37,252,72,56,49,252,47,34,27,252,104,88,79,252,85,
@@ -25520,7 +25520,7 @@ static const uint8_t radar_logo_can_commander_pixels[]={
 };
  lv_img_dsc_t radar_logo_can_commander = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: f138ff67; bytes: 58624
 static const uint8_t watch_logo_can_commander_pixels[]={
 255,162,12,0,0,255,69,54,38,255,54,40,21,255,40,24,10,255,249,244,243,255,208,200,199,255,240,234,234,255,80,69,57,255,112,103,
@@ -26054,7 +26054,7 @@ static const uint8_t radar_logo_ogg_pixels[]={
 };
  lv_img_dsc_t radar_logo_ogg = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: c97c86cf; bytes: 26624
 static const uint8_t watch_logo_ogg_pixels[]={
 255,150,2,2,2,255,254,254,254,255,4,112,1,255,8,107,5,255,14,89,11,255,2,22,2,255,14,70,12,255,7,40,5,255,10,55,
@@ -26839,7 +26839,7 @@ static const uint8_t radar_logo_xombi_pixels[]={
 };
  lv_img_dsc_t radar_logo_xombi = {{LV_IMG_CF_INDEXED_8BIT,0,0,35,35},2249,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 7c14d991; bytes: 26624
 static const uint8_t watch_logo_xombi_pixels[]={
 255,255,255,255,9,47,55,48,255,19,24,18,255,27,36,25,255,72,84,76,255,37,40,22,255,37,42,38,255,6,9,8,255,55,68,53,
@@ -29551,7 +29551,7 @@ static const uint8_t radar_logo_muldersrevenge_pixels[]={
 };
  lv_img_dsc_t radar_logo_muldersrevenge = {{LV_IMG_CF_INDEXED_8BIT,0,0,35,35},2249,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 57f5aaec; bytes: 26624
 static const uint8_t watch_logo_muldersrevenge_pixels[]={
 255,255,71,1,3,6,255,9,23,40,255,9,18,27,255,81,168,241,255,40,103,176,255,19,38,52,255,89,180,251,255,45,120,200,255,47,
@@ -31145,7 +31145,7 @@ static const uint8_t watch_logo_muldersrevenge_pixels[]={
 };
  lv_img_dsc_t watch_logo_muldersrevenge = {{LV_IMG_CF_INDEXED_8BIT,0,0,123,123},16153,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: b4a7d50d; bytes: 26624
 static const uint8_t watch_logo_mitm_pixels[]={
 240,255,255,255,252,97,153,162,255,94,218,97,255,92,108,93,255,160,153,27,255,35,228,224,255,93,102,159,255,98,159,96,255,96,224,155,
@@ -37847,7 +37847,7 @@ static const uint8_t radar_logo_vp_pixels[]={
 };
  lv_img_dsc_t radar_logo_vp = {{LV_IMG_CF_INDEXED_8BIT,0,0,148,69},11236,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: c8a16583; bytes: 55744
 static const uint8_t watch_logo_vp_pixels[]={
 255,255,255,255,233,3,2,2,255,249,249,248,255,75,55,41,255,54,38,24,255,7,4,42,255,40,24,11,255,112,88,72,255,141,120,104,
@@ -42231,7 +42231,7 @@ static const uint8_t radar_logo_argyle_pixels[]={
 };
  lv_img_dsc_t radar_logo_argyle = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 7247d85b; bytes: 79424
 static const uint8_t watch_logo_argyle_pixels[]={
 255,94,3,3,3,255,242,242,242,255,234,234,234,255,21,21,21,255,217,217,217,255,37,37,37,255,200,200,200,255,183,183,183,255,55,55,
@@ -43950,7 +43950,7 @@ static const uint8_t radar_logo_llt_pixels[]={
 };
  lv_img_dsc_t radar_logo_llt = {{LV_IMG_CF_INDEXED_8BIT,0,0,136,17},3336,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 73fb45a3; bytes: 26624
 static const uint8_t watch_logo_llt_pixels[]={
 240,45,253,253,253,251,0,0,0,0,254,254,254,7,253,253,253,77,252,252,252,177,252,252,252,208,252,252,252,145,252,252,252,46,252,252,
@@ -44641,7 +44641,7 @@ static const uint8_t radar_logo_moki_pixels[]={
 };
  lv_img_dsc_t radar_logo_moki = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 1e697c37; bytes: 79984
 static const uint8_t watch_logo_moki_pixels[]={
 255,50,0,0,0,255,0,253,0,255,0,233,0,255,0,22,0,255,0,216,0,255,0,39,0,255,0,199,0,255,0,54,0,255,0,71,
@@ -46090,7 +46090,7 @@ static const uint8_t radar_logo_delta44_pixels[]={
 };
  lv_img_dsc_t radar_logo_delta44 = {{LV_IMG_CF_INDEXED_8BIT,0,0,67,100},7724,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 69e13676; bytes: 88224
 static const uint8_t watch_logo_delta44_pixels[]={
 255,106,0,0,0,254,253,251,3,255,235,232,9,255,215,214,11,255,200,198,14,255,23,23,3,255,183,182,12,255,103,102,10,255,40,39,
@@ -46550,7 +46550,7 @@ static const uint8_t watch_logo_delta44_pixels[]={
 };
  lv_img_dsc_t watch_logo_delta44 = {{LV_IMG_CF_INDEXED_8BIT,0,0,85,25},3149,nullptr};
 #endif
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 69e13676; bytes: 88224
 static const uint8_t watch_dial_delta44_pixels[]={
 255,106,0,0,0,254,253,251,3,255,235,232,9,255,215,214,11,255,200,198,14,255,23,23,3,255,183,182,12,255,103,102,10,255,40,39,
@@ -47324,7 +47324,7 @@ static const uint8_t radar_logo_dagnazty_dark_pixels[]={
  lv_img_dsc_t radar_logo_dagnazty_dark = {{LV_IMG_CF_INDEXED_8BIT,0,0,27,29},1807,nullptr};
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: d69b41d0; bytes: 24864
 static const uint8_t watch_dial_dagnazty_dark_pixels[]={
 240,255,193,156,163,215,16,40,41,226,35,98,94,156,19,96,104,240,28,102,99,227,88,83,88,240,149,91,54,222,17,138,147,179,34,96,
@@ -48468,7 +48468,7 @@ static const uint8_t watch_dial_dagnazty_dark_pixels[]={
 #endif
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 5d67b912; bytes: 26944
 static const uint8_t watch_skull_dagnazty_pixels[]={
 255,50,3,3,3,253,248,248,248,254,248,248,248,7,106,106,106,15,90,90,90,246,160,160,160,254,93,93,93,94,44,44,44,161,161,161,
@@ -48984,7 +48984,7 @@ static const uint8_t watch_skull_dagnazty_pixels[]={
 #endif
 #endif
 #ifndef BOARD_RADAR_LITE
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: a904fb20; bytes: 54544
 static const uint8_t watch_skull_dagnazty_dark_pixels[]={
 255,255,255,255,245,91,92,226,31,94,93,232,154,44,35,232,29,88,91,235,93,91,86,225,214,213,225,234,10,148,156,225,31,152,153,179,
@@ -49950,8 +49950,8 @@ static const uint8_t watch_skull_dagnazty_dark_pixels[]={
  lv_img_dsc_t watch_skull_dagnazty_dark = {{LV_IMG_CF_INDEXED_8BIT,0,0,56,60},4384,nullptr};
 #endif
 #endif
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 8f439c15; bytes: 23424
 static const uint8_t rect_clock_valleytech_pixels[]={
 18,0,1,0,240,94,255,253,253,253,252,117,117,116,254,255,255,255,4,73,73,73,255,201,201,201,252,107,107,106,254,252,252,252,212,251,
@@ -50196,8 +50196,8 @@ static const uint8_t rect_clock_valleytech_pixels[]={
  lv_img_dsc_t rect_clock_valleytech = {{LV_IMG_CF_INDEXED_8BIT,0,0,25,29},1749,nullptr};
 #endif
 #endif
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: 54abbfc6; bytes: 26624
 static const uint8_t rect_clock_marauder_pixels[]={
 255,50,0,0,0,255,254,254,254,255,185,185,185,255,122,122,122,255,60,60,60,255,232,232,232,255,88,88,88,255,133,133,133,255,38,38,
@@ -50305,8 +50305,8 @@ static const uint8_t rect_clock_marauder_pixels[]={
  lv_img_dsc_t rect_clock_marauder = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
 #endif
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: afac45cd; bytes: 26624
 static const uint8_t rect_clock_biscuit_pixels[]={
 240,21,0,0,0,0,255,255,255,251,255,255,255,5,255,255,255,209,255,255,255,45,255,255,255,111,255,255,255,177,255,255,255,144,255,255,
@@ -50686,8 +50686,8 @@ static const uint8_t rect_clock_biscuit_pixels[]={
  lv_img_dsc_t rect_clock_biscuit = {{LV_IMG_CF_INDEXED_8BIT,0,0,29,29},1865,nullptr};
 #endif
 #endif
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 // Raw pixel CRC32: eab9b2fe; bytes: 26624
 static const uint8_t rect_clock_toool_pixels[]={
 255,82,254,254,254,255,38,17,205,255,26,4,202,255,34,12,204,255,233,231,249,255,102,87,219,255,203,199,243,255,73,56,213,255,218,215,
@@ -51065,16 +51065,16 @@ static const PackedThemeLogo packedThemeLogos[]={
 #ifndef BOARD_RADAR_LITE
 {&watch_skull_dagnazty_dark,watch_skull_dagnazty_dark_pixels,sizeof(watch_skull_dagnazty_dark_pixels)},
 #endif
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 {&rect_clock_valleytech,rect_clock_valleytech_pixels,sizeof(rect_clock_valleytech_pixels)},
 #endif
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 {&rect_clock_marauder,rect_clock_marauder_pixels,sizeof(rect_clock_marauder_pixels)},
 #endif
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 {&rect_clock_biscuit,rect_clock_biscuit_pixels,sizeof(rect_clock_biscuit_pixels)},
 #endif
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 {&rect_clock_toool,rect_clock_toool_pixels,sizeof(rect_clock_toool_pixels)},
 #endif
 };

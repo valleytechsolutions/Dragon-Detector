@@ -1,5 +1,11 @@
 #include "recipes.h"
-#ifndef BOARD_RADAR_LITE
+#if defined(BOARD_ESP_MOSAICO)
+bool recipeCommand(const String&){return false;}
+void recipeLoop(){}
+void recipeStop(){}
+bool recipeActive(){return false;}
+void recipeStatus(char* out,size_t cap){snprintf(out,cap,"Recipes are unavailable on this board");}
+#elif !defined(BOARD_RADAR_LITE)
 #include "recon_recipe.h"
 #include "recon_internal.h"
 #include "ble_lab.h"

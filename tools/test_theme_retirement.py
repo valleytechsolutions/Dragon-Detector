@@ -42,6 +42,8 @@ logos = '\n'.join(line.removeprefix('extern ') for line in catalog.splitlines()
                   if line.startswith('extern ') and 'lv_img_dsc_t' in line)
 logos = logos.replace('const lv_img_dsc_t radar_logo;', 'const lv_img_dsc_t radar_logo{};')
 watch_data = watch[watch.index('struct WatchPalette'):watch.index('static constexpr float WatchTau')]
+radar_default_at = ui.index('static constexpr uint8_t DefaultRadarTheme')
+radar_default = ui[ui.rindex('\n#if ', 0, radar_default_at) + 1:ui.index('static uint8_t radarTheme=', radar_default_at)]
 menu_loop = block(ui, 'for(unsigned i=0;i<RadarThemeCount;++i){if(!radarThemeAllowed(i))continue;')
 full_usb = block(ui, 'if(cmd.startsWith("radar theme "))')
 dial_usb = block(dial_ui, 'if(c.startsWith("radar theme "))')
@@ -81,6 +83,7 @@ struct Preferences {
 };
 Preferences settings,litePrefs;
 struct SerialStub {std::string last;void println(const char* message){last=message;}template<class... A>void printf(const char* fmt,A... args){char out[128];snprintf(out,sizeof(out),fmt,args...);last=out;}} Serial;
+RADAR_DEFAULT
 unsigned radarTheme=1,brightness=100,themeChanges=0,applied=1;
 uint8_t watchFace=0;
 bool candidatesOnly=false,radarLabels=true,radarRecent=true,prefsReady=false;
@@ -162,6 +165,7 @@ int main(){
 '''
 replacements = {
     'LOGOS': logos, 'FULL_PALETTE': palette_functions[1], 'DIAL_PALETTE': palette_functions[0],
+    'RADAR_DEFAULT': radar_default,
     'WATCH_DATA': watch_data, 'SELECT': block(ui, 'static void selectRadarTheme('),
     'DIAL_ALLOWED': block(dial, 'static bool dialThemeAllowed('),
     'DIAL_AT': block(dial, 'static unsigned dialThemeAt('),

@@ -1,0 +1,93 @@
+diff --git a/cores/esp32/Esp.cpp b/cores/esp32/Esp.cpp
+index e3cc197..de0dcbf 100644
+--- a/cores/esp32/Esp.cpp
++++ b/cores/esp32/Esp.cpp
+@@ -38,7 +38,15 @@ extern "C" {
+ #include "esp_flash.h"
+ 
+ // Include HAL layer for flash clock access
++#if CONFIG_IDF_TARGET_ESP32S31
++// The S31 SDK's designated register initializers intentionally zero omitted fields.
++#pragma GCC diagnostic push
++#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
++#endif
+ #include "hal/spi_flash_ll.h"
++#if CONFIG_IDF_TARGET_ESP32S31
++#pragma GCC diagnostic pop
++#endif
+ 
+ #if CONFIG_IDF_TARGET_ESP32
+ #include "soc/spi_struct.h"
+diff --git a/cores/esp32/Print.cpp b/cores/esp32/Print.cpp
+index bff3e55..3523fcd 100644
+--- a/cores/esp32/Print.cpp
++++ b/cores/esp32/Print.cpp
+@@ -24,7 +24,7 @@
+ #include <stdlib.h>
+ #include <stdio.h>
+ #include <string.h>
+-#include <math.h>
++#include <cmath>
+ #include "Arduino.h"
+ 
+ #include "Print.h"
+@@ -295,10 +295,10 @@ size_t Print::printNumber(unsigned long long n, uint8_t base) {
+ size_t Print::printFloat(double number, uint8_t digits) {
+   size_t n = 0;
+ 
+-  if (isnan(number)) {
++  if (std::isnan(number)) {
+     return print("nan");
+   }
+-  if (isinf(number)) {
++  if (std::isinf(number)) {
+     return print("inf");
+   }
+   if (number > 4294967040.0) {
+diff --git a/libraries/SD_MMC/src/SD_MMC.cpp b/libraries/SD_MMC/src/SD_MMC.cpp
+index 4bf3f87..025e5b6 100644
+--- a/libraries/SD_MMC/src/SD_MMC.cpp
++++ b/libraries/SD_MMC/src/SD_MMC.cpp
+@@ -383,13 +383,9 @@ mount_again:
+   perimanSetPinBusExtraType(BOARD_SDMMC_POWER_PIN, "SDMMC_POWER");
+ #endif
+ 
+-  esp_vfs_fat_sdmmc_mount_config_t mount_config = {
+-    .format_if_mount_failed = format_if_mount_failed,
+-    .max_files = maxOpenFiles,
+-    .allocation_unit_size = 0,
+-    .disk_status_check_enable = false,
+-    .use_one_fat = false
+-  };
++  esp_vfs_fat_sdmmc_mount_config_t mount_config = {};
++  mount_config.format_if_mount_failed = format_if_mount_failed;
++  mount_config.max_files = maxOpenFiles;
+ 
+   esp_err_t ret = esp_vfs_fat_sdmmc_mount(mountpoint, &host, &slot_config, &mount_config, &_card);
+   if (ret != ESP_OK) {
+diff --git a/libraries/WiFi/src/WiFiGeneric.cpp b/libraries/WiFi/src/WiFiGeneric.cpp
+index 444c7e6..025fcd8 100644
+--- a/libraries/WiFi/src/WiFiGeneric.cpp
++++ b/libraries/WiFi/src/WiFiGeneric.cpp
+@@ -930,16 +930,13 @@ wifi_power_t WiFiGenericClass::getTxPower() {
+  * @return true on success
+  */
+ bool WiFiGenericClass::initiateFTM(uint8_t frm_count, uint16_t burst_period, uint8_t channel, const uint8_t *mac) {
+-  wifi_ftm_initiator_cfg_t ftmi_cfg = {
+-    .resp_mac = {0, 0, 0, 0, 0, 0},
+-    .channel = channel,
+-    .frm_count = frm_count,
+-    .burst_period = burst_period
++  wifi_ftm_initiator_cfg_t ftmi_cfg = {};
++  ftmi_cfg.channel = channel;
++  ftmi_cfg.frm_count = frm_count;
++  ftmi_cfg.burst_period = burst_period;
+ #if ESP_IDF_VERSION < ESP_IDF_VERSION_VAL(6, 0, 0)
+-    ,
+-    .use_get_report_api = true
++  ftmi_cfg.use_get_report_api = true;
+ #endif
+-  };
+   if (mac != NULL) {
+     memcpy(ftmi_cfg.resp_mac, mac, 6);
+   }

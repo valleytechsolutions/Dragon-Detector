@@ -57,7 +57,7 @@ extern lv_img_dsc_t watch_logo_lpl;
 extern lv_img_dsc_t radar_logo_awok,watch_logo_awok,radar_logo_baph,watch_logo_baph,radar_logo_wdgwars,watch_logo_wdgwars,radar_logo_n3rdsec,watch_logo_n3rdsec,radar_logo_halehound,watch_logo_halehound,watch_logo_halehound_splash,radar_logo_waveshare,watch_logo_waveshare,radar_logo_m5stack,watch_logo_m5stack,radar_logo_lab5,watch_logo_lab5,radar_logo_sasquach,watch_logo_sasquach,radar_logo_nyan,watch_logo_nyan,radar_logo_dmac,watch_logo_dmac,radar_logo_seeed,watch_logo_seeed,radar_logo_dagnazty,watch_dial_dagnazty,watch_dial_dagnazty_dark,watch_skull_dagnazty,watch_skull_dagnazty_dark,radar_logo_dagnazty_dark,radar_logo_deflock,watch_logo_deflock;
 // The layout is authored for the 360 px round panel. S() maps it onto the
 // board's panel; label/button/row helpers apply it, so callers pass 360 px units.
-#if defined(BOARD_WAVESHARE_206)
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 #define S(v) ((v)*lv_disp_get_hor_res(nullptr)/360)
 #elif SCREEN_RES<=240
 // Keep one-pixel strokes and tiny history samples visible after downscaling.
@@ -110,7 +110,7 @@ static unsigned notebookPage=0,notebookRows=0;
 static dragon::DeviceKey notebookKeys[10];
 static dragon::notebook::Advert notebookSelection;
 static Page page=Boot,pending=Boot;
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 static Page watchReturnPage=Menu;
 #endif
 static lv_obj_t *root,*body,*statusLabel,*audioLabel,*audioMeter,*radar,*micBadge;
@@ -180,7 +180,7 @@ static lv_obj_t* clockPrompt=nullptr;
 static uint32_t clockPromptOpenedAt=0;
 #endif
 static lv_obj_t* resetBox=nullptr;
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
 static String directory="/";
 struct FileRow {String path;bool dir;uint32_t size;};static FileRow files[96];static int fileCount=0;static bool filesTruncated=false;
 #endif
@@ -188,7 +188,7 @@ struct Dot {int x,y,index;dragon::DeviceKey key;int labelSlot=-1;};static Dot do
 static lv_color_t color(uint32_t c){return lv_color_hex(c);}
 // Root menu rows use the native height; child rows retain their text spacing.
 static int pageY(lv_obj_t* parent,int y){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   if(parent==root&&page!=Radar&&page!=Clock&&page!=Boot&&page!=Startup)
     return y*lv_disp_get_ver_res(nullptr)/360;
 #endif
@@ -221,7 +221,7 @@ if(usbDriveOn()&&p!=UsbDrive)return;
 #endif
 if(wardriveUploadBusy()&&p!=Recon){wardriveUploadCancel();reconPage("wardrive-upload");pending=Recon;return;}
 if(wardriveBusy()&&p!=Recon){reconEndWardrive();pending=Recon;return;}
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
 if(p==Clock)watchReturnPage=Menu;
 #elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 if(p==Clock&&page!=Clock&&page!=Boot&&page!=Startup)watchReturnPage=page;
@@ -272,11 +272,11 @@ static lv_obj_t* button(lv_obj_t* parent,const char* text,int x,int y,int w,int 
     lv_obj_set_style_opa(b,LV_OPA_50,LV_STATE_DISABLED);
   }
 #endif
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   if(parent==root)lv_obj_set_height(b,std::min(S(h),h*lv_disp_get_ver_res(nullptr)/360));
 #endif
   lv_obj_add_event_cb(b,action,LV_EVENT_CLICKED,(void*)(intptr_t)id);auto* t=label(b,text,0,0,w-16);lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_CENTER,0);lv_obj_center(t);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   if(parent==root&&page==Menu&&id>=20){
     constexpr int margin=16,gap=10;
     const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
@@ -359,7 +359,7 @@ void uiSetupStatus(const char* text,const char* detail){
 #endif
 static void title(const char* text,const char* subtitle=nullptr){
   auto* t=label(root,text,55,39,250,F20);lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_CENTER,0);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
   lv_obj_set_pos(t,16,25);lv_obj_set_width(t,width-32);
   if(subtitle){auto* s=label(root,subtitle,0,0,0,F12,uiColors().muted);lv_obj_set_pos(s,16,61);lv_obj_set_width(s,width-32);lv_obj_set_style_text_align(s,LV_TEXT_ALIGN_CENTER,0);}
@@ -382,7 +382,7 @@ static void setBgColor(lv_obj_t* o,uint32_t c){const lv_color_t v=color(c);if(lv
 static void setHidden(lv_obj_t* o,bool hidden){if(lv_obj_has_flag(o,LV_OBJ_FLAG_HIDDEN)==hidden)return;if(hidden)lv_obj_add_flag(o,LV_OBJ_FLAG_HIDDEN);else lv_obj_clear_flag(o,LV_OBJ_FLAG_HIDDEN);}
 static lv_obj_t* scrollBody(int y=91,int h=211){
   auto* o=lv_obj_create(root);lv_obj_set_pos(o,S(44),pageY(root,y));lv_obj_set_size(o,S(272),pageY(root,y+h)-pageY(root,y));lv_obj_set_style_bg_opa(o,LV_OPA_TRANSP,0);lv_obj_set_style_border_width(o,0,0);lv_obj_set_style_pad_all(o,0,0);lv_obj_set_scroll_dir(o,LV_DIR_VER);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   lv_obj_set_x(o,16);lv_obj_set_width(o,lv_disp_get_hor_res(nullptr)-32);
   if(y==91&&h==211){lv_obj_set_y(o,90);lv_obj_set_height(o,lv_disp_get_ver_res(nullptr)-166);}
 #elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
@@ -395,7 +395,7 @@ static void row(lv_obj_t* parent,const char* top,const char* bottom,int index,in
   if(p4UnavailableAction(id))bottom="Unavailable with this passive radio";
 #endif
   auto* b=button(parent,"",1,index*59,256,54,id);auto* heading=label(b,top,0,0,231,F14,c);auto* detail=label(b,bottom,0,22,231,F12,uiColors().muted);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   // LVGL has not resolved the new scroll body's size during row creation.
   lv_obj_set_width(b,lv_disp_get_hor_res(nullptr)-42);
   lv_obj_set_pos(b,0,index*76);lv_obj_set_height(b,70);lv_obj_set_style_pad_all(b,12,0);
@@ -410,7 +410,7 @@ static void row(lv_obj_t* parent,const char* top,const char* bottom,int index,in
 #endif
   if(uiColors().light&&c!=uiColors().ink){lv_obj_set_style_bg_color(heading,color(dragon::RadarLabelBackground),0);lv_obj_set_style_bg_opa(heading,LV_OPA_COVER,0);}
   lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);lv_obj_set_height(heading,S(19));lv_label_set_long_mode(detail,LV_LABEL_LONG_DOT);lv_obj_set_height(detail,S(17));
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   lv_obj_set_height(heading,24);lv_obj_set_height(detail,20);
 #elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   lv_obj_set_height(heading,18);lv_obj_set_height(detail,16);
@@ -557,7 +557,7 @@ static void radarTap(lv_event_t* event){
   }else{radarGesture.clear();radarHasSelection=false;}
   updateRadarSummary();radarForgetMarks();lv_obj_invalidate(radar); // the next frame repaints in full too
 }
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
 static void loadFiles(){
   fileCount=0;filesTruncated=false;if(!sdReady)return;
   xSemaphoreTake(sdMutex,portMAX_DELAY);File dir=CardFS.open(directory);
@@ -627,10 +627,13 @@ static bool p4GesturesAllowed(){
          (p4Info || notice || !uiSideKeyModalOpen());
 }
 #endif
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
 #include "rectangular_launcher.inc"
 #endif
 static void build(){
+#ifdef BOARD_ESP_MOSAICO
+  extern void mosaicoResetPointer();mosaicoResetPointer();
+#endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
   if(page==P4Gatt && pending!=P4Gatt)p4GattCancel();
 #endif
@@ -665,20 +668,20 @@ static void build(){
   pageAt=millis();statusLabel=audioLabel=audioMeter=radar=trackingLabel=huntValue=huntMeta=huntGauge=huntGraph=diagnosticsLabel=activityLabel=radarActivity=nullptr;radarPrepared=0;
   // A node owns the radios: standby is left as it was and settles after the node.
   if(!nodeBusy())setRadioStandby(page==Clock||page==Stopwatch||page==Laps||page==ClockSettings||page==ClockWheels||page==ClockEdit
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     ||page==Recorder||page==Player
 #endif
   );
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   watchLauncher.forget();
 #endif
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   if(page!=Clock)releaseRectangularClockArt();
 #endif
   nodeScreenClose();lv_obj_clean(root);lv_obj_set_style_bg_color(root,color(uiColors().bg),0);
 #ifdef RADAR_BACKDROP
   radarForgetMarks();
-#ifndef BOARD_WAVESHARE_206
+#if !defined(BOARD_WAVESHARE_206) && !defined(BOARD_ESP_MOSAICO)
   if(page==Radar)prepareRadarBackdrop();
 #endif
 #endif
@@ -705,7 +708,7 @@ static void build(){
   if(page==UsbDrive){dismissNotice();usbDriveView();return;}
 #endif
   if(page==Startup){dismissNotice();drawStartup();return;}
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   if(page==Menu){buildWatchLauncher();return;}
 #endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
@@ -722,7 +725,7 @@ static void build(){
       lv_img_set_pivot(logo,0,0);lv_img_set_zoom(logo,std::min(256,34*256/longSide));
       lv_obj_set_pos(logo,7,5);lv_obj_clear_flag(logo,LV_OBJ_FLAG_CLICKABLE);
     }
-#elif !defined(BOARD_WAVESHARE_206)
+#elif !(defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
     if(radarTheme==8||radarTheme==14||dmac()||radarTheme==22||radarTheme==23||radarTheme==DagNaztyDigitalTheme)circleLogo(root,radarLogo(radarTheme),17);
     else if(radarTheme!=dragon::VladTheme&&!lawLockTools()&&!moki()&&!delta44()&&!argyle()&&!vectorPotential()&&radarTheme!=13&&radarTheme!=24&&radarTheme!=32&&radarTheme!=CanCommanderTheme&&radarTheme!=MuldersRevengeTheme&&!greenArtTheme(radarTheme)){auto* logo=lv_img_create(root);lv_img_set_src(logo,radarLogo(radarTheme));lv_obj_align(logo,LV_ALIGN_TOP_MID,0,S(17));lv_obj_clear_flag(logo,LV_OBJ_FLAG_CLICKABLE);if(radarTheme==10||radarTheme==3){lv_obj_set_style_img_recolor(logo,color(radarTheme==3?0xd6b46e:0xffffff),0);lv_obj_set_style_img_recolor_opa(logo,LV_OPA_COVER,0);}}
 #endif
@@ -767,7 +770,7 @@ static void build(){
     lv_obj_set_pos(targets,S(90),S(292));lv_obj_set_size(targets,S(90),S(44));
     lv_obj_set_pos(tools,S(184),S(292));lv_obj_set_size(tools,S(90),S(44));
 #endif
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     const int width=lv_disp_get_hor_res(nullptr),height=lv_disp_get_ver_res(nullptr);
     lv_obj_set_size(radar,width,height);
     const int toolbarY=dragon::rectangularRadarButton(0,width,height).y;
@@ -804,7 +807,7 @@ static void build(){
 #ifdef BOARD_WAVESHARE_185B
     menuWardriveAvailable=wardriveAvailable();
 #endif
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     title("Tools");const char* tabs[]={"Recon","Utilities","System"};
 #else
     title("COMMAND");const char* tabs[]={"ACTION","UTILITIES","SYSTEM"};
@@ -812,7 +815,7 @@ static void build(){
     for(int i=0;i<3;++i){
       auto* b=button(root,tabs[i],47+i*89,76,86,32,10+i);
       int tabWidth=S(86);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
       constexpr int margin=16,gap=8;
       tabWidth=(lv_disp_get_hor_res(nullptr)-2*margin-2*gap)/3;
       lv_obj_set_pos(b,margin+i*(tabWidth+gap),pageY(root,72));lv_obj_set_size(b,tabWidth,44);
@@ -853,6 +856,10 @@ static void build(){
       button(root,"Wi-Fi",57,151,119,35,20);button(root,"Bluetooth",184,151,119,35,int(p4ui::Action::BleContacts));
       button(root,"History",57,193,119,35,60);button(root,"Hunt",184,193,119,35,57);
       button(root,"Alerts",57,235,119,35,22);button(root,"Notebook",184,235,119,35,153);
+#elif defined(BOARD_ESP_MOSAICO)
+      button(root,"Modes",57,115,119,40,7100);button(root,"Radio tools",184,115,119,40,7102);
+      button(root,"Wi-Fi",57,162,119,40,20);button(root,"Bluetooth",184,162,119,40,21);
+      button(root,"History",57,209,119,40,60);button(root,"Hunt",184,209,119,40,57);
 #else
       button(root,"Modes",57,115,119,40,7100);button(root,"Attacks",184,115,119,40,7103);button(root,"Wi-Fi",57,162,119,40,20);button(root,"Bluetooth",184,162,119,40,21);button(root,"History",57,209,119,40,60);button(root,"Hunt",184,209,119,40,57);button(root,"Radio tools",57,257,119,39,7102);button(root,"BLE Lab",184,257,119,39,7000);
 #endif
@@ -861,7 +868,9 @@ static void build(){
     if(menuTab==0){button(root,"Wi-Fi",57,119,119,49,20);button(root,"Bluetooth",184,119,119,49,21);button(root,"History",57,176,119,49,60);button(root,"Hunt",184,176,119,49,57);button(root,"Detectors",57,233,119,45,61);button(root,"Activity",184,233,119,45,116);}
     #endif
     if(menuTab==1){button(root,dmac()?"Locksport\ncounter":locksport()?"Locksport\ntimer":"Stopwatch",57,119,119,49,130);button(root,"Clock",184,119,119,49,133);button(root,"My badge",57,176,119,49,50);
-#if BOARD_HAS_SD
+#if BOARD_HAS_NAND
+    button(root,"Files",184,176,119,49,32);
+#elif BOARD_HAS_STORAGE
     button(root,"SD files",184,176,119,49,32);
 #else
     button(root,"Saved files",184,176,119,49,7104);
@@ -953,7 +962,9 @@ static void build(){
 #ifdef BOARD_WAVESHARE_P4_KNOB
       if(c.ble){button(body,"Inspect advertisement",8,0,240,36,p4InspectContact);evidenceY=46;}
 #elif !defined(BOARD_RADAR_LITE)
+#ifndef BOARD_ESP_MOSAICO
       if(c.ble){button(body,"BLE TOOLKIT",8,0,240,36,7001);button(body,"GATT CLONE TOOLS",8,44,240,36,7002);evidenceY=92;}
+#endif
 #endif
       label(body,s.c_str(),8,evidenceY,240);
       button(root,"Controls",52,263,124,37,56);
@@ -1097,15 +1108,15 @@ static void build(){
     title("CHANNEL ACTIVITY","Frames / second of observed dwell time");body=scrollBody();for(int ch=1;ch<=11;++ch){char s[96];float rate=channelDwellMs[ch]?channelFrames[ch]*1000.0/channelDwellMs[ch]:0;snprintf(s,sizeof(s),"CH %02d     %.1f f/s     %lus",ch,rate,(unsigned long)(channelDwellMs[ch]/1000));row(body,s,channelLock==ch?"Priority channel; full sweeps continue":"Tap to prioritize this channel",ch-1,200+ch);}
     button(root,"Auto",215,307,52,31,200);
 
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
   }else if(page==Files){
-#ifdef BOARD_WAVESHARE_206
-    title(directory.startsWith("/music")?"MUSIC":"SD CARD",directory.c_str());
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
+    title(directory.startsWith("/music")?"MUSIC":BOARD_HAS_NAND?"FILES":"SD CARD",directory.c_str());
 #else
     title("SD CARD",directory.c_str());
 #endif
     loadFiles();body=scrollBody();
-    if(!sdReady)label(body,"SD card unavailable.\nInsert FAT32 card and restart.",5,20,244);
+    if(!sdReady)label(body,BOARD_HAS_NAND?"Device storage unavailable.\nCheck storage diagnostics.":"SD card unavailable.\nInsert FAT32 card and restart.",5,20,244);
     else{row(body,".. / Parent",fileCount?
 #if BOARD_HAS_MIC
       "Tap a folder, text or WAV file"
@@ -1188,6 +1199,9 @@ static void build(){
 #ifdef BOARD_STOPWATCH
     row(body,alertVibration?"Vibration: ON":"Vibration: OFF","Built-in StopWatch motor",n++,79);
 #endif
+#ifdef BOARD_ESP_MOSAICO
+    row(body,alertVibration?"Vibration: ON":"Vibration: OFF","Detection alerts / quiet mode stays silent",n++,79);
+#endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
     row(body,alertVibration?"Alert vibration: ON":"Alert vibration: OFF","Buzz on a new alert / quiet mode stays silent",n++,79);
     {extern const char* p4KnobClickName();String clicks=String("Knob clicks: ")+p4KnobClickName();row(body,clicks.c_str(),"Off / Light / Medium / Strong",n++,186);}
@@ -1195,26 +1209,26 @@ static void build(){
 #if defined(BOARD_WAVESHARE_P4_KNOB)
     row(body,"Advertisement inspector","Company, services and last received payload",n++,155);
     row(body,"SD files","Browse sessions, event logs and media",n++,32);
-#elif defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_206)
-    row(body,"Capture studio",sdReady?"Wi-Fi + BLE / SD streaming / Stop saves":"RAM capture / Stop then Save",n++,7105);
-    row(body,"Saved captures",sdReady?"SD files / USB download":"Internal files / USB download",n++,7104);
+#elif defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
+    row(body,"Capture studio",sdReady?(BOARD_HAS_NAND?"Wi-Fi + BLE / device storage / Stop saves":"Wi-Fi + BLE / SD streaming / Stop saves"):"RAM capture / Stop then Save",n++,7105);
+    row(body,"Saved captures",sdReady?(BOARD_HAS_NAND?"Device files / USB download":"SD files / USB download"):"Internal files / USB download",n++,7104);
 #else
     row(body,"Capture studio","Record Wi-Fi / BLE to internal flash",n++,7105);
     row(body,"Saved captures","Internal flash files / USB download",n++,7104);
 #endif
-#if BOARD_HAS_SD
-    row(body,loggingEnabled&&sdReady?"SD event logging: ON":"SD event logging: OFF",sdReady?sessionPath.c_str():"Requires a mounted SD card",n++,43);
+#if BOARD_HAS_STORAGE
+    row(body,loggingEnabled&&sdReady?"Event logging: ON":"Event logging: OFF",sdReady?sessionPath.c_str():(BOARD_HAS_NAND?"Requires available device storage":"Requires a mounted SD card"),n++,43);
 #if defined(BOARD_AMOLED_175)
     row(body,"Capture studio",sdReady?"Wi-Fi + BLE / SD streaming / Stop saves":"RAM capture / Stop then Save",n++,7105);
 #elif !defined(BOARD_WATCHER) && !defined(BOARD_WAVESHARE_185B) && !defined(BOARD_WAVESHARE_P4_KNOB)
-    row(body,captureEnabled?"SD PCAP: recording":"SD PCAP: stopped",sdReady?"Raw 802.11 / 16 MB per capture":"Requires a mounted SD card",n++,24);
+    row(body,captureEnabled?"PCAP: recording":"PCAP: stopped",sdReady?"Raw 802.11 / 16 MB per capture":(BOARD_HAS_NAND?"Requires available device storage":"Requires a mounted SD card"),n++,24);
 #endif
 #endif
     row(body,"Boot to radar","Clear the saved badge startup choice",n++,55);
     row(body,detector.enabled(Family::Adult)?"Adult Mode (18+): ON":"Adult Mode (18+): OFF","Opt-in passive BLE candidates / live only",n++,184);
   }else if(page==Stopwatch){
     dismissNotice();lv_obj_set_style_bg_color(root,color(locksport()?locksportBg():uiColors().bg),0);buildChronographFrame();
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     title(locksport()?"LOCKSPORT TIMER":"CHRONOGRAPH","Precision stopwatch");
 #else
     if(locksport()){
@@ -1231,7 +1245,7 @@ static void build(){
     timerLap=label(root,"",50,184,260,F14,uiColors().muted);centered(timerLap);
     timerStartButton=button(root,"START",55,220,122,47,131);timerSecondary=button(root,"LAP",184,220,122,47,132);
     for(auto* b:{timerStartButton,timerSecondary}){lv_obj_set_style_bg_color(b,color(uiColors().surface),0);lv_obj_set_style_border_color(b,color(uiColors().border),0);}
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     if(locksport())timerSplit=button(root,"SPLIT",65,278,72,28,168);
     auto* laps=button(root,locksport()?"LOG":"LAPS",locksport()?144:70,278,72,28,134);
     auto* tools=button(root,"TOOLS",223,278,72,28,2);
@@ -1328,7 +1342,7 @@ static void runAction(int id){
   if(p4Action(id))return;
 #endif
   if(id>=9000 && id<9000+int(RadarThemeCount)){selectRadarTheme(id-9000);go(RadarStyle);page=Boot;return;}
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
   if(id>=2000 && id<2096){int i=id-2000;if(i>=fileCount)return;if(files[i].dir){directory=files[i].path;go(Files);page=Boot;}else{String ext=files[i].path;ext.toLowerCase();if(ext.endsWith(".mp3")||ext.endsWith(".wav")){
 #if BOARD_HAS_MIC
       voiceOpen(files[i].path,Files);
@@ -1387,6 +1401,7 @@ static void runAction(int id){
 #endif
   if(id==7104||id==7105){reconPage(id==7104?"files":"captures");go(Recon);return;}
   if(id==7100||id==7102){openRadioTools=id==7102;go(Recon);return;}
+#ifndef BOARD_ESP_MOSAICO
   if(id==7103){reconPage("attacks");go(Recon);return;}
   if(id==7000){go(BleLab);return;}
   if(id==7001||id==7002){if(selectionValid()&&contacts[selected].ble){auto& c=contacts[selected];
@@ -1394,6 +1409,7 @@ static void runAction(int id){
     else if(bleLabOpenDevice(c.mac,c.addressType,c.name,id==7002))go(BleLab);
     else uiNotify("Radio tools busy","Stop the current session and wait for saving.",nullptr,false);
   }else uiNotify("Device expired","Return to radar and select the device again.",nullptr,false);return;}
+#endif
 #endif
   switch(id){
     case 7200:if(badusbSupported())go(BadUsb);break;
@@ -1426,24 +1442,24 @@ static void runAction(int id){
     case 10:case 11:case 12:menuTab=id-10;go(Menu);page=Boot;break;
     case 20:filter=1;devicePage=0;go(Devices);break;case 21:filter=2;devicePage=0;go(Devices);break;case 22:go(Alerts);break;case 23:go(Channels);break;
     case 25:page=Boot;go(Devices);break;
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
     case 24:setCapture(!captureEnabled);go(Settings);page=Boot;break;
 #endif
     case 31:go(Audio);break;
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
     case 30:directory="/music";go(Files);break;case 32:directory="/";go(Files);break;
 #endif
     case 33:audioRecord();break;case 34:audioStop();break;case 35:audioVolume(audioStatus().volume-10);break;case 36:audioVolume(audioStatus().volume+10);break;
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
     case 39:directory=directory.substring(0,directory.lastIndexOf('/'));if(directory.isEmpty())directory="/";go(Files);page=Boot;break;
 #endif
     case 40:go(Settings);break;case 41:go(About);break;case 42:setRadio(true);pending=page;page=Boot;break;
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
     case 43:loggingEnabled=!loggingEnabled;pending=page;page=Boot;break;
 #endif
     case 44:brightness=brightness==100?25:brightness+25;settings.putUChar("brightness",brightness);outputBrightness=-1;pending=page;page=Boot;break;
     case 45:if(selectionValid() && !contacts[selected].ble && contacts[selected].channel){trackedContact=-1;channelLock=contacts[selected].channel;setRadio(true);go(Channels);}break;
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
     case 46:setCapture(!captureEnabled);pending=Details;page=Boot;break;
 #endif
     case 50:go(Badge);break;
@@ -1541,10 +1557,14 @@ static void runAction(int id){
           auto* info=uiMessageBox(root,"SLEEP UNAVAILABLE","Stop recording and wait for saving to finish, then try again.",nullptr,true);lv_obj_set_width(info,S(260));lv_obj_center(info);}
       },LV_EVENT_VALUE_CHANGED,nullptr);break;
     }
+#endif
+#if defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_ESP_MOSAICO)
     case 180:{
       static const char* choices[]={"Cancel","Power off",""};
 #ifdef BOARD_WAVESHARE_P4_KNOB
       auto* box=uiMessageBox(root,"POWER OFF?","Turns the knob off. Press PWR to turn it on again. Unplug USB first.",choices,true);
+#elif defined(BOARD_ESP_MOSAICO)
+      auto* box=uiMessageBox(root,"POWER OFF?","Unplug USB first. The clock needs USB or Wi-Fi synchronization after full power loss.",choices,true);
 #else
       auto* box=uiMessageBox(root,"POWER OFF?","Full power off can lose clock time. Use Sleep to retain it. Unplug USB first.",choices,true);
 #endif
@@ -1559,6 +1579,9 @@ static void runAction(int id){
 #ifdef BOARD_WAVESHARE_P4_KNOB
         extern bool p4KnobPowerOff();
         if(!p4KnobPowerOff()){
+#elif defined(BOARD_ESP_MOSAICO)
+        extern bool mosaicoPowerOff();
+        if(!mosaicoPowerOff()){
 #else
         extern bool watcherPowerOff();
         if(!watcherPowerOff()){
@@ -1573,13 +1596,16 @@ static void runAction(int id){
     case 200:trackContact(-1);pending=page;page=Boot;break;
   }
 }
+#ifdef BOARD_ESP_MOSAICO
+void uiMosaicoCancelTouch(){watchHomeSwipe={};watchHomePending=false;}
+#endif
 bool uiTouch(bool pressed,int x,int y){
   (void)x;(void)y;
   static bool consumeWake=false;
   if(pressed && outputBrightness==0)consumeWake=true;
   if(pressed)lastInteraction=millis();
   if(consumeWake){if(!pressed)consumeWake=false;return false;}
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   int px=x,py=y;
   switch(displayRotation&3){case 1:px=SCREEN_HEIGHT-1-y;py=x;break;case 2:px=SCREEN_WIDTH-1-x;py=SCREEN_HEIGHT-1-y;break;case 3:px=y;py=SCREEN_WIDTH-1-x;break;default:break;}
   const bool allowed=page==pending&&page!=Clock&&page!=Menu&&page!=Boot&&page!=Startup&&
@@ -1677,8 +1703,16 @@ void uiShow(const String& name){
   if(name=="startup"){go(Startup);page=Boot;return;}if(name=="radar")recipeStop();
 #ifndef BOARD_RADAR_LITE
   if(name=="modes"||name=="tools"){openRadioTools=name=="tools";go(Recon);return;}
+#ifdef BOARD_ESP_MOSAICO
+  if(name=="lab"){filter=2;devicePage=0;go(Devices);return;}
+  if(name=="findmy-beeper"||name=="ble-attacks"||name=="ibeacon"||name=="attacks"||name=="recipes"||name=="portal"){
+    Serial.println("SCREEN_UNAVAILABLE");
+    return;
+  }
+#else
   if(name=="findmy-beeper"){bleLabBeeperPage();go(BleLab);return;}
   if(name=="lab"){go(BleLab);return;}
+#endif
   if(
 #if defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_185B)
      name=="wardrive-upload"||name=="gps-setup"||
@@ -1689,7 +1723,7 @@ void uiShow(const String& name){
      name=="ble-attacks"||name=="ibeacon"||name=="attacks"||name=="missions"||name=="recipes"||name=="network"||name=="csi"||name=="portal"||name=="analysis"||name=="probes"||name=="filters"||name=="captures"){reconPage(name);go(Recon);return;}
 #endif
   if(name=="files"){
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
     go(Files);
 #else
     reconPage("files");go(Recon);
@@ -1698,7 +1732,7 @@ void uiShow(const String& name){
   }
   if(name=="badusb"&&badusbSupported()){go(BadUsb);return;}
   if(name=="utilities"){menuTab=1;go(Menu);return;}
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   if(name=="music"){directory="/music";go(Files);return;}
 #endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
@@ -1719,7 +1753,7 @@ void uiShow(const String& name){
   if(name=="activity"){go(Activity);return;}
   if(name=="badge")go(Badge);else if(name=="radar")go(Radar);else if(name=="menu")go(Menu);else if(name=="wifi"){filter=1;go(Devices);}else if(name=="ble"){filter=2;go(Devices);}else if(name=="audio")go(Audio);else if(name=="alerts")go(Alerts);else if(name=="channels")go(Channels);else if(name=="about")go(About);else if(name=="settings")go(Settings);else if(name=="hunt")go(Hunt);else if(name=="detectors")go(Detectors);else if(name=="history")go(History);else if(name=="display")go(Display);else if(name=="health")go(Diagnostics);else if(name=="targets"){filter=0;devicePage=0;go(Devices);}
 }
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
 void uiRefreshLayout(){
   if(clockPrompt){lv_obj_del(clockPrompt);clockPrompt=nullptr;}
   if(resetBox){lv_obj_del(resetBox);resetBox=nullptr;}
@@ -1749,7 +1783,7 @@ void uiLoop(){
   // A tap can change pages before the radar starts another paint.
   ++radarPass;lv_timer_handler();
 #endif
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   if(watchHomePending){watchHomePending=false;go(Menu);}
 #endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
@@ -1797,12 +1831,12 @@ void uiLoop(){
   if(!dragon::detectionPopupAllowed(page==Radar,pending==Radar)){if(noticeHasKey)dismissNotice();noticeQueue.count=0;}
   if(!clockPrompt&&!notice&&dragon::detectionPopupAllowed(page==Radar,pending==Radar)){dragon::DetectionNotice next;if(noticeQueue.take(millis(),next)&&detector.enabled(next.family)&&(!detector.quiet||next.watched)&&(!next.hasKey||!(deviceRules(next.key)&(RuleIgnore|RuleSnooze))))uiNotify(next.title,next.detail,next.hasKey?&next.key:nullptr,next.watched);}
   if(((page==Boot&&pending==Boot)||(page==Startup&&pending==Startup)) && millis()-pageAt>2200)
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     pending=Clock;
 #else
     pending=Radar;
 #endif
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   watchLauncher.awake(page==Menu&&level>0);
 #endif
 #ifdef BOARD_WAVESHARE_185B
@@ -1967,7 +2001,7 @@ void uiLoop(){
 }
 
 void uiKey(bool home){if(nodeKey(home?"home_key":"menu_key"))return;lastInteraction=millis();
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   go(home?Clock:Menu);
 #else
   go(home?Radar:page==Menu?Badge:Menu);
@@ -1979,7 +2013,7 @@ bool uiStopwatchKey(bool start,uint64_t at){
   if(!at)at=stopwatchNow();if(start)stopwatch.toggle(at);else if(stopwatch.running){if(locksport())stopwatch.finish(at);else stopwatch.lap(at);}else resetStopwatch();
   updateTimer();return true;
 }
-#if defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_AMOLED_175C) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_206)
+#if defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_AMOLED_175C) || defined(BOARD_WAVESHARE_P4_KNOB) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))
 static bool uiSideKeyHasMessageBox(lv_obj_t* object){
   if(!object||lv_obj_has_flag(object,LV_OBJ_FLAG_HIDDEN))return false;
   if(lv_obj_check_type(object,&lv_msgbox_class))return true;

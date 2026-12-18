@@ -20,12 +20,14 @@
 #include "ble_insights.h"
 #include "packet_helpers.h"
 #include <Preferences.h>
-#ifndef BOARD_WAVESHARE_P4_KNOB
+#if !defined(BOARD_WAVESHARE_P4_KNOB) && !defined(BOARD_ESP_MOSAICO)
 #include <NimBLEDevice.h>
 #endif
 #include <esp_wifi.h>
 #include <esp_timer.h>
+#ifndef BOARD_ESP_MOSAICO
 #include <mbedtls/ecp.h>
+#endif
 #include <atomic>
 using namespace dragon;
 using namespace dragon::tx;
@@ -38,18 +40,22 @@ uint16_t seconds=15,rate=10;
 static ReconMode mode=ReconMode::Radar;static Preferences prefs;
 static std::atomic<bool> wifiRecording{false};
 static bool captureModeOwned=false;static ReconMode capturePreviousMode=ReconMode::Radar;static uint8_t capturePreviousLock=0;
+static dragon::ibeacon::Identity beaconIdentity;
+static uint32_t captureAt=0;
+#if !defined(BOARD_ESP_MOSAICO)
 static bool resumeRadio=false,captureEapol=false;
 static uint8_t previousLock=0,ownMac[6]{},saeMaterial[96]{},saeClient[6]{},token[128]{};
 static uint8_t customAdvertisement[31]{};static size_t customLength=0;
-static dragon::ibeacon::Identity beaconIdentity;
+
 static uint8_t configuredSource[6]{};static bool sourceConfigured=false;
-static size_t tokenSize=0;static uint16_t sequence=0;static uint32_t lastTx=0,captureAt=0;
+static size_t tokenSize=0;static uint16_t sequence=0;static uint32_t lastTx=0;
 static AttackTarget running;static uint16_t runSeconds=15,runRate=10;
 static uint8_t* packet=nullptr;static uint8_t* beacon=nullptr;static size_t beaconLength=0;
 static std::atomic<int> crypto{0};
+#endif
 #ifdef BOARD_XIAO_ROUND
 constexpr size_t CaptureCapacity=512*1024;
-#elif defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_STOPWATCH) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
+#elif defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))) || defined(BOARD_STOPWATCH) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
 constexpr size_t CaptureCapacity=2*1024*1024;
 #else
 constexpr size_t CaptureCapacity=1024*1024;
@@ -79,6 +85,7 @@ bool setCaptureFilter(unsigned f,bool selectedOnly){if(f>=unsigned(analysis::Fil
 bool selectAp(unsigned i){if(busy()||!aps||i>=ApCapacity||!aps[i].used||millis()-aps[i].seen>=30000)return false;auto& a=aps[i];target={};target.hasAp=true;memcpy(target.bssid,a.mac,6);target.channel=a.channel;target.destinationChannel=a.channel==6?1:6;strlcpy(target.ssid,a.name,33);return true;}
 bool selectClient(unsigned i){if(busy()||!clients||i>=ClientCapacity||!clients[i].used||millis()-clients[i].seen>=30000||!target.hasAp||memcmp(clients[i].ap,target.bssid,6))return false;memcpy(target.client,clients[i].mac,6);target.hasClient=true;return true;}
 static Ap* selected(){if(aps&&target.hasAp)for(unsigned i=0;i<ApCapacity;++i)if(aps[i].used&&!memcmp(aps[i].mac,target.bssid,6))return &aps[i];return nullptr;}
+#if !defined(BOARD_ESP_MOSAICO)
 static bool cloneMode(AttackMode m){return m==AttackMode::CloneBeacon||m==AttackMode::ApSpam||m==AttackMode::ChannelSwitch||m==AttackMode::Quiet;}
 bool available(AttackMode m,char* why,size_t cap){
 #if BOARD_RADIO_AP_SURVEY_ONLY
@@ -107,7 +114,20 @@ static void prepareSae(void*){
  bool ok=mbedtls_ecp_group_load(&g,MBEDTLS_ECP_DP_SECP256R1)==0&&mbedtls_ecp_gen_keypair(&g,&d,&q,randomBytes,nullptr)==0&&mbedtls_mpi_write_binary(&d,saeMaterial,32)==0&&mbedtls_ecp_point_write_binary(&g,&q,MBEDTLS_ECP_PF_UNCOMPRESSED,&n,encoded,65)==0&&n==65;
  if(ok)memcpy(saeMaterial+32,encoded+1,64);mbedtls_mpi_free(&d);mbedtls_ecp_point_free(&q);mbedtls_ecp_group_free(&g);crypto=ok?2:-1;vTaskDelete(nullptr);
 }
+#else
+bool available(AttackMode,char* why,size_t cap){
+ if(why&&cap)strlcpy(why,"Only passive radio tools are available",cap);
+ return false;
+}
+static bool passiveUnicastAddress(const uint8_t mac[6]){
+ constexpr uint8_t zero[6]{};
+ return (mac[0]&1)==0&&memcmp(mac,zero,sizeof(zero))!=0;
+}
+#endif
 static bool captureInit(bool ble,bool eapol){
+#ifdef BOARD_ESP_MOSAICO
+ if(eapol){say("Select a passive capture");return false;}
+#endif
 #if BOARD_RADIO_AP_SURVEY_ONLY
  say("Packet capture requires raw frames. This radio reports access points.");
  return false;
@@ -115,7 +135,11 @@ static bool captureInit(bool ble,bool eapol){
  if(captureDirty){say("Unsaved capture: Save or Discard first");return false;}
  captureOnCard=bleLabStorageOnCard();
  if(!captureOnCard&&!capture)capture=(uint8_t*)ps_malloc(CaptureCapacity);if(!captureOnCard&&!capture){say("Capture memory unavailable");return false;}
- status.bytes=0;status.records=0;captureEapol=eapol;recordingFilter=captureFilter;recordingSelected=captureSelected;memcpy(recordingAp,target.bssid,6);status.bleCapture=ble;
+ status.bytes=0;status.records=0;
+#ifndef BOARD_ESP_MOSAICO
+ captureEapol=eapol;
+#endif
+ recordingFilter=captureFilter;recordingSelected=captureSelected;memcpy(recordingAp,target.bssid,6);status.bleCapture=ble;
  const char* csvHeader="uptime_ms,address,address_type,rssi,advertisement_length,payload_length,payload_hex\n";
  uint8_t pcap[24];pcapHeader(pcap);const void* header=ble?(const void*)csvHeader:pcap;status.bytes=ble?strlen(csvHeader):24;
  if(captureOnCard){if(!cardCapture.begin("/captures",ble?"ble":"wifi",ble?"csv":"pcap",header,status.bytes)){say(cardCapture.message);return false;}}
@@ -128,7 +152,7 @@ bool captureStart(bool ble,bool eapol){if(radioStandby()){say("Leave clock or ti
 }
 void captureStop(){bool was=status.recording;status.recording=false;wifiRecording=false;if(captureModeOwned){captureModeOwned=false;mode=capturePreviousMode;channelLock=capturePreviousLock;radioApplyMode();}if(was){if(captureOnCard){cardCapture.stop();status.saving=cardCapture.busy();say("Finalizing SD capture; keep card inserted");}else say("Capture stopped; Save to retain it across restart");}}
 static bool appendCapture(const uint8_t* data,size_t n){if(captureOnCard){if(!cardCapture.append(data,n))return false;status.bytes=uint32_t(std::min<uint64_t>(UINT32_MAX,uint64_t(status.bytes)+n));++status.records;return true;}if(n>CaptureCapacity-status.bytes){captureStop();say("Capture buffer full; stopped without overwriting");return false;}memcpy(capture+status.bytes,data,n);status.bytes+=n;++status.records;return true;}
-#ifdef BOARD_WAVESHARE_P4_KNOB
+#if defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_ESP_MOSAICO)
 bool start(AttackMode){say("This companion supports passive discovery");return false;}
 void stop(){}
 static void tick(uint32_t){}
@@ -239,16 +263,34 @@ uint16_t reconHopDwell(){return hopDwell;}
 uint8_t reconNextChannel(uint8_t current){return analysis::nextChannel(current,hopMask);}
 bool reconSetIBeacon(const dragon::ibeacon::Identity& value){if(busy()||status.recording)return false;beaconIdentity=value;return true;}
 const dragon::ibeacon::Identity& reconIBeacon(){return beaconIdentity;}
-void reconBegin(){networkBegin();prefs.begin("dd-recon",false);loadList();unsigned m=prefs.getUChar("mode",0);mode=modeAvailable(m)?ReconMode(m):ReconMode::Radar;probes=(analysis::Probe*)ps_calloc(96,sizeof(analysis::Probe));aps=(Ap*)ps_calloc(ApCapacity,sizeof(Ap));clients=(dragon::toolkit::Client*)ps_calloc(ClientCapacity,sizeof(dragon::toolkit::Client));packet=(uint8_t*)ps_malloc(1200);beacon=(uint8_t*)ps_malloc(1024);radioApplyMode();}
+void reconBegin(){networkBegin();prefs.begin("dd-recon",false);loadList();unsigned m=prefs.getUChar("mode",0);mode=modeAvailable(m)?ReconMode(m):ReconMode::Radar;probes=(analysis::Probe*)ps_calloc(96,sizeof(analysis::Probe));aps=(Ap*)ps_calloc(ApCapacity,sizeof(Ap));clients=(dragon::toolkit::Client*)ps_calloc(ClientCapacity,sizeof(dragon::toolkit::Client));
+#ifndef BOARD_ESP_MOSAICO
+ packet=(uint8_t*)ps_malloc(1200);beacon=(uint8_t*)ps_malloc(1024);
+#endif
+ radioApplyMode();}
 void reconLoop(){recipeLoop();missionLoop();networkLoop();csiLoop();portalLoop();tick(millis());saveTick();if(status.recording&&!captureOnCard&&millis()-captureAt>=15*60*1000){captureStop();say("15-minute capture limit; Save to retain");}}
 void reconWifi(const uint8_t* p,size_t n,size_t original,uint64_t us,int rssi,uint8_t channel){
  if(status.saving)return;
- auto frame=dragon::parseWifi(p,n);bool eapol=frame.valid&&frame.eapol;missionWifi(frame,p,n,rssi,channel);
+ auto frame=dragon::parseWifi(p,n);
+#ifndef BOARD_ESP_MOSAICO
+ bool eapol=frame.valid&&frame.eapol;
+#endif
+ missionWifi(frame,p,n,rssi,channel);
  if(!status.active){counters.observe(p,n,frame);analysis::observeProbe(probes,96,frame,rssi,channel,millis());}
+#if !defined(BOARD_ESP_MOSAICO)
  if(status.active&&targetsFrame(p,n,running.bssid)){if(eapol)++status.eapol;if(n>=30&&p[0]==0xb0&&!(p[1]&0x40)){++status.responses;if(status.attack==AttackMode::SaeCommit){size_t t=saeChallenge(p,n,running.bssid,saeClient,token,sizeof(token));if(t)tokenSize=t;}}}
  if(status.recording&&!status.bleCapture&&(captureEapol?(eapol&&targetsFrame(p,n,running.bssid)):(analysis::accepts(recordingFilter,frame)&&(!recordingSelected||targetsFrame(p,n,recordingAp))))){uint8_t record[1053];size_t z=pcapRecord(record,sizeof(record),p,n,original,us,rssi,channel);if(z)appendCapture(record,z);}
+#else
+ const bool match = analysis::accepts(recordingFilter, frame) &&
+   (!recordingSelected || targetsFrame(p,n,recordingAp));
+ if(status.recording&&!status.bleCapture&&match){uint8_t record[1053];size_t z=pcapRecord(record,sizeof(record),p,n,original,us,rssi,channel);if(z)appendCapture(record,z);}
+#endif
  if(status.active||!aps||!clients)return;uint32_t now=millis();
+#ifdef BOARD_ESP_MOSAICO
+ if(frame.valid&&frame.beacon&&beaconValid(p,n)&&n==original&&passiveUnicastAddress(p+10)){
+#else
  if(frame.valid&&frame.beacon&&beaconValid(p,n)&&n==original&&unicastAddress(p+10)){
+#endif
   unsigned slot=0;uint32_t oldest=0;for(unsigned i=0;i<ApCapacity;++i){if(!aps[i].used||!memcmp(aps[i].mac,p+10,6)){slot=i;break;}if(now-aps[i].seen>=oldest){oldest=now-aps[i].seen;slot=i;}}
   auto& a=aps[slot];if(!a.used||memcmp(a.mac,p+10,6))a={};a.used=true;memcpy(a.mac,p+10,6);a.channel=beaconChannel(p,n,channel);a.security=frame.security;a.rssi=rssi;a.seen=now;++a.packets;strlcpy(a.name,frame.name,33);a.length=n;memcpy(a.beacon,p,n);
  }
@@ -269,13 +311,16 @@ bool reconCommand(const String& c){
  else if(c=="recon filter"){Serial.printf("RECON_FILTER kind=%u selected=%u mask=%u dwell=%u\n",unsigned(captureFilter),captureSelected,hopMask,hopDwell);Serial.println("RECON_OK");}
  else if(c.startsWith("recon filter ")){unsigned kind,selected;char tail;bool ok=sscanf(c.c_str(),"recon filter %u %u %c",&kind,&selected,&tail)==2&&selected<2&&setCaptureFilter(kind,selected);Serial.println(ok?"RECON_OK":"RECON_ERROR filter or busy");}
  else if(c.startsWith("recon hop ")&&!busy()&&!status.recording){unsigned mask,dwell;char tail;bool ok=sscanf(c.c_str(),"recon hop %u %u %c",&mask,&dwell,&tail)==2&&mask&&mask<=0x7ff&&dwell>=80&&dwell<=2000;if(ok){hopMask=mask;hopDwell=dwell;channelLock=0;}Serial.println(ok?"RECON_OK":"RECON_ERROR hop mask/dwell");}
+#if !defined(BOARD_ESP_MOSAICO)
  else if(c=="tool list"){for(unsigned i=0;i<unsigned(AttackMode::Count);++i){auto& d=attackDefinitions[i];Serial.printf("TOOL %u ble=%u ap=%u client=%u %s\n",i,d.ble,d.needsAp,d.needsClient,d.name);}Serial.println("RECON_OK");}
  else if(c=="tool ibeacon"){char uuid[37];dragon::ibeacon::uuidText(beaconIdentity,uuid);Serial.printf("RECON_IBEACON uuid=%s major=%u minor=%u power=%d\nRECON_OK\n",uuid,beaconIdentity.major,beaconIdentity.minor,beaconIdentity.power);}
  else if(c.startsWith("tool ibeacon ")){char uuid[37],extra;unsigned major,minor;int power;dragon::ibeacon::Identity value;bool ok=sscanf(c.c_str(),"tool ibeacon %36s %u %u %d %c",uuid,&major,&minor,&power,&extra)==4&&major<=65535&&minor<=65535&&power>=-128&&power<=127&&dragon::ibeacon::parseUuid(uuid,value.uuid);if(ok){value.major=major;value.minor=minor;value.power=power;ok=reconSetIBeacon(value);}Serial.println(ok?"RECON_OK iBeacon configured in RAM; start Spoof iBeacon to transmit":"RECON_ERROR UUID / major / minor / power or radio busy");}
  else if(c.startsWith("tool payload ")&&!busy()){uint8_t data[31],validated[31];size_t count=0;bool ok=lab::decodeHex(c.substring(13).c_str(),data,sizeof(data),count)&&copyBleAdvertisement(validated,sizeof(validated),data,count);if(ok){memcpy(customAdvertisement,validated,count);customLength=count;}Serial.println(ok?"RECON_OK custom advertisement stored in RAM; select BLE custom advertisement to transmit":"RECON_ERROR complete 1-31 byte AD payload required");}
  else if(c=="tool payload"){Serial.print("RECON_PAYLOAD ");for(size_t i=0;i<customLength;++i)Serial.printf("%02x",customAdvertisement[i]);Serial.println();Serial.println("RECON_OK");}
+#endif
  else if(c=="tool aps"){for(unsigned i=0;aps&&i<ApCapacity;++i)if(aps[i].used){char mac[18];macText(aps[i].mac,mac);Serial.printf("TOOL_AP %u %s ch=%u rssi=%d age=%lu security=%u name=%s\n",i,mac,aps[i].channel,aps[i].rssi,(millis()-aps[i].seen)/1000,aps[i].security,aps[i].name);}Serial.println("RECON_OK");}
  else if(c=="tool clients"){for(unsigned i=0;clients&&i<ClientCapacity;++i)if(clients[i].used&&target.hasAp&&!memcmp(clients[i].ap,target.bssid,6)){char mac[18];macText(clients[i].mac,mac);Serial.printf("TOOL_CLIENT %u %s rssi=%d age=%lu\n",i,mac,clients[i].rssi,(millis()-clients[i].seen)/1000);}Serial.println("RECON_OK");}
+#if !defined(BOARD_ESP_MOSAICO)
  else if(c=="tool source"){char mac[18];macText(configuredSource,mac);Serial.printf("RECON_SOURCE %s\nRECON_OK\n",sourceConfigured?mac:"default");}
  else if(c=="tool source default"&&!busy()){sourceConfigured=false;Serial.println("RECON_OK");}
  else if(c.startsWith("tool source ")&&!busy()){uint8_t mac[6];bool ok=parseMac(c.substring(12).c_str(),mac);if(ok){memcpy(configuredSource,mac,6);sourceConfigured=true;}Serial.println(ok?"RECON_OK source selected for generated frames; reset on restart":"RECON_ERROR unicast source MAC required");}
@@ -293,6 +338,7 @@ bool reconCommand(const String& c){
  else if(c=="tool ssid clear")Serial.println(listClear()?"RECON_OK":"RECON_ERROR storage or busy");
  else if(c=="tool ssid list"){for(unsigned i=0;i<ssidCount;++i)Serial.printf("RECON_SSID %u %s\n",i,ssids[i]);Serial.println("RECON_OK");}
  else if(c.startsWith("tool start ")&&number(c.substring(11),n)&&n<unsigned(AttackMode::Count)){bool ok=start(AttackMode(n));Serial.printf("RECON_%s %s\n",ok?"OK":"ERROR",status.message);}
+#endif
  else if(c=="tool stop"){recipeStop();reconStop();Serial.println("RECON_OK");}
  else if(c=="recon capture wifi"||c=="recon capture ble")Serial.println(captureStart(c.endsWith("ble"))?"RECON_OK":"RECON_ERROR capture busy / unsaved");
  else if(c=="recon capture stop"){captureStop();Serial.println("RECON_OK");}

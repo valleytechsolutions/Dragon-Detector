@@ -7,11 +7,13 @@ from pathlib import Path
 import subprocess
 import sys
 import argparse
+import re
+import zlib
 from PIL import Image
 
 root = Path(__file__).resolve().parents[1]
 parser=argparse.ArgumentParser()
-parser.add_argument('--board',choices=('waveshare_206','waveshare_c5_169','chain_captain'),default='waveshare_206')
+parser.add_argument('--board',choices=('waveshare_206','waveshare_c5_169','chain_captain','esp_mosaico'),default='waveshare_206')
 parser.add_argument('--size',nargs=2,type=int,metavar=('WIDTH','HEIGHT'),help='Validate the shared renderer at another panel size')
 args=parser.parse_args()
 if args.size and not all(240<=dimension<=1024 for dimension in args.size):
@@ -177,8 +179,21 @@ subprocess.run(zig+['cc', board_define, '-DLV_CONF_INCLUDE_SIMPLE', *includes,
                    '-c', str(root/'firmware/src/watch_digits.c'), '-o', str(font)], check=True)
 subprocess.run(zig+['cc', board_define, '-DLV_CONF_INCLUDE_SIMPLE', *includes, '-c', str(root/'firmware/src/ascii_fonts.c'), '-o', str(work/'ascii.o')], check=True)
 exe = work/'render.exe'
-subprocess.run(zig+['c++', board_define, '-DSCREEN_RES='+('240' if args.board in ('waveshare_c5_169','chain_captain') else '410'), '-std=c++17', '-UNDEBUG', '-O2', '-DLV_CONF_INCLUDE_SIMPLE', *includes,
-                   str(work/'render.cpp'), str(font), str(root/'firmware/src/radar_logo.cpp'), str(root/'firmware/src/vlad_art.cpp'), str(work/'ascii.o'), str(library), '-o', str(exe)], check=True)
+portrait=root/'firmware/src/vlad_art.cpp'
+if args.board=='esp_mosaico':
+    # Host preview uses the exact inflated pixels; the device uses its ROM decoder.
+    body=portrait.read_text()
+    packed=re.search(r'static const uint8_t vladPortraitPacked\[\] = \{(.*?)\};',body,re.S)
+    pixels=zlib.decompress(bytes(map(int,re.findall(r'\d+',packed[1]))))
+    assert len(pixels)==218180
+    body=body.replace('#define VLAD_PORTRAIT_PACKED 1','')
+    body=body.replace('static constexpr size_t vladPortraitBytes = 218180;',
+        'static const uint8_t hostPortraitPixels[] = {'+','.join(map(str,pixels))+'};\n'
+        'static const lv_img_dsc_t vladPortrait={{LV_IMG_CF_INDEXED_8BIT,0,0,466,466},sizeof(hostPortraitPixels),hostPortraitPixels};')
+    portrait=work/'vlad-host.cpp';portrait.write_text(body)
+resolution='480' if args.board=='esp_mosaico' else '240' if args.board in ('waveshare_c5_169','chain_captain') else '410'
+subprocess.run(zig+['c++', board_define, '-DSCREEN_RES='+resolution, '-std=c++17', '-UNDEBUG', '-O2', '-DLV_CONF_INCLUDE_SIMPLE', *includes,
+                   str(work/'render.cpp'), str(font), str(root/'firmware/src/radar_logo.cpp'), str(portrait), str(work/'ascii.o'), str(library), '-o', str(exe)], check=True)
 for width,height in ((tuple(args.size),) if args.size else ((240,240),) if args.board=='chain_captain' else ((410,502),(502,410),(240,280),(280,240),(320,320))):
     subprocess.run([str(exe),str(work),str(width),str(height)], check=True)
 for path in work.glob('*.ppm'):

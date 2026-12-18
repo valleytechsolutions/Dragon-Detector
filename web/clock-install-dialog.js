@@ -20,6 +20,11 @@ export function clockInstallDialogClass(Base){
     _closeDialog(){this._reportInstall();return super._closeDialog();}
     async _initialize(justInstalled=false){
       try{await super._initialize(justInstalled);}finally{if(justInstalled)this._reportInstall();}
+      if(justInstalled&&this.installSucceeded&&this._state==='ERROR'){
+        this._error='Firmware was written successfully. Post-install setup needs attention: '+this._error;
+        if(this.autoClock||this.autoTheme){await this.updateComplete;this._closeDialog();}
+        return;
+      }
       // This page already selected Update or Fresh installation. Avoid a
       // contradictory second erase chooser; _startInstall enforces that mode.
       // Published manifests still ask when opened in a generic installer.

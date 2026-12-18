@@ -2,8 +2,8 @@
 // ui.cpp. LVGL work stays here in the UI task; the card and the microphones
 // belong to voice_recorder.cpp, which this only asks and reads.
 #if BOARD_HAS_MIC
-#if !BOARD_HAS_SD
-#error "The Voice Recorder saves to the SD card: BOARD_HAS_MIC needs BOARD_HAS_SD"
+#if !BOARD_HAS_STORAGE
+#error "Voice Recorder requires BOARD_HAS_STORAGE"
 #endif
 static lv_obj_t *voiceButton=nullptr,*voiceShape=nullptr,*voiceTime=nullptr,*voiceMeter=nullptr,*voiceInfo=nullptr,*voiceCard=nullptr,*voiceList=nullptr,*voiceBox=nullptr;
 static lv_obj_t *playButton=nullptr,*playSymbol=nullptr,*playPosition=nullptr,*playBar=nullptr,*playVolume=nullptr,*playInfo=nullptr,*playName=nullptr;
@@ -53,7 +53,7 @@ static void voiceRowName(char* out,size_t size,const char* name){
 static void voiceFillList(){
   if(!voiceList)return;
   lv_obj_clean(voiceList);voiceRows=voiceListing();
-  if(!sdReady){label(voiceList,"Insert a FAT32 card to record.",5,8,250,F12,uiColors().muted);return;}
+  if(!sdReady){label(voiceList,BOARD_HAS_NAND?"Device storage is unavailable.":"Insert a FAT32 card to record.",5,8,250,F12,uiColors().muted);return;}
   if(!voiceRows.ready){label(voiceList,"Reading /recordings ...",5,8,250,F12,uiColors().muted);return;}
   unsigned n=0;
   for(;n<voiceRows.count;++n){
@@ -69,8 +69,8 @@ static void voiceFillList(){
 }
 static void voiceCardText(){
   if(!voiceCard)return;
-  if(!sdReady){setText(voiceCard,"No card");return;}
-  if(!voiceRows.ready){setText(voiceCard,"Reading the card...");return;}
+  if(!sdReady){setText(voiceCard,BOARD_HAS_NAND?"Storage unavailable":"No card");return;}
+  if(!voiceRows.ready){setText(voiceCard,BOARD_HAS_NAND?"Reading storage...":"Reading the card...");return;}
   char size[16],text[64];voiceBytes(size,sizeof(size),voiceRows.freeBytes);
   const uint64_t minutes=voiceRows.freeBytes/(32000ull*60); // 16 kHz mono 16-bit
   if(minutes>=120)snprintf(text,sizeof(text),"Card: %s free / %lu h",size,(unsigned long)(minutes/60));
@@ -100,7 +100,7 @@ static void voiceRecorderTick(){
     if(s.dropped)snprintf(info,sizeof(info),"REC %s / %lu s lost: card slow",size,(unsigned long)(s.dropped/16000+1));
     else snprintf(info,sizeof(info),"REC %s / tap to stop",size);
   }else if(*s.recWhy)snprintf(info,sizeof(info),"%s",s.recWhy);
-  else snprintf(info,sizeof(info),"%s",sdReady?"Tap the button to record":"Insert a card to record");
+  else snprintf(info,sizeof(info),"%s",sdReady?"Tap the button to record":(BOARD_HAS_NAND?"Storage unavailable":"Insert a card to record"));
   setText(voiceInfo,info);setTextColor(voiceInfo,rec?VoiceRecordRed:s.rec==VoiceRec::Error?uiColors().accent:uiColors().muted);
   voiceCardText();
 }
@@ -140,7 +140,7 @@ static void buildRecorder(){
 #endif
   voiceInfo=label(root,"",50,198,260,F12,uiColors().muted);centered(voiceInfo);lv_label_set_long_mode(voiceInfo,LV_LABEL_LONG_DOT);lv_obj_set_height(voiceInfo,S(17));
   voiceList=scrollBody(220,82);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   lv_obj_set_pos(voiceList,16,pageY(root,226));lv_obj_set_size(voiceList,lv_disp_get_hor_res(nullptr)-32,lv_disp_get_ver_res(nullptr)-pageY(root,226)-78);
   lv_obj_set_height(voiceInfo,24);lv_obj_set_height(voiceCard,24);
 #endif
@@ -190,7 +190,7 @@ static void buildPlayer(){
   playVolume=label(root,"",136,220,88,F14);centered(playVolume);
   playInfo=label(root,"",60,256,240,F12,uiColors().muted);centered(playInfo);lv_label_set_long_mode(playInfo,LV_LABEL_LONG_DOT);lv_obj_set_height(playInfo,S(36));
   title("PLAYER");
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   lv_obj_set_height(playName,24);lv_obj_set_height(playInfo,48);
 #endif
 #ifdef BOARD_WAVESHARE_P4_KNOB

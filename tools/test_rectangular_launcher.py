@@ -62,8 +62,10 @@ int main(int argc,char** argv){width=atoi(argv[2]);height=atoi(argv[3]);lv_init(
 '''
 (work/'test.cpp').write_text(source)
 includes=['-I'+str(p) for p in (native,root/'hardware/spotpear/lib/lvgl',root/'firmware/include')]
-exe=work/'test.exe'
-subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17','-O2','-UNDEBUG','-DBOARD_WAVESHARE_206','-DLV_CONF_INCLUDE_SIMPLE',*includes,str(work/'test.cpp'),str(root/'firmware/src/node_logo.cpp'),str(native/'liblvgl.a'),'-o',str(exe)],check=True)
-sizes=[(410,502),(502,410)]+([(480,480)] if args.mosaico else [])
-for w,h in sizes:subprocess.run([str(exe),str(work),str(w),str(h)],check=True)
+profiles=[('WAVESHARE_206',[(410,502),(502,410)])]
+if args.mosaico:profiles.append(('ESP_MOSAICO',[(480,480)]))
+for board,sizes in profiles:
+    exe=work/(board.lower()+'.exe')
+    subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17','-O2','-UNDEBUG','-DBOARD_'+board,'-DLV_CONF_INCLUDE_SIMPLE',*includes,str(work/'test.cpp'),str(root/'firmware/src/node_logo.cpp'),str(native/'liblvgl.a'),'-o',str(exe)],check=True)
+    for w,h in sizes:subprocess.run([str(exe),str(work),str(w),str(h)],check=True)
 for f in work.glob('*.ppm'):Image.open(f).save(f.with_suffix('.png'))

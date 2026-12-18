@@ -28,6 +28,9 @@ static void micEnd(){p4KnobMicEnd();}
 bool amoled206MicBegin();void amoled206MicEnd();
 static bool micBegin(){return amoled206MicBegin();}
 static void micEnd(){amoled206MicEnd();}
+#elif defined(BOARD_ESP_MOSAICO)
+static bool micBegin(){return audioInputReady();}
+static void micEnd(){audioInputEnable(false);}
 #endif
 
 namespace {
@@ -461,7 +464,7 @@ bool voiceRecordStart(char* why,size_t size){
   if(!audioReady()||!audioInputReady())return fail("Microphone input unavailable");
   if(!ready())return fail("Not enough memory for the recorder");
   if(playActive)voicePlayStop();
-  if(!micOn){if(!micBegin()){micEnd();return fail("Microphones did not answer (ES7210)");}micOn=true;}
+  if(!micOn){if(!micBegin()){micEnd();return fail("Microphone codec did not answer");}micOn=true;}
   micWanted=true;audioStop();audioAmplifier(false);
   Command c;c.op=OpRecStart;c.uptime=millis()/1000;
   if(wallTime()){dragon::Calendar d;clockLocal(d);c.clockValid=true;c.year=d.year;c.month=d.month;c.day=d.day;c.hour=d.hour;c.minute=d.minute;c.second=d.second;}

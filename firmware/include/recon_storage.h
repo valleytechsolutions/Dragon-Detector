@@ -21,11 +21,15 @@ public:
     return true;
   }
   bool select() {
-#if (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if (defined(BOARD_AMOLED_175) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
     if (sdReady) {
       if (!CardFS.exists("/dragon") && !CardFS.mkdir("/dragon")) return false;
       card_ = true;
+#if BOARD_HAS_NAND
+      _impl->mountpoint("/nand/dragon");
+#else
       _impl->mountpoint("/sdcard/dragon");
+#endif
       return true;
     }
 #endif
@@ -36,15 +40,15 @@ public:
     return true;
   }
   bool onCard() const { return card_; }
-  const char* medium() const { return card_ ? "SD /dragon" : "internal flash"; }
+  const char* medium() const { return card_ ? (BOARD_HAS_NAND ? "NAND /dragon" : "SD /dragon") : "internal flash"; }
   uint64_t totalBytes() {
-#if (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if (defined(BOARD_AMOLED_175) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
     if (card_) return sdReady ? CardFS.totalBytes() : 0;
 #endif
     return internal_->totalBytes();
   }
   uint64_t usedBytes() {
-#if (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if (defined(BOARD_AMOLED_175) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))) || defined(BOARD_WATCHER) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
     if (card_) return sdReady ? CardFS.usedBytes() : 0;
 #endif
     return internal_->usedBytes();

@@ -58,19 +58,33 @@ function dialogRig(){
   const events=[];
   class Base{
     _state='INSTALL';_installState=undefined;updateComplete=Promise.resolve();
-    async _initialize(value){events.push(['initialize',value]);if(value&&!this._installState)this._installState={state:'finished'};await Promise.resolve();events.push('USB released by loader');}
+    async _initialize(value){events.push(['initialize',value]);await Promise.resolve();events.push('USB released by loader');}
     _startInstall(erase){events.push(['erase',erase]);}
     _closeDialog(){events.push('normal close');}
   }
   return {dialog:new (clockInstallDialogClass(Base))(),events};
 }
 test('finished installs automatically hand off to clock setup only after initialization',async()=>{
-  const {dialog,events}=dialogRig();await dialog._initialize(true);
+  const {dialog,events}=dialogRig();dialog._installState={state:'finished'};await dialog._initialize(true);
   assert.deepEqual(events,[['initialize',true],'USB released by loader','normal close']);
-  for(const config of [{autoClock:false},{_state:'ERROR'},{_installState:{state:'writing'}}]){
-    const r=dialogRig();Object.assign(r.dialog,config);await r.dialog._initialize(true);assert.ok(!r.events.includes('normal close'));
+  for(const config of [{autoClock:false},{_installState:undefined},{_installState:{state:'writing'}},{_installState:{state:'error',message:'Write failed'}}]){
+    const r=dialogRig();r.dialog._installState={state:'finished'};Object.assign(r.dialog,config);await r.dialog._initialize(true);assert.ok(!r.events.includes('normal close'));
   }
   const r=dialogRig();await r.dialog._initialize(false);assert.ok(!r.events.includes('normal close'));
+});
+test('post-write setup errors preserve success and hand off; preinstall errors never claim a write',async()=>{
+  for(const finished of [false,true]){
+    const {dialog,events}=dialogRig();dialog._state='ERROR';dialog._error='USB unavailable';
+    if(finished)dialog._installState={state:'finished'};
+    await dialog._initialize(finished);
+    assert.equal(dialog.installSucceeded,finished);
+    assert.equal(events.includes('normal close'),finished);
+    assert.equal(dialog.installError,finished?'Firmware was written successfully. Post-install setup needs attention: USB unavailable':'USB unavailable');
+  }
+  const {dialog,events}=dialogRig();dialog._state='ERROR';dialog._error='Manifest unavailable';
+  await dialog._initialize(true);
+  assert.equal(dialog.installSucceeded,false);assert.ok(!events.includes('normal close'));
+  assert.equal(dialog.installError,'Manifest unavailable');
 });
 test('update mode never accepts the upstream no-Improv default erase',()=>{
   const {dialog,events}=dialogRig();dialog._startInstall(true);assert.deepEqual(events,[['erase',false]]);
@@ -80,12 +94,13 @@ test('update mode never accepts the upstream no-Improv default erase',()=>{
 test('personal-theme handoff requires a completed install even without clock sync',async()=>{
   for(const finished of [false,true]){
     const {dialog,events}=dialogRig();dialog.autoClock=false;dialog.autoTheme=true;
+    if(finished)dialog._installState={state:'finished'};
     await dialog._initialize(finished);
     assert.equal(dialog.installSucceeded,finished);
     assert.equal(events.includes('normal close'),finished);
   }
-  const {dialog,events}=dialogRig();dialog.autoTheme=true;dialog._state='ERROR';
-  await dialog._initialize(true);assert.equal(dialog.installSucceeded,true);assert.ok(!events.includes('normal close'));
+  const {dialog,events}=dialogRig();dialog.autoTheme=true;dialog._state='ERROR';dialog._error='USB unavailable';dialog._installState={state:'finished'};
+  await dialog._initialize(true);assert.equal(dialog.installSucceeded,true);assert.ok(events.includes('normal close'));
 });
 
 test('completed flash stays successful when USB cannot reopen; failed writes do not',()=>{

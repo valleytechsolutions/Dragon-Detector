@@ -2,8 +2,11 @@
 #include <Arduino.h>
 #include <FS.h>
 #include "board_pins.h"
-#if BOARD_HAS_SD
-#if defined(BOARD_SD_SPI)
+#if BOARD_HAS_STORAGE
+#if BOARD_HAS_NAND
+#include "mosaico_storage.h"
+#define CardFS mosaicoFiles
+#elif defined(BOARD_SD_SPI)
 #include <SD.h>
 #define CardFS SD
 #elif defined(BOARD_WAVESHARE_185B)

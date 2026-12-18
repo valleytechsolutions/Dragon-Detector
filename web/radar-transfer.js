@@ -1,4 +1,4 @@
-import {deviceQuery} from './device-query.js';
+import {deviceQuery} from './device-query.js?v=0.14.13-flasher2';
 // Persistent device IDs: slot 40 is retired; never shift later theme IDs.
 const radarThemes=['dragon','green','gold','valleytech','biscuit','marauder','toool','church','toool-dark','covert','awok','baph0mau5','wdgwars','ghoststrats','n3rdsec','halehound','waveshare','m5stack','lab5','sasquach','nyan','dmac','seeed','dagnazty','octo-pig','deflock','lpl','ghostbusters','lpu','hackazillarex','m33k-t3ch','capsule-corp','sparrows','dzaz','custom','can-commander','ogg','xombi','muldersrevenge','mitm',null,'vectorpotential','argyle','lawlocktools','moki','44delta','dagnazty-dark','dagnazty-digital','dagnazty-dark-digital','lockpickingvlad'];
 export async function readRadarSettings(link){

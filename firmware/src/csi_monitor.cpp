@@ -12,7 +12,7 @@ namespace {
 using dragon::csi::MotionModel;using dragon::csi::State;using dragon::csi::Supply;using dragon::csi::Evidence;using dragon::csi::Candidate;
 std::atomic<bool> active{false};std::atomic<uint32_t> dropped{0},callbacks{0},sourcePackets{0};
 std::atomic<unsigned> lastLength{0},lastMode{0};std::atomic<int> layout{-1};
-// Frames from the selected AP by PHY class (0 DSSS/CCK, 1 legacy OFDM, 2 HT):
+// Frames from the selected AP by PHY class (0 DSSS/CCK, 1 legacy OFDM, 2 HT or newer):
 // heard from the promiscuous path, csiClass from the CSI callback.
 std::atomic<uint32_t> heard[3]{},csiClass[3]{};
 bool resume=false;uint8_t oldLock=0,channel=0,source[6]{};
@@ -24,7 +24,13 @@ static unsigned csiPhy(const wifi_pkt_rx_ctrl_t& rx){
 }
 #else
 struct Sample {int8_t iq[128],rssi;uint32_t at;};
+#ifdef BOARD_ESP_MOSAICO
+static unsigned csiPhy(const wifi_pkt_rx_ctrl_t& rx){
+ return rx.cur_bb_format==RX_BB_FORMAT_11B?0:rx.cur_bb_format==RX_BB_FORMAT_11G?1:2;
+}
+#else
 static unsigned csiPhy(const wifi_pkt_rx_ctrl_t& rx){return MotionModel::phyClass(rx.sig_mode,rx.rate);}
+#endif
 #endif
 QueueHandle_t queue=nullptr;StaticQueue_t control;uint8_t* memory=nullptr;
 MotionModel* model=nullptr; // about 3 KB, kept in PSRAM like the queue
@@ -56,6 +62,17 @@ void received(void*,wifi_csi_info_t* info){
  int format=int(length),unset=-1;
  layout.compare_exchange_strong(unset,format);if(layout.load()!=format)return;
  Sample s{};s.length=length;memcpy(s.iq,info->buf,length);s.rssi=info->rx_ctrl.rssi;s.at=millis();
+#elif defined(BOARD_ESP_MOSAICO)
+ const auto& rx=info->rx_ctrl;
+ lastMode=rx.cur_bb_format;
+ const unsigned phy=csiPhy(rx);++csiClass[phy];
+ // Decode only the 64 complex pairs of an 8-bit legacy L-LTF on one 20 MHz
+ // channel. The model masks the first two pairs, including an invalid word.
+ if(phy!=1||rx.second!=0||rx.rx_state!=0||info->len!=sizeof(Sample::iq))return;
+ const int format=RX_BB_FORMAT_11G;
+ int unset=-1;
+ layout.compare_exchange_strong(unset,format);if(layout.load()!=format)return;
+ Sample s{};memcpy(s.iq,info->buf,sizeof(s.iq));s.rssi=rx.rssi;s.at=millis();
 #else
  lastMode=info->rx_ctrl.sig_mode;
  unsigned phy=MotionModel::phyClass(info->rx_ctrl.sig_mode,info->rx_ctrl.rate);++csiClass[phy];
@@ -124,6 +141,10 @@ bool begin(const uint8_t* bssid,uint8_t ch,const char* name){using namespace dra
  wifi_csi_config_t cfg{};
 #ifdef BOARD_WAVESHARE_C5_169
  cfg.enable=true;cfg.acquire_csi_legacy=true;cfg.acquire_csi_force_lltf=true;cfg.lltf_bit_mode=0;
+#elif defined(BOARD_ESP_MOSAICO)
+ cfg.enable=true;
+ cfg.acquire_csi_legacy=true;
+ cfg.lltf_bit_mode=1;
 #else
  cfg.lltf_en=true;cfg.channel_filter_en=true;
 #endif

@@ -30,7 +30,7 @@ static void line(lv_draw_ctx_t* ctx,int x1,int y1,int x2,int y2,uint32_t c,int w
 static void disc(lv_draw_ctx_t* ctx,int x,int y,int r,uint32_t c,int opa=255){
   lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);d.radius=LV_RADIUS_CIRCLE;d.bg_color=color(c);d.bg_opa=opa;lv_area_t a{(lv_coord_t)(x-r),(lv_coord_t)(y-r),(lv_coord_t)(x+r),(lv_coord_t)(y+r)};lv_draw_rect(ctx,&d,&a);
 }
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 #include "rectangular_layout.h"
 #endif
 #include "radar_fx.inc"
@@ -74,7 +74,7 @@ static const char* radarFamilyName(Family f){
   switch(f){case Family::Axon:return "Axon / TASER";case Family::Meta:return "Camera glasses";case Family::Tracker:return "Find My / DULT";case Family::GoogleTag:return "Find Hub";case Family::Skimmer:return "Serial module";case Family::Camera:return "Camera vendor";case Family::Alpr:return "ALPR vendor";case Family::Drone:return "Drone RID";case Family::Deauth:return "Deauth burst";case Family::BleSpam:return "BLE burst";case Family::EvilTwin:return "SSID conflict";default:return dragon::familyName(f);}
 }
 static dragon::RadarLabelBox radarLabelBox(unsigned slot){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   const auto b=dragon::rectangularRadarLabel(slot,lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr));return {b.x,b.y,b.w,b.h};
 #elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   const auto b=dragon::radarLabelSlot(slot,RadarRenderLite);return {S(b.x),RadarCenterY+S(b.y-162),S(b.w),S(b.h)};
@@ -393,7 +393,7 @@ static void radarSweep(lv_draw_ctx_t* ctx){
   (void)theme;
 }
 
-#if defined(BOARD_WAVESHARE_206) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 #include "rectangular_draw.inc"
 #endif
 
@@ -436,7 +436,7 @@ static void radarFrame(uint32_t now){
   dotCount=0;
   for(unsigned k=0;k<unsigned(radarCount);++k){int i=radarOrder[k];auto& c=contacts[i];if(!radarVisible(c,now))continue;
     float target=c.signal.count?dragon::radarRadius(c.signal.smooth):158.f;if(!c.plotRadius)c.plotRadius=target;else if(!(radarHasSelection&&contactKey(c)==radarSelectedKey))c.plotRadius+=(target-c.plotRadius)*.35f;
-    #ifdef BOARD_WAVESHARE_206
+    #if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     const auto plot=dragon::rectangularRadarPoint(c.plotRadius,c.radarX,c.radarY,lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr));dots[dotCount++]={plot.x,plot.y,i,contactKey(c)};
 #elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
     auto plot=dragon::radarPlotRectangle(c.plotRadius,c.radarX,c.radarY,CENTER,RadarCenterY,RadarPlotHalfWidth,c.radarY<0?RadarPlotAbove:RadarPlotBelow);
@@ -455,7 +455,7 @@ static void radarFrame(uint32_t now){
   dragon::RadarPoint points[RadarRenderLabelLimit];uint8_t preferred[RadarRenderLabelLimit];
   static dragon::DeviceKey labelKeys[RadarRenderLabelLimit];static uint8_t slots[RadarRenderLabelLimit];static unsigned priorCount=0;
   for(unsigned j=0;j<labelCount;++j){auto& dot=dots[labels[j]];points[j]={dot.x*360/SCREEN_RES,dot.y*360/SCREEN_RES};preferred[j]=255;for(unsigned k=0;k<priorCount;++k)if(labelKeys[k]==dot.key)preferred[j]=slots[k];}
-  #ifdef BOARD_WAVESHARE_206
+  #if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   unsigned used=0;
   for(unsigned j=0;j<labelCount;++j){int best=-1;long cost=LONG_MAX;const auto& dot=dots[labels[j]];
     for(unsigned k=0;k<RadarRenderLabelLimit;++k)if(!(used&(1u<<k))){auto b=radarLabelBox(k);int dx=dot.x-constrain(dot.x,b.x,b.x+b.w),dy=dot.y-constrain(dot.y,b.y,b.y+b.h);long next=dx*dx+dy*dy-(preferred[j]==k?800:0);if(next<cost){cost=next;best=k;}}
@@ -603,7 +603,7 @@ static void radarCenter(lv_draw_ctx_t* ctx,const RadarPalette& theme,uint32_t no
 static bool radarFrameRefresh=false;
 static dragon::RadarDirty<6> radarOffFrame;
 static int radarDisplayExtent(){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   return std::max(lv_disp_get_hor_res(nullptr),lv_disp_get_ver_res(nullptr));
 #else
   return SCREEN_RES;
@@ -622,7 +622,7 @@ static void radarDraw(lv_event_t* e){
 #endif
 #endif
   if(radarFrameBuilt!=now)radarFrame(now); // first paint after a page build
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   rectangularRadarField(ctx,now);
 #else
 #ifdef RADAR_BACKDROP
@@ -658,7 +658,7 @@ static void radarDraw(lv_event_t* e){
 #ifndef BOARD_RADAR_LITE
   if(radarCenterBreathes()&&!radarTouchesClip(ctx,radarCenterBounds()))return;
 #endif
-#ifndef BOARD_WAVESHARE_206
+#if !defined(BOARD_WAVESHARE_206) && !defined(BOARD_ESP_MOSAICO)
   radarCenter(ctx,theme,now);
 #endif
 }
@@ -696,7 +696,7 @@ static void radarPrintStats(){
     (unsigned long)s.lastPx,(unsigned long)(s.totalPx/n),(unsigned long)s.maxPx,(unsigned long)s.sweepPx,(unsigned long)s.markPx,(unsigned long)s.interval,unsigned(radarBackdropValid()));
 }
 static bool radarPartialTheme(){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   return !panelLocksport(radarTheme)&&radarTheme!=dragon::PersonalThemeId&&radarTheme!=24&&
     radarTheme!=27&&radarTheme!=29&&radarTheme!=30&&radarTheme!=33&&radarTheme!=35;
 #elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
@@ -758,7 +758,7 @@ static bool radarInvalidate(lv_obj_t* radar,uint32_t now){
 #endif
   dragon::RadarRect bands[BandCount];unsigned bandCount=0;
   if(!full&&radarSweepAngle!=radarSweepShown){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     const int w=lv_disp_get_hor_res(nullptr),h=lv_disp_get_ver_res(nullptr);
     const dragon::RadarOutline outlines[2]={dragon::rectangularSweepOutline(radarSweepShown,w,h),dragon::rectangularSweepOutline(radarSweepAngle,w,h)};
     bandCount=dragon::outlineBands(outlines,2,40,5,extent,bands,14);
@@ -771,7 +771,7 @@ static bool radarInvalidate(lv_obj_t* radar,uint32_t now){
 #if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
   if(!full&&radarCenterBreathes())dirty.add(radarCenterBounds(),SCREEN_RES,RadarHeight);
 #else
-#ifndef BOARD_WAVESHARE_206
+#if !defined(BOARD_WAVESHARE_206) && !defined(BOARD_ESP_MOSAICO)
   if(!full&&radarCenterBreathes())dirty.add(radarCenterBounds(),extent);
 #endif
 #endif

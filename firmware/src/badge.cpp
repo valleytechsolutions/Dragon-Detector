@@ -52,7 +52,7 @@ void badgeInit(){
 void badgeUnload(){picture=nullptr;lv_img_cache_invalidate_src(&image);if(pixels){free(pixels);pixels=nullptr;}}
 void badgeView(void* parent){
   picture=lv_img_create((lv_obj_t*)parent);lv_img_set_src(picture,&vts_logo);load();
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   const int scale=std::min(lv_disp_get_hor_res(nullptr)*256/SCREEN_WIDTH,lv_disp_get_ver_res(nullptr)*256/SCREEN_HEIGHT);lv_img_set_zoom(picture,scale);
 #endif
   lv_obj_center(picture);

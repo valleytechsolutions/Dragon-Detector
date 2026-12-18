@@ -6,7 +6,7 @@
 #if defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
 #define SD_BLE_LABELS 1
 #endif
-#if BOARD_HAS_SD
+#if BOARD_HAS_STORAGE
 void sdResourcesBegin();
 void sdResourcesStatus();
 const char* sdResourceVendor(const uint8_t*,bool,uint8_t);

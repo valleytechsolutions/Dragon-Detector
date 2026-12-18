@@ -1,5 +1,5 @@
-import {deviceQuery} from './device-query.js?v=0.14.13-captain1';
-import {firmwareAtLeast} from './firmware-version.js?v=0.14.13-captain1';
+import {deviceQuery} from './device-query.js?v=0.14.13-flasher2';
+import {firmwareAtLeast} from './firmware-version.js?v=0.14.13-flasher2';
 
 const levels=Object.freeze({silent:0,medium:50,high:100});
 const audioBoards=new Set(['waveshare_c5_169','waveshare_206','waveshare_143c','guition_185_beta','waveshare_185b','watcher','waveshare','waveshare_175','waveshare_175_gps','stopwatch','spotpear']);

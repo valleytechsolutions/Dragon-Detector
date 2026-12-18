@@ -13,7 +13,11 @@
 #include <Preferences.h>
 #include <esp_system.h>
 #include <esp_heap_caps.h>
+#ifdef BOARD_ESP_MOSAICO
+#include <psa/crypto.h>
+#else
 #include <mbedtls/sha256.h>
+#endif
 
 namespace {
 Preferences prefs;
@@ -59,10 +63,20 @@ NodeKind remembered(){
 void remember(NodeKind kind){if(prefsReady)prefs.putUChar("mode",uint8_t(kind));}
 // JustCallMeKoko derives both ESP-NOW keys from the text key the same way,
 // the empty text included (its "Use Encryption" with no ENOW Key typed).
-void derive(const char* suffix,uint8_t* out){
+bool derive(const char* suffix,uint8_t* out){
   uint8_t hash[32];String text=String(key)+suffix;
-  mbedtls_sha256(reinterpret_cast<const unsigned char*>(text.c_str()),text.length(),hash,0);
-  memcpy(out,hash,16);memset(hash,0,sizeof(hash));
+  const auto* bytes=reinterpret_cast<const unsigned char*>(text.c_str());
+#ifdef BOARD_ESP_MOSAICO
+  size_t size=0;
+  const bool ok=psa_crypto_init()==PSA_SUCCESS&&
+    psa_hash_compute(PSA_ALG_SHA_256,bytes,text.length(),hash,sizeof(hash),&size)==PSA_SUCCESS&&size==sizeof(hash);
+#else
+  mbedtls_sha256(bytes,text.length(),hash,0);
+  const bool ok=true;
+#endif
+  if(ok)memcpy(out,hash,16);
+  memset(hash,0,sizeof(hash));
+  return ok;
 }
 const char* defaultIdentity(){return "DragonDetector:" DRAGON_VERSION;}
 const char* kindText(NodeKind kind){return kind==NodeKind::Biscuit?"biscuit":kind==NodeKind::Jcmk?"jcmk":"none";}
@@ -87,7 +101,11 @@ bool startRadio(NodeKind kind){
   config.bound=bound;memcpy(config.boundCore,core,6);
   uint8_t pmk[16],lmk[16];
   const bool keyed=kind==NodeKind::Jcmk&&encryption;
-  if(keyed){derive("_pmk",pmk);derive("_lmk",lmk);}
+  if(keyed&&(!derive("_pmk",pmk)||!derive("_lmk",lmk))){
+    memset(pmk,0,sizeof(pmk));memset(lmk,0,sizeof(lmk));
+    say("Could not prepare the node encryption keys");
+    return false;
+  }
   config.encrypted=keyed;
   char why[64]="";
   const bool ok=radioNodeBegin(config,keyed?pmk:nullptr,keyed?lmk:nullptr,why,sizeof(why));

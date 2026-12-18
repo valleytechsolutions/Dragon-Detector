@@ -25,7 +25,7 @@ const lv_font_t* const NameFont=&lv_font_montserrat_14;
 const lv_font_t* const StatusFont=&lv_font_montserrat_10;
 const lv_font_t* const CountFont=&lv_font_montserrat_22;
 const lv_font_t* const SmallFont=&lv_font_montserrat_10;
-#elif defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_STOPWATCH) || defined(BOARD_CROWPANEL_21) || defined(BOARD_WAVESHARE_P4_KNOB)
+#elif defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))) || defined(BOARD_STOPWATCH) || defined(BOARD_CROWPANEL_21) || defined(BOARD_WAVESHARE_P4_KNOB)
 const lv_font_t* const NameFont=&lv_font_montserrat_26;
 const lv_font_t* const StatusFont=&lv_font_montserrat_16;
 const lv_font_t* const CountFont=&lv_font_montserrat_48;
@@ -90,7 +90,7 @@ int rowY(int y){return px(y);}
 // Width the round glass leaves for a row spanning top..top+height, inside the
 // ring with a small gap and room for the burn-in drift.
 lv_coord_t room(int top,int height){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   return nativeWidth-px(32);
 #endif
 #if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
@@ -115,7 +115,7 @@ lv_obj_t* text(lv_obj_t* parent,const lv_font_t* font,uint32_t color,int y,int w
 #else
   lv_obj_set_size(l,px(width)<fit?px(width):fit,line);
 #endif
-  #ifdef BOARD_WAVESHARE_206
+  #if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   lv_obj_align(l,LV_ALIGN_TOP_MID,0,y*nativeHeight/466);
 #else
   lv_obj_align(l,LV_ALIGN_TOP_MID,0,rowY(y));
@@ -160,7 +160,7 @@ void arm(bool on){
 void pressed(lv_event_t*){Serial.println("NODE_EXIT_PRESS source=screen");nodeScreenExitPress();}
 // The marker's arc, drawn around the panel centre inside its own small box.
 void drawMarker(lv_event_t* e){
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   {lv_area_t a;lv_obj_get_coords(lv_event_get_target(e),&a);lv_draw_rect_dsc_t d;lv_draw_rect_dsc_init(&d);d.bg_color=lv_color_hex(lastColor);d.radius=2;lv_draw_rect(lv_event_get_draw_ctx(e),&d,&a);return;}
 #endif
 #if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
@@ -183,7 +183,7 @@ void placeMarker(int16_t middle){
   middle=int16_t((middle%360+360)%360);
   if(middle==markerAt)return;
   markerAt=middle;
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   lv_obj_set_pos(w.marker,px(18)+middle*(nativeWidth-px(76))/359,nativeHeight-px(17));lv_obj_set_size(w.marker,px(40),px(4));return;
 #endif
 #if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
@@ -287,7 +287,7 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   nodeScreenClose();
   options=opened;shownKind=nodeKind();leaving=false;armed=false;hinting=false;
   const lv_coord_t size=lv_obj_get_width(parent)?lv_obj_get_width(parent):lv_disp_get_hor_res(nullptr);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   const lv_coord_t height=lv_disp_get_ver_res(nullptr);
   panel=std::min(size,height);scale=float(panel)/466.f;
 #elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
@@ -313,7 +313,7 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   lv_obj_set_style_radius(w.ring,LV_RADIUS_CIRCLE,0);
 #endif
   lv_obj_set_style_border_width(w.ring,px(3)>1?px(3):2,0);lv_obj_set_style_border_color(w.ring,lv_color_hex(Track),0);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   lv_obj_set_size(w.ring,size-px(12),height-px(12));lv_obj_set_style_radius(w.ring,px(12),0);lv_obj_center(w.ring);
   for(int y:{height*26/100,height*83/100}){
     auto* rule=lv_obj_create(w.screen);
@@ -341,7 +341,7 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   w.logo=lv_img_create(w.content);
   lv_img_set_src(w.logo,shownKind==NodeKind::Biscuit?&node_logo_biscuit:&node_logo_jcmk);
   lv_obj_set_style_img_recolor(w.logo,lv_color_hex(White),0);lv_obj_set_style_img_recolor_opa(w.logo,LV_OPA_COVER,0);
-  #ifdef BOARD_WAVESHARE_206
+  #if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   lv_obj_align(w.logo,LV_ALIGN_CENTER,0,(Row.logo-233)*height/466);
 #elif (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
   lv_obj_align(w.logo,LV_ALIGN_CENTER,0,rowY(Row.logo)-height/2);
@@ -353,7 +353,7 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
   w.countLabel=text(w.content,SmallFont,Muted,Row.label,300);
   lv_obj_set_style_text_letter_space(w.countLabel,px(2),0);lv_label_set_text(w.countLabel,"WI-FI NETWORKS");
   w.stats=text(w.content,StatusFont,Muted,Row.stats,330);
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   if(size>height){
     const int right=size/4-px(12);
     const int column=size/2-2*px(20);
@@ -378,7 +378,7 @@ void nodeScreenOpen(lv_obj_t* parent,const NodeScreenOptions& opened){
     lv_obj_align(w.button,LV_ALIGN_TOP_MID,0,rowY(Row.button));
 #else
     lv_obj_set_size(w.button,px(132),px(38));
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
     lv_obj_align(w.button,LV_ALIGN_TOP_MID,0,Row.button*height/466);
 #else
     lv_obj_align(w.button,LV_ALIGN_TOP_MID,0,px(Row.button));

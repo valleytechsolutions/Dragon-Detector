@@ -137,7 +137,7 @@ static bool connectProfile(const Profile& profile,bool clockOnly){using namespac
  // setup failure or disconnect; settings stay saved and fixes are invalidated.
  struct GpsLease {bool keep=false;GpsLease(){gpsExternalSuspend(true);}~GpsLease(){if(!keep)gpsExternalSuspend(false);}} gpsLease;
 #endif
-#if (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if (defined(BOARD_AMOLED_175) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_WAVESHARE_P4_KNOB)
  // Initialize the resident TCP/IP task before measuring headroom. Its roughly
  // 6 KiB stays allocated after disconnect; checking a pre-init budget on later
  // joins incorrectly rejects them. TLS buffers use this board's 8 MiB PSRAM.
@@ -147,7 +147,7 @@ static bool connectProfile(const Profile& profile,bool clockOnly){using namespac
  constexpr unsigned minimumHeap=35000;
 #endif
  if(ESP.getFreeHeap()<minimumHeap){note("Not enough free memory to join Wi-Fi");return false;}
-#if !defined(BOARD_AMOLED_175) && !defined(BOARD_WAVESHARE_185B) && !defined(BOARD_WAVESHARE_P4_KNOB) && !defined(BOARD_WAVESHARE_143C) && !defined(BOARD_WAVESHARE_206)
+#if !defined(BOARD_AMOLED_175) && !defined(BOARD_WAVESHARE_185B) && !defined(BOARD_WAVESHARE_P4_KNOB) && !defined(BOARD_WAVESHARE_143C) && (!defined(BOARD_WAVESHARE_206) && !defined(BOARD_ESP_MOSAICO))
  esp_err_t err=esp_netif_init();if(err!=ESP_OK&&err!=ESP_ERR_INVALID_STATE)return false;
 #endif
 #if BOARD_RADIO_AP_SURVEY_ONLY
@@ -202,14 +202,24 @@ void networkLoop(){uint32_t now=millis();
 #endif
  if(!active)return;if(now-started>=15*60*1000u){networkStop();note("15-minute network limit / radar restored");return;}
  if(now-lastCheck>=300){lastCheck=now;wifi_ap_record_t ap{};esp_netif_ip_info_t got{};bool online=esp_wifi_sta_get_ap_info(&ap)==ESP_OK&&esp_netif_get_ip_info(iface,&got)==ESP_OK&&got.ip.addr;
- if(online){address=got;if(!connected){connected=true;note("Connected / ping gateway or scan local subnet");}}
+ if(online){address=got;if(!connected){connected=true;
+#ifdef BOARD_ESP_MOSAICO
+   note("Connected / gateway diagnostics available");
+#else
+   note("Connected / ping gateway or scan local subnet");
+#endif
+ }}
  else if(connected){networkStop();note("Network lost / radar restored");return;}
  else if(now-started>25000){networkStop();note("Join timed out / check Wi-Fi settings");return;}
  else if(attempts<3&&disconnectCount.load()!=handledDisconnect&&now-lastAttempt>=1500){handledDisconnect=disconnectCount.load();++attempts;lastAttempt=now;esp_err_t retry=esp_wifi_connect();if(retry!=ESP_OK){networkStop();note("Connection retry failed / radar restored");return;}snprintf(message,sizeof(message),"Joining / attempt %u of 3 / reason %u",attempts,disconnectReason.load());}}
  scanLoop(now);
 }
 bool networkPingGateway(){uint32_t gw=ntohl(address.gw.addr);return scanStart(gw,gw);}
+#ifndef BOARD_ESP_MOSAICO
 bool networkScanLocal(){uint32_t own=ntohl(address.ip.addr),mask=ntohl(address.netmask.addr);if(!mask)return false;uint32_t narrow=mask|0xffffff00u;uint32_t base=own&narrow;uint32_t last=base|~narrow;uint32_t first=base+1;--last;if(first==own)++first;if(last==own)--last;return scanStart(first,last);}
+#else
+bool networkScanLocal(){return false;}
+#endif
 void networkStatus(char* out,size_t cap,bool readable){esp_netif_dns_info_t dns{};if(iface&&connected)esp_netif_get_dns_info(iface,ESP_NETIF_DNS_MAIN,&dns);wifi_ap_record_t ap{};bool associated=active&&esp_wifi_sta_get_ap_info(&ap)==ESP_OK;
  const char* bootConnection="No automatic connection at boot.";
 #ifdef DRAGON_WIFI_CLOCK
@@ -246,9 +256,13 @@ bool networkCommand(const String& c){if(!c.startsWith("net "))return false;unsig
    Serial.println(ok?"RECON_OK":"RECON_ERROR profile removal");}
  else if(sscanf(c.c_str(),"net connect %u %c",&n,&tail)==1&&c.startsWith("net connect ")&&n<8)Serial.println(networkConnect(n)?"RECON_OK joining":"RECON_ERROR network busy or unavailable");
  else if(c=="net ping gateway")Serial.println(networkPingGateway()?"RECON_OK ping started":"RECON_ERROR join / save results first");
+#ifndef BOARD_ESP_MOSAICO
  else if(c=="net scan local")Serial.println(networkScanLocal()?"RECON_OK subnet scan started":"RECON_ERROR join / save results first");
+#endif
  else if(c=="net scan stop"){scanStop();note("Scan stopped; results retained");Serial.println("RECON_OK");}
+#ifndef BOARD_ESP_MOSAICO
  else if(c.startsWith("net scan ")){char a[16],b[16];uint32_t first,last;bool ok=sscanf(c.c_str(),"net scan %15s %15s %c",a,b,&tail)==2&&dragon::net::ipv4(a,first)&&dragon::net::ipv4(b,last)&&scanStart(first,last);Serial.println(ok?"RECON_OK scan started":"RECON_ERROR local range, unsaved results, or connection");}
+#endif
  else if(c=="net results"){Serial.printf("RECON_NETWORK_SUMMARY sent=%u replied=%u timeouts=%u errors=%u\n",sent,received,missed,errors);for(unsigned i=0;i<count;++i)Serial.printf("RECON_HOST %s %u\n",ip(results[i].host).c_str(),results[i].elapsed);Serial.println("RECON_OK");}
  else if(c=="net save")Serial.println(networkSaveResults()?"RECON_OK results saved":"RECON_ERROR stop scan / no results / storage");
  else if(c=="net clear"&&!scanning){dirty=false;count=sent=received=missed=errors=0;Serial.println("RECON_OK");}

@@ -37,10 +37,13 @@ static void applyRotation(){
 #ifdef BOARD_WAVESHARE_185B
   waveshare185bResetPointer();
 #endif
+#ifdef BOARD_ESP_MOSAICO
+  extern void mosaicoResetPointer();mosaicoResetPointer();
+#endif
   lv_disp_set_rotation(display,lv_disp_rot_t(displayRotation));
   for(auto* input=lv_indev_get_next(nullptr);input;input=lv_indev_get_next(input))lv_indev_reset(input,nullptr);
   lv_obj_invalidate(lv_scr_act());
-#ifdef BOARD_WAVESHARE_206
+#if defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)
   extern void uiRefreshLayout();uiRefreshLayout();
 #endif
 }
@@ -81,7 +84,7 @@ bool configureClock(uint32_t epoch){
   // A transient startup bus failure must not disable hardware saves until the
   // next reboot. Re-probe without resetting the retained calendar.
   if(!rtcAvailable)boardSensorsBegin();
-#if defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || (defined(BOARD_STOPWATCH) || defined(BOARD_CHAIN_CAPTAIN)) || defined(BOARD_XIAO_ROUND) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || (defined(BOARD_STOPWATCH) || defined(BOARD_CHAIN_CAPTAIN)) || defined(BOARD_XIAO_ROUND) || defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_C5_169)
   // These profiles promise a hardware clock. Never silently report a volatile
   // software-only write as successful if their RTC is disconnected or failed.
   if(!rtcAvailable)return false;
@@ -109,7 +112,7 @@ static void reply(const char* format,...){
 }
 bool wearableCommand(const String& c){
   if(c=="clock diagnostics"){
-#if defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || (defined(BOARD_STOPWATCH) || defined(BOARD_CHAIN_CAPTAIN)) || defined(BOARD_XIAO_ROUND) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_AMOLED_175C) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_C5_169)
+#if defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || (defined(BOARD_STOPWATCH) || defined(BOARD_CHAIN_CAPTAIN)) || defined(BOARD_XIAO_ROUND) || (defined(BOARD_AMOLED_175) || (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO))) || defined(BOARD_AMOLED_175C) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_WAVESHARE_C5_169)
     boardRtcDiagnostics();
 #else
     Serial.println("CLOCK_DIAGNOSTICS chip=none");

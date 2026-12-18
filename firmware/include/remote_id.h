@@ -1,7 +1,7 @@
 #pragma once
 #include <opendroneid.h>
 #include <stddef.h>
-#include <math.h>
+#include <cmath>
 
 namespace dragon {
 // Only broadcast data is decoded. No connection, pairing, or active query.
@@ -22,13 +22,13 @@ inline void droneFields(DroneInfo& out,const ODID_UAS_Data& data) {
   }
   if(data.LocationValid) {
     auto& l=data.Location;
-    if(isfinite(l.Latitude)&&isfinite(l.Longitude)&&fabs(l.Latitude)<=90&&fabs(l.Longitude)<=180&&(l.Latitude!=0||l.Longitude!=0)) {
+    if(std::isfinite(l.Latitude)&&std::isfinite(l.Longitude)&&fabs(l.Latitude)<=90&&fabs(l.Longitude)<=180&&(l.Latitude!=0||l.Longitude!=0)) {
       out.hasLocation=true;out.latitude=l.Latitude;out.longitude=l.Longitude;out.altitude=l.AltitudeGeo;out.speed=l.SpeedHorizontal;
     }
   }
   if(data.SystemValid) {
     auto& s=data.System;
-    if(isfinite(s.OperatorLatitude)&&isfinite(s.OperatorLongitude)&&fabs(s.OperatorLatitude)<=90&&fabs(s.OperatorLongitude)<=180&&(s.OperatorLatitude!=0||s.OperatorLongitude!=0)) {
+    if(std::isfinite(s.OperatorLatitude)&&std::isfinite(s.OperatorLongitude)&&fabs(s.OperatorLatitude)<=90&&fabs(s.OperatorLongitude)<=180&&(s.OperatorLatitude!=0||s.OperatorLongitude!=0)) {
       out.hasOperator=true;out.operatorLatitude=s.OperatorLatitude;out.operatorLongitude=s.OperatorLongitude;
     }
   }

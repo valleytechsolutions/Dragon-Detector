@@ -1,0 +1,13 @@
+diff --git a/components/arduino_tinyusb/CMakeLists.txt b/components/arduino_tinyusb/CMakeLists.txt
+index 782dc19..a2bd27f 100755
+--- a/components/arduino_tinyusb/CMakeLists.txt
++++ b/components/arduino_tinyusb/CMakeLists.txt
+@@ -80,7 +80,7 @@ if(CONFIG_TINYUSB_ENABLED)
+       "${COMPONENT_DIR}/include")
+ 
+   set(requires esp_rom freertos soc)
+-  set(priv_requires arduino main)
++  set(priv_requires arduino-esp32 main)
+ 
+   idf_component_register(
+     INCLUDE_DIRS ${includes_public} 
