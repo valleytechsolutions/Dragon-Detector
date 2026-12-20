@@ -44,6 +44,7 @@ jobs:
       - run: python tools/test_sd_labels.py --cxx g++ --sanitize
       - run: python tools/test_sd_maintenance.py --cxx g++
       - run: python tools/test_gps_transport.py --cxx g++
+      - run: python tools/test_network_clock.py --cxx g++
       - run: python tools/test_wardrive_radio.py --cxx g++
       - run: python tools/test_gps_uart.py --cxx g++
       - run: python tools/test_optional_gps_ui.py --cxx g++
