@@ -137,7 +137,7 @@ static bool connectProfile(const Profile& profile,bool clockOnly){using namespac
  // setup failure or disconnect; settings stay saved and fixes are invalidated.
  struct GpsLease {bool keep=false;GpsLease(){gpsExternalSuspend(true);}~GpsLease(){if(!keep)gpsExternalSuspend(false);}} gpsLease;
 #endif
-#if (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_WAVESHARE_P4_KNOB)
+#if defined(BOARD_AMOLED_175) || defined(BOARD_AMOLED_175C) || defined(BOARD_WAVESHARE_206) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_143C) || defined(BOARD_WAVESHARE_P4_KNOB)
  // Initialize the resident TCP/IP task before measuring headroom. Its roughly
  // 6 KiB stays allocated after disconnect; checking a pre-init budget on later
  // joins incorrectly rejects them. TLS buffers use this board's 8 MiB PSRAM.
@@ -147,7 +147,7 @@ static bool connectProfile(const Profile& profile,bool clockOnly){using namespac
  constexpr unsigned minimumHeap=35000;
 #endif
  if(ESP.getFreeHeap()<minimumHeap){note("Not enough free memory to join Wi-Fi");return false;}
-#if !defined(BOARD_AMOLED_175) && !defined(BOARD_WAVESHARE_185B) && !defined(BOARD_WAVESHARE_P4_KNOB) && !defined(BOARD_WAVESHARE_143C) && !defined(BOARD_WAVESHARE_206)
+#if !defined(BOARD_AMOLED_175) && !defined(BOARD_AMOLED_175C) && !defined(BOARD_WAVESHARE_185B) && !defined(BOARD_WAVESHARE_P4_KNOB) && !defined(BOARD_WAVESHARE_143C) && !defined(BOARD_WAVESHARE_206)
  esp_err_t err=esp_netif_init();if(err!=ESP_OK&&err!=ESP_ERR_INVALID_STATE)return false;
 #endif
 #if BOARD_RADIO_AP_SURVEY_ONLY
@@ -193,6 +193,9 @@ void networkLoop(){uint32_t now=millis();
    if(!requestTime())timeSchedule.finished(now,false);
  }
  if(timeWaiting&&connected&&!timeService&&!startTimeService())finishTime(false);
+ // Joining Wi-Fi or starting SNTP can advance millis() during this call.
+ // Refresh before subtracting timestamps set by either operation.
+ now=millis();
  if(timeService){int64_t epoch=timeReceived.exchange(0);
    if(epoch){bool ok=dragon::validEpoch(epoch)&&configureClock(uint32_t(epoch));
      if(!ok&&timePrevious)setWallTime(timePrevious+(now-timeStarted)/1000);
