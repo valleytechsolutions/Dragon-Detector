@@ -1,6 +1,6 @@
 import {deviceQuery} from './device-query.js';
 // Persistent device IDs: slot 40 is retired; never shift later theme IDs.
-const radarThemes=['dragon','green','gold','valleytech','biscuit','marauder','toool','church','toool-dark','covert','awok','baph0mau5','wdgwars','ghoststrats','n3rdsec','halehound','waveshare','m5stack','lab5','sasquach','nyan','dmac','seeed','dagnazty','octo-pig','deflock','lpl','ghostbusters','lpu','hackazillarex','m33k-t3ch','capsule-corp','sparrows','dzaz','custom','can-commander','ogg','xombi','muldersrevenge','mitm',null,'vectorpotential','argyle','lawlocktools','moki','44delta','dagnazty-dark','dagnazty-digital','dagnazty-dark-digital','lockpickingvlad'];
+const radarThemes=['dragon','green','gold','valleytech','biscuit','marauder','toool','church','toool-dark','covert','awok','baph0mau5','wdgwars','ghoststrats','n3rdsec','halehound','waveshare','m5stack','lab5','sasquach','nyan','dmac','seeed','dagnazty','octo-pig','deflock','lpl','ghostbusters','lpu','hackazillarex','m33k-t3ch','capsule-corp','sparrows','dzaz','custom','can-commander','ogg','xombi','muldersrevenge','mitm',null,'vectorpotential','argyle','lawlocktools','moki','44delta','dagnazty-dark','dagnazty-digital','dagnazty-dark-digital','lockpickingvlad','lockpickingdev'];
 export async function readRadarSettings(link){
   const line=await deviceQuery(link,'radar status',s=>s.startsWith('RADAR_SETTINGS '));
   // 0.9.6 removed paging and added the selected primary target. Accept both
@@ -19,6 +19,7 @@ export async function saveRadarSettings(link,{theme,labels,recent}){
     await link.write(command);let saved=await readRadarSettings(link);
     if(saved[key]!==expected)saved=await readRadarSettings(link);
     if(saved[key]!==expected&&key==='theme'&&theme==='lockpickingvlad')throw new Error('This firmware does not include the LockpickingVlad theme.');
+    if(saved[key]!==expected&&key==='theme'&&theme==='lockpickingdev')throw new Error('This firmware does not include the LockPickingDev theme.');
     if(saved[key]!==expected)throw new Error('Radar setting was not saved. Reconnect to reload saved preferences.');
   }
 }

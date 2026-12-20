@@ -38,7 +38,7 @@ test('studio reads both legacy paged and 0.9.6+ single-screen radar settings',as
   }
   const vlad={async write(){},async wait(){return 'RADAR_SETTINGS theme=49 labels=1 recent=1 pages=1 plotted=2 primary=-1 touches=0 hits=0 selected=0';}};
   assert.deepEqual(await readRadarSettings(vlad),{theme:'lockpickingvlad',labels:true,recent:true});
-  const invalid={async write(){},async wait(){return 'RADAR_SETTINGS theme=50 labels=1 recent=1 pages=1 plotted=0 primary=-1';}};
+  const invalid={async write(){},async wait(){return 'RADAR_SETTINGS theme=51 labels=1 recent=1 pages=1 plotted=0 primary=-1';}};
   await assert.rejects(readRadarSettings(invalid),/Invalid radar settings/);
 });
 
@@ -119,7 +119,7 @@ test('radar settings read back every write, including when USB acknowledgment is
   let writes=[];const link={write:async s=>writes.push(s),wait:async()=> 'RADAR_SETTINGS theme=0 labels=1 recent=0 pages=1 plotted=6 primary=-1'};
   await assert.rejects(saveRadarSettings(link,{theme:'unknown',labels:true,recent:true}),/Invalid/);assert.equal(writes.length,0);
   await assert.rejects(saveRadarSettings(link,{theme:'green',labels:true,recent:true}),/not saved/);assert.deepEqual(writes,['radar theme green','radar status','radar status']);
-  for(const theme of ['50','99','100','00','-1']){link.wait=async()=> 'RADAR_SETTINGS theme='+theme+' labels=1 recent=0 pages=1 plotted=6 primary=-1';await assert.rejects(readRadarSettings(link),/Invalid radar settings/);}
+  for(const theme of ['51','99','100','00','-1']){link.wait=async()=> 'RADAR_SETTINGS theme='+theme+' labels=1 recent=0 pages=1 plotted=6 primary=-1';await assert.rejects(readRadarSettings(link),/Invalid radar settings/);}
 });
 test('CRC matches firmware IEEE CRC-32 wire contract',()=>assert.equal(crc32(new TextEncoder().encode('123456789')),0xcbf43926));
 for(const size of [240,360,410,466,480])test(`DDB1 ${size}: header, exact size and RGB565 byte order`,()=>{
