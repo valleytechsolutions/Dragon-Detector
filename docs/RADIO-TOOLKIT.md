@@ -55,6 +55,8 @@ SSID playlists are saved atomically under `/lists` on the recon volume. Use the 
 
 ## Capture studio
 
+Download saved PCAP and CSV files from [Radio captures](https://valleytech-dragon-detector.pages.dev/captures.html). End and save the recording on the device first, close other USB connections, then connect and choose Download. The transfer verifies the file checksum and leaves the saved file on the device.
+
 Start Wi-Fi or BLE recording explicitly. The 2 MB PSRAM buffer stops when full or after 15 minutes; it never overwrites its earliest records. Stop, then **Save** to retain the recording on the upper recon filesystem. Unsaved data requires an explicit Discard before another recording can replace it. Saves use incremental writes and a temporary file followed by rename. Disk-full/write failures retain the RAM recording and do not format storage or delete earlier files.
 
 Wi-Fi files are Radiotap PCAP, linktype 127, with receive channel, RSSI and a 1024-byte frame snaplen. FCS bytes are removed; original frame length is retained. Timestamps are monotonic time since boot, not geographic or UTC evidence. Only received management and data frames are included. BLE files are CSV with uptime, address/address type, RSSI, advertisement/total lengths and raw payload hex. Scan responses, when present, remain separated by the recorded boundary. They are advertisement records, not raw link-layer captures.
