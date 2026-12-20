@@ -1,0 +1,6 @@
+#capture-list{overflow-x:auto}
+#capture-list table{table-layout:fixed}
+#capture-list th:first-child{width:45%}
+#capture-list th:nth-child(2){width:25%}
+#capture-list td{overflow-wrap:anywhere}
+@media(max-width:500px){#capture-list th,#capture-list td{padding:.65rem .45rem}#capture-list button{width:100%;padding:.5rem .25rem;font-size:.85rem}}

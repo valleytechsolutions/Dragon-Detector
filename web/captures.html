@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#080a0b">
+  <title>Radio captures · Dragon Detector</title>
+  <link rel="icon" type="image/png" href="assets/dragon-detector-icon.png">
+  <link rel="stylesheet" href="style.css?v=valleytech-studio-1">
+  <link rel="stylesheet" href="captures.css?v=0.14.14">
+  <script type="module" src="capture-page.js?v=0.14.14"></script>
+</head>
+<body>
+  <header><a class="brand" href="index.html#install">DRAGON DETECTOR</a><nav aria-label="Main navigation"><a href="index.html#install">Web flasher</a><a href="index.html#clock-sync-panel">Clock sync</a><a href="index.html#studio">Badge Studio</a></nav></header>
+  <main>
+    <section aria-labelledby="capture-heading">
+      <div class="section-heading"><div><h1 id="capture-heading">Radio captures</h1><p>Download your saved Wi-Fi PCAP files, BLE CSV files, and wardrive logs over USB.</p></div></div>
+      <p>On your detector, end the recording and save it first. Close the web flasher and any other serial connection, then connect the running device here.</p>
+      <button class="button primary" id="capture-connect">Connect device</button>
+      <button class="button" id="capture-refresh" disabled>Refresh files</button>
+      <button class="button" id="capture-disconnect" disabled>Disconnect USB</button>
+      <p id="capture-status" role="status" aria-live="polite">Use desktop Chrome or Edge with a USB data cable.</p>
+      <p id="capture-device" class="hint"></p>
+      <progress id="capture-progress" aria-label="Capture download progress" max="100" value="0" hidden></progress>
+      <div class="table-wrap" id="capture-list" hidden><table><caption>Saved files</caption><thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Download</th></tr></thead><tbody id="capture-files"></tbody></table></div>
+      <p class="hint">Downloads leave saved files on the device. The device reports up to 32 files at a time. Files larger than 64 MiB must be copied from the SD card directly.</p>
+      <p><a href="guides/RADIO-TOOLKIT.html">Recording and storage guide</a></p>
+    </section>
+  </main>
+  <footer><span>Dragon Detector / Valleytech</span><a href="index.html#install">Back to the web flasher</a></footer>
+  <noscript>Enable JavaScript to connect to your detector and download its saved captures.</noscript>
+</body>
+</html>
