@@ -20,7 +20,7 @@ forwards installation links to this release flasher and keeps editor and guide
 links working. P4 and separate beta installers remain on the
 [companion site](https://valleytech-dragon-detector.pages.dev/#install). [Hosting details](docs/HOSTING-STATUS.md).
 
-[**Install firmware**](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/) · [Latest release](docs/RELEASE-0.14.14.md) · [User guides](docs/GUI.md) · [Clock setup](docs/CLOCK-SETUP.md)
+[**Install firmware**](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/) · [Latest release](docs/RELEASE-0.14.15.md) · [User guides](docs/GUI.md) · [Clock setup](docs/CLOCK-SETUP.md)
 
 **0.14.13 · Waveshare AMOLED 2.06:** Native rectangular radar and full-screen clocks retain themed sweeps, artwork and hands. Menus, timers and node screens adapt to portrait and landscape. The full application retains the existing Wi-Fi, Bluetooth, node and USB HID features. [Release notes](docs/RELEASE-0.14.13.md).
 

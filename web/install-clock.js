@@ -1,8 +1,8 @@
-import {BadgeSerial} from './serial.js?v=0.14.14';
+import {BadgeSerial} from './serial.js?v=0.14.15';
 import {deviceQuery} from './device-query.js';
-import {parseBadgeInfo,hasWearableTools,hasClockTools} from './firmware-compat.js?v=0.14.14';
-import {connectedProfile,boardProfiles} from './board-profiles.js?v=0.14.14';
-import {syncVerifiedClock} from './clock-verification.js?v=0.14.14';
+import {parseBadgeInfo,hasWearableTools,hasClockTools} from './firmware-compat.js?v=0.14.15';
+import {connectedProfile,boardProfiles} from './board-profiles.js?v=0.14.15';
+import {syncVerifiedClock} from './clock-verification.js?v=0.14.15';
 
 // Called only after the installer has relinquished this exact granted port.
 // Never guess among getPorts(): another attached detector could be changed.

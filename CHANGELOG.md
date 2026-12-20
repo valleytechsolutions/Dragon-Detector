@@ -1,5 +1,11 @@
 # Changes
 
+## 0.14.15
+
+- Fix automatic Wi-Fi clock recovery timing and AMOLED 1.75C network initialization headroom.
+- Fix Radar Settings compatibility with the LockPickingDev theme and retain existing device-response formats.
+- Restore verified USB downloads for saved radio captures from both web flashers.
+
 ## 0.14.14
 
 - Add the LockPickingDev locksport theme with animated logo artwork, a custom lockpick radar sweep, analog lockpick clock hands and a matching timer across theme-capable hardware.
