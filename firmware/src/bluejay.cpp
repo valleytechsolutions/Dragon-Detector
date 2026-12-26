@@ -6,6 +6,9 @@
 #include "node_mode.h"
 #include "ble_lab.h"
 #include "recon.h"
+#include "usb_drive.h"
+#include "storage_replace.h"
+#include <algorithm>
 #include <cmath>
 
 namespace {
@@ -23,20 +26,35 @@ char notice[120]="Insert FAT32 SD; GPS profile required";
 
 template<typename Fn>
 bool withCard(Fn fn){
-  if(!sdReady||!sdMutex)return false;
-  if(xSemaphoreTake(sdMutex,pdMS_TO_TICKS(3000))!=pdTRUE)return false;
+  if(usbDriveOn()){storeReady=false;strlcpy(notice,"Close USB disk mode first",sizeof(notice));return false;}
+  if(!sdReady||!sdMutex){storeReady=false;strlcpy(notice,"Insert a working FAT32 SD card",sizeof(notice));return false;}
+  if(xSemaphoreTake(sdMutex,pdMS_TO_TICKS(3000))!=pdTRUE){strlcpy(notice,"SD busy; retry when saving finishes",sizeof(notice));return false;}
   bool ok=fn();
   xSemaphoreGive(sdMutex);
   return ok;
 }
 
-bool writeHeaderUnlocked(){
+bool writeHeaderUnlocked(const char* path){
   if(!CardFS.exists(Directory)&&!CardFS.mkdir(Directory))return false;
-  File f=CardFS.open(Path,FILE_WRITE);
+  File f=CardFS.open(path,FILE_WRITE);
   if(!f)return false;
-  f.println(Columns);
+  const size_t length=strlen(Columns);
+  const bool ok=f.write((const uint8_t*)Columns,length)==length&&f.write((const uint8_t*)"\n",1)==1;
   f.close();
-  return true;
+  return ok;
+}
+
+// Generated records always end in a newline. Refuse truncated/overlong records
+// before appending so a failed write can never swallow the next sighting.
+bool readLine(File& f,char* line,size_t cap){
+  size_t used=0;
+  while(f.available()){
+    const int c=f.read();if(c<0)return false;
+    if(c=='\n'){if(used&&line[used-1]=='\r')--used;line[used]=0;return true;}
+    if(used+1>=cap)return false;
+    line[used++]=char(c);
+  }
+  return false;
 }
 
 bool loadStoreUnlocked(){
@@ -45,18 +63,23 @@ bool loadStoreUnlocked(){
     strlcpy(notice,"Cannot create /dragon/bluejay on SD",sizeof(notice));
     return false;
   }
+  if(!dragon::recoverFile(CardFS,String(Path))){strlcpy(notice,"Cannot recover sightings.csv",sizeof(notice));return false;}
   if(!CardFS.exists(Path)){
-    if(!writeHeaderUnlocked()){strlcpy(notice,"Cannot create sightings.csv",sizeof(notice));return false;}
+    if(!writeHeaderUnlocked(Path)){strlcpy(notice,"Cannot create sightings.csv",sizeof(notice));return false;}
     storeReady=true;strlcpy(notice,"BlueJay ready; log a sighting with a fresh GPS fix",sizeof(notice));
     return true;
   }
   File f=CardFS.open(Path,FILE_READ);
   if(!f){strlcpy(notice,"Cannot open sightings.csv",sizeof(notice));return false;}
-  f.readStringUntil('\n');
+  char line[128];
+  if(!readLine(f,line,sizeof(line))||strcmp(line,Columns)){
+    f.close();strlcpy(notice,"Invalid CSV header; back up or clear the BlueJay log",sizeof(notice));return false;
+  }
   while(f.available()){
-    String line=f.readStringUntil('\n');
     Sighting s;
-    if(!dragon::bluejay::parseLine(line.c_str(),s))continue;
+    if(!readLine(f,line,sizeof(line))||!dragon::bluejay::parseLine(line,s)||s.id==UINT32_MAX){
+      f.close();strlcpy(notice,"Invalid or full CSV; back up or clear the BlueJay log",sizeof(notice));return false;
+    }
     ++count;
     if(s.id>=nextId)nextId=s.id+1;
     last=s;hasLast=true;
@@ -68,12 +91,13 @@ bool loadStoreUnlocked(){
 }
 
 bool ensureStore(){
-  if(storeReady)return true;
+  if(storeReady&&sdReady&&!usbDriveOn())return true;
   return withCard([]{return loadStoreUnlocked();});
 }
 
 bool appendUnlocked(Sighting& s){
   if(!storeReady&&!loadStoreUnlocked())return false;
+  if(nextId==UINT32_MAX){strlcpy(notice,"Sighting ID limit reached; back up and clear the log",sizeof(notice));return false;}
   File f=CardFS.open(Path,FILE_APPEND);
   if(!f){strlcpy(notice,"Cannot append sightings.csv",sizeof(notice));return false;}
   s.id=nextId;
@@ -81,45 +105,65 @@ bool appendUnlocked(Sighting& s){
   size_t n=dragon::bluejay::formatCsvLine(row,sizeof(row),s);
   bool ok=n&&f.write((const uint8_t*)row,n)==n;
   f.close();
-  if(!ok){strlcpy(notice,"Sighting write failed",sizeof(notice));return false;}
+  if(!ok){storeReady=false;strlcpy(notice,"Sighting write failed; back up and check the log",sizeof(notice));return false;}
   ++nextId;++count;last=s;hasLast=true;
   snprintf(notice,sizeof(notice),"Logged #%lu at %s",(unsigned long)s.id,s.utc);
   return true;
 }
 
 bool clearUnlocked(){
-  if(!CardFS.remove(Path)&&CardFS.exists(Path)){strlcpy(notice,"Could not clear sightings.csv",sizeof(notice));return false;}
+  const String staged=String(Path)+".part";
+  if(!writeHeaderUnlocked(staged.c_str())||!dragon::replaceFile(CardFS,staged,String(Path))){
+    CardFS.remove(staged);storeReady=false;strlcpy(notice,"Could not clear sightings.csv; old log retained",sizeof(notice));return false;
+  }
   count=0;nextId=1;hasLast=false;last={};
-  if(!writeHeaderUnlocked()){storeReady=false;strlcpy(notice,"Cleared but header rewrite failed",sizeof(notice));return false;}
   storeReady=true;strlcpy(notice,"Sightings cleared",sizeof(notice));return true;
 }
 
-void streamCsvUnlocked(Print& out){
-  File f=CardFS.open(Path,FILE_READ);
-  if(!f)return;
-  uint8_t buf[512];size_t n;
-  while((n=f.read(buf,sizeof(buf)))>0)out.write(buf,n);
-  f.close();
+bool printChecked(Print& out,const char* text){
+  const size_t length=strlen(text);
+  return out.write((const uint8_t*)text,length)==length;
 }
 
-void streamGeoJsonUnlocked(Print& out){
-  out.print("{\"type\":\"FeatureCollection\",\"features\":[");
+bool streamCsvUnlocked(Print& out){
+  if(!dragon::recoverFile(CardFS,String(Path)))return false;
   File f=CardFS.open(Path,FILE_READ);
-  if(f){
-    f.readStringUntil('\n');
-    bool first=true;
-    while(f.available()){
-      Sighting s;
-      if(!dragon::bluejay::parseLine(f.readStringUntil('\n').c_str(),s))continue;
-      char feature[256];
-      size_t n=dragon::bluejay::formatFeature(feature,sizeof(feature),s,!first);
-      if(!n)continue;
-      first=false;
-      out.print(feature);
-    }
-    f.close();
+  if(!f)return false;
+  if(!printChecked(out,"BLUEJAY_CSV_BEGIN\n")){f.close();return false;}
+  uint8_t buf[512];size_t remaining=f.size();bool endsWithNewline=true;
+  bool ok=true;
+  while(remaining){
+    const size_t requested=std::min(remaining,sizeof(buf));
+    const size_t n=f.read(buf,requested);
+    if(!n||n>requested||out.write(buf,n)!=n){ok=false;break;}
+    endsWithNewline=buf[n-1]=='\n';remaining-=n;
   }
-  out.print("\n]}\n");
+  f.close();
+  if(ok&&!endsWithNewline)ok=printChecked(out,"\n");
+  if(ok)ok=printChecked(out,"BLUEJAY_CSV_END\n");
+  return ok;
+}
+
+bool streamGeoJsonUnlocked(Print& out){
+  File f=CardFS.open(Path,FILE_READ);
+  if(!f)return false;
+  char line[128];
+  if(!readLine(f,line,sizeof(line))||strcmp(line,Columns)){f.close();return false;}
+  if(!printChecked(out,"BLUEJAY_GEOJSON_BEGIN\n")||!printChecked(out,"{\"type\":\"FeatureCollection\",\"features\":[")){
+    f.close();return false;
+  }
+  bool first=true;
+  while(f.available()){
+    Sighting s;
+    if(!readLine(f,line,sizeof(line))||!dragon::bluejay::parseLine(line,s)){f.close();return false;}
+    char feature[256];
+    size_t n=dragon::bluejay::formatFeature(feature,sizeof(feature),s,!first);
+    if(!n){f.close();return false;}
+    first=false;
+    if(out.write((const uint8_t*)feature,n)!=n){f.close();return false;}
+  }
+  f.close();
+  return printChecked(out,"\n]}\n")&&printChecked(out,"BLUEJAY_GEOJSON_END\n");
 }
 }
 
@@ -132,23 +176,22 @@ bool bluejayAvailable(){return wardriveAvailable();}
 bool bluejayBusy(){return sessionOpen;}
 
 bool bluejayOpen(){
-  if(sessionOpen)return true;
   if(stopwatch.running){strlcpy(notice,"Pause the timer before opening BlueJay",sizeof(notice));return false;}
   if(wardriveBusy()||wardriveUploadBusy()){strlcpy(notice,"Finish the GPS wardrive first",sizeof(notice));return false;}
   if(nodeBusy()){strlcpy(notice,"Stop the wardriving node first",sizeof(notice));return false;}
   if(bleLabOwnsRadio()||reconOwnsRadio()||reconStorageBusy()){strlcpy(notice,"Stop other radio sessions first",sizeof(notice));return false;}
   if(!bluejayAvailable()){strlcpy(notice,"Connect a powered GPS with valid NMEA data first",sizeof(notice));return false;}
   if(!ensureStore())return false;
+  if(sessionOpen)return true;
   sessionOpen=true;
   strlcpy(notice,"BlueJay open; LOG stores a fresh GPS fix",sizeof(notice));
   return true;
 }
 
-void bluejayClose(){sessionOpen=false;}
+void bluejayClose(){sessionOpen=false;storeReady=false;}
 
 bool bluejayLog(){
-  if(!sessionOpen&&!bluejayOpen())return false;
-  if(!ensureStore())return false;
+  if(!bluejayOpen())return false;
   auto fix=gpsFixSnapshot();
   if(!fix.fixed){strlcpy(notice,"NO FIX: wait for a fresh GPS position",sizeof(notice));return false;}
   Sighting s{};
@@ -167,7 +210,6 @@ bool bluejayLog(){
 }
 
 bool bluejayClear(){
-  if(!ensureStore())return false;
   return withCard([]{return clearUnlocked();});
 }
 
@@ -202,16 +244,13 @@ bool bluejayCommand(const String& c){
   if(c=="bluejay log"){Serial.println(bluejayLog()?"BLUEJAY_OK logged":"BLUEJAY_ERROR log failed; see status");return true;}
   if(c=="bluejay clear DELETE"){Serial.println(bluejayClear()?"BLUEJAY_OK cleared":"BLUEJAY_ERROR clear failed");return true;}
   if(c=="bluejay dump"){
-    if(!ensureStore()){Serial.println("BLUEJAY_ERROR storage");return true;}
-    Serial.println("BLUEJAY_CSV_BEGIN");
-    withCard([]{streamCsvUnlocked(Serial);return true;});
-    Serial.println("BLUEJAY_CSV_END");return true;
+    if(!withCard([]{return streamCsvUnlocked(Serial);}))Serial.println("BLUEJAY_ERROR export failed");
+    return true;
   }
   if(c=="bluejay geojson"){
     if(!ensureStore()){Serial.println("BLUEJAY_ERROR storage");return true;}
-    Serial.println("BLUEJAY_GEOJSON_BEGIN");
-    withCard([]{streamGeoJsonUnlocked(Serial);return true;});
-    Serial.println("BLUEJAY_GEOJSON_END");return true;
+    if(!withCard([]{return streamGeoJsonUnlocked(Serial);}))Serial.println("BLUEJAY_ERROR export failed");
+    return true;
   }
   return false;
 }
