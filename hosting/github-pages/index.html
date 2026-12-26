@@ -21,13 +21,16 @@
     <p>Opening the official release flasher. Choose your hardware, install firmware and set the clock.</p>
     <p><a class="button" id="flasher" href="https://valleytechsolutions.github.io/Dragon-Detector-Flasher/">Open Web Flasher →</a></p>
     <p>Use desktop Chrome or Edge with a USB data cable.</p>
-    <p><a href="https://valleytech-dragon-detector.pages.dev/#studio">Badge Studio</a> · <a href="https://valleytech-dragon-detector.pages.dev/#theme-studio">Theme Creator</a> · <a href="https://valleytech-dragon-detector.pages.dev/#install">P4 and separate beta installers</a></p>
+    <p><a href="https://valleytech-dragon-detector.pages.dev/#studio">Badge Studio</a> · <a href="https://valleytech-dragon-detector.pages.dev/#theme-studio">Theme Creator</a> · <a href="https://valleytech-dragon-detector.pages.dev/captures.html">Radio captures</a> · <a href="https://valleytech-dragon-detector.pages.dev/#install">P4 and separate beta installers</a></p>
     <p><a href="https://github.com/valleytechsolutions/Dragon-Detector">Source code and documentation</a></p>
   </main>
   <script>
     const prefix = '/Dragon-Detector';
     const path = location.pathname;
     const root = path === prefix || path === prefix + '/' || path === prefix + '/index.html';
+    let bookmark;
+    try { bookmark = decodeURIComponent(location.hash.slice(1)); } catch {}
+    const captures = root && bookmark === 'radio-tools';
     const params = new URLSearchParams(location.search);
     const separate = ['waveshare_p4_knob', 'guition_185_beta', 't5-e1'].includes(params.get('board'));
     const install = ['', '#install', '#clock-sync-panel'].includes(location.hash);
@@ -38,8 +41,9 @@
     if (!root && path.startsWith(prefix + '/')) {
       destination.pathname = path.slice(prefix.length);
     }
+    if (captures) destination.pathname = '/captures.html';
     destination.search = location.search;
-    destination.hash = release ? '' : location.hash || (root ? '#install' : '');
+    destination.hash = release || captures ? '' : location.hash || (root ? '#install' : '');
     document.getElementById('flasher').href = destination.href;
     location.replace(destination.href);
   </script>

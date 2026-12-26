@@ -34,6 +34,20 @@ async function run(){
         },async close(){this.readable=null;this.writable=null;}};
       }}});
     });
+    const legacy=new URL('index.html',base);
+    for(const board of ['waveshare_p4_knob','esp_mosaico']){
+      legacy.search=`?board=${board}&ref=guide`;legacy.hash='radio-tools';
+      await page.goto(legacy.href);
+      await page.waitForURL(url=>/\/captures(?:\.html)?$/.test(url.pathname));
+      assert.equal(new URL(page.url()).search,legacy.search);
+      assert.equal(new URL(page.url()).hash,'');
+      assert.equal(await page.locator('#capture-connect').isVisible(),true);
+    }
+    await page.goto(new URL('#studio',base).href);
+    await page.waitForFunction(()=>document.getElementById('firmware-workspace')?.hidden===false);
+    await page.evaluate(()=>{location.hash='radio-tools';});
+    await page.waitForURL(url=>/\/captures(?:\.html)?$/.test(url.pathname));
+    assert.equal(await page.locator('#capture-connect').isVisible(),true);
     await page.goto(new URL('captures.html',base).href);
     for(const [id,profile] of Object.entries(boardProfiles)){
       await page.evaluate(p=>Object.assign(window.captureFixture,{board:p.firmwareName,size:p.size,lite:!!p.lite}),profile);
@@ -71,7 +85,7 @@ async function run(){
     const commands=await page.evaluate(()=>window.captureFixture.commands);
     assert.ok(commands.every(c=>['badge info','recon files','recon get wifi-1234abcd.pcap'].includes(c)));
     assert.deepEqual(errors,[]);
-    console.log(`PASS ${Object.keys(boardProfiles).length} board identities, verified download bytes, Lite gating, corrupt file refusal, empty list, disconnect/cancel and mobile layout`);
+    console.log(`PASS legacy capture routes, ${Object.keys(boardProfiles).length} board identities, verified download bytes, Lite gating, corrupt file refusal, empty list, disconnect/cancel and mobile layout`);
   }finally{await browser.close();}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
