@@ -183,10 +183,10 @@ jobs:
               expected_commit = 'f34387e69605b8df69d25619a90f06e0ccb400f8' if board == 'waveshare_206' else os.environ['GITHUB_SHA']
               assert info.get('source_dirty') is False, f'{board}: package was built from a dirty source checkout'
               assert info.get('source_commit') == expected_commit, f'{board}: unexpected source commit {info.get("source_commit")}, expected {expected_commit}'
-              zips = list(folder.glob('*.zip'))
-              assert len(zips) == 1, f'{board}: expected one ZIP, found {len(zips)}'
+              package = folder / f'dragon-detector-{board}.zip'
+              assert package.is_file(), f'{board}: missing firmware ZIP {package.name}'
               target = out / f'dragon-detector-{board}-{version}.zip'
-              shutil.copyfile(zips[0], target)
+              shutil.copyfile(package, target)
               sums.append(f'{hashlib.sha256(target.read_bytes()).hexdigest()}  {target.name}')
           (out / 'SHA256SUMS.txt').write_text('\n'.join(sums) + '\n')
           print('\n'.join(sums))
