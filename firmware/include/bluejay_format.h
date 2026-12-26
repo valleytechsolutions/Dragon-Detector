@@ -26,27 +26,77 @@ inline void formatUtc(uint32_t epoch, char* out, size_t cap) {
                 d.year, d.month, d.day, d.hour, d.minute, d.second);
 }
 
+inline bool validUtc(const char* text) {
+  if (!text || std::strlen(text) != 20) return false;
+  for (unsigned i = 0; i < 20; ++i) {
+    const char separator = i == 4 || i == 7 ? '-' : i == 10 ? 'T' : i == 13 || i == 16 ? ':' : i == 19 ? 'Z' : 0;
+    if (separator ? text[i] != separator : text[i] < '0' || text[i] > '9') return false;
+  }
+  Calendar d;
+  return std::sscanf(text, "%4d-%2d-%2dT%2d:%2d:%2dZ", &d.year, &d.month, &d.day,
+                     &d.hour, &d.minute, &d.second) == 6 && validDate(d);
+}
+
+inline bool valid(const Sighting& s) {
+  return s.id && validUtc(s.utc) && std::isfinite(s.lat) && s.lat >= -90 && s.lat <= 90 &&
+         std::isfinite(s.lon) && s.lon >= -180 && s.lon <= 180 &&
+         (std::isfinite(s.alt_m) || std::isnan(s.alt_m)) &&
+         std::isfinite(s.hdop) && s.hdop >= 0 && s.sats <= 99;
+}
+
+inline bool unsignedField(const char* text, uint32_t& value, uint32_t maximum) {
+  value = 0;
+  if (!text || !*text) return false;
+  for (; *text; ++text) {
+    if (*text < '0' || *text > '9') return false;
+    const unsigned digit = unsigned(*text - '0');
+    if (digit > maximum || value > (maximum - digit) / 10) return false;
+    value = value * 10 + digit;
+  }
+  return true;
+}
+
 inline bool parseLine(const char* line, Sighting& s) {
   if (!line || !*line) return false;
-  unsigned long id = 0, sats = 0;
+  const char* comma = std::strchr(line, ',');
+  const char* lastComma = std::strrchr(line, ',');
+  if (!comma || !lastComma) return false;
+  uint32_t id = 0, sats = 0;
+  char idText[11]{};
+  const size_t idLength = size_t(comma - line);
+  if (!idLength || idLength >= sizeof(idText)) return false;
+  std::memcpy(idText, line, idLength);
+  char satsText[3]{};
+  size_t satsLength = std::strcspn(lastComma + 1, "\r\n");
+  if (!satsLength || satsLength >= sizeof(satsText)) return false;
+  std::memcpy(satsText, lastComma + 1, satsLength);
+  if (!unsignedField(idText, id, UINT32_MAX) || !id ||
+      !unsignedField(satsText, sats, 99)) return false;
   char utc[21]{};
   float alt = NAN, hdop = NAN;
   double lat = 0, lon = 0;
-  int n = std::sscanf(line, "%lu,%20[^,],%lf,%lf,%f,%f,%lu",
-                      &id, utc, &lat, &lon, &alt, &hdop, &sats);
-  if (n != 7 || !id || !utc[0]) return false;
-  s.id = uint32_t(id);
-  std::memcpy(s.utc, utc, sizeof(s.utc));
-  s.lat = lat;
-  s.lon = lon;
-  s.alt_m = alt;
-  s.hdop = hdop;
-  s.sats = uint32_t(sats);
+  int used = 0;
+  int n = std::sscanf(comma + 1, "%20[^,],%lf,%lf,%f,%f,%*u%n",
+                      utc, &lat, &lon, &alt, &hdop, &used);
+  if (n != 5 || !used) return false;
+  const char* tail = comma + 1 + used;
+  while (*tail == '\r' || *tail == '\n') ++tail;
+  if (*tail) return false;
+  Sighting candidate;
+  candidate.id = uint32_t(id);
+  std::memcpy(candidate.utc, utc, sizeof(candidate.utc));
+  candidate.lat = lat;
+  candidate.lon = lon;
+  candidate.alt_m = alt;
+  candidate.hdop = hdop;
+  candidate.sats = uint32_t(sats);
+  if (!valid(candidate)) return false;
+  s = candidate;
   return true;
 }
 
 inline size_t formatCsvLine(char* out, size_t cap, const Sighting& s) {
-  if (!out || cap < 48) return 0;
+  if (!out || cap < 48 || !valid(s)) return 0;
   int n = std::snprintf(out, cap, "%lu,%s,%.7f,%.7f,%.1f,%.2f,%lu\n",
                         (unsigned long)s.id, s.utc, s.lat, s.lon,
                         s.alt_m, s.hdop, (unsigned long)s.sats);
@@ -54,7 +104,7 @@ inline size_t formatCsvLine(char* out, size_t cap, const Sighting& s) {
 }
 
 inline size_t formatFeature(char* out, size_t cap, const Sighting& s, bool leadingComma) {
-  if (!out || cap < 96) return 0;
+  if (!out || cap < 96 || !valid(s)) return 0;
   int n = std::snprintf(
       out, cap,
       "%s{\"type\":\"Feature\",\"geometry\":{\"type\":\"Point\","
