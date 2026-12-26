@@ -18,6 +18,7 @@ STABLE_BOARDS = tuple(board for board in BOARDS if not board.endswith('_beta'))
 RELEASES = 'https://github.com/valleytechsolutions/Dragon-Detector/releases/download'
 MAX_ASSET_BYTES = 25 * 1024 * 1024  # Cloudflare Pages also serves the original ZIP.
 MAX_IMAGE_BYTES = 32 * 1024 * 1024  # Largest stable board's physical flash.
+MAX_SOURCE_ARCHIVE_BYTES = 1024 * 1024
 FILENAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*[A-Za-z0-9_-]')
 WINDOWS_DEVICES = {'CON', 'PRN', 'AUX', 'NUL'} | {
     f'{device}{number}' for device in ('COM', 'LPT') for number in range(1, 10)
@@ -57,16 +58,22 @@ def check_digest(data, expected, label):
         raise ValueError(f'SHA-256 mismatch for {label}')
 
 
-def archive_members(archive, label):
+def archive_members(archive, label, board=None):
     members = archive.infolist()
     names = [member.orig_filename for member in members]
+    # Required license source for the preserved 2.06 MP3 build. Keep it as one
+    # opaque file; its contents are never expanded into the staging directory.
+    source_archives = {'helix-mp3-source.zip'} if board == 'waveshare_206' else set()
     if len({name.casefold() for name in names}) != len(names):
         raise ValueError(f'Duplicate ZIP entry in {label}')
-    if any(not FILENAME.fullmatch(name) or name.lower().endswith('.zip')
+    if any(not FILENAME.fullmatch(name) or (name.lower().endswith('.zip') and name not in source_archives)
            or name.split('.', 1)[0].upper() in WINDOWS_DEVICES for name in names):
         raise ValueError(f'Expected flat board files in {label}')
     if any(member.file_size > MAX_IMAGE_BYTES for member in members):
         raise ValueError(f'Oversized ZIP entry in {label}')
+    if any(member.orig_filename in source_archives and not 0 < member.file_size <= MAX_SOURCE_ARCHIVE_BYTES
+           for member in members):
+        raise ValueError(f'Invalid source archive size in {label}')
     return set(names)
 
 
@@ -87,7 +94,7 @@ def check_manifest(archive, board, mode, version, checksums):
 def stage_board(data, digest, asset, board, version, destination):
     check_digest(data, digest, asset)
     with zipfile.ZipFile(BytesIO(data)) as archive:
-        entries = archive_members(archive, asset)
+        entries = archive_members(archive, asset, board)
         required = {'SHA256SUMS.txt', 'build-info.json', 'memory-budget.json', 'factory.json', 'update.json'}
         if not required <= entries:
             raise ValueError(f'Missing board files in {asset}: {sorted(required - entries)}')
@@ -130,9 +137,14 @@ def stage_release(version: str, destination: Path):
     tls_contexts = contexts()
     assets = {f'dragon-detector-{board}-{version}.zip': board for board in STABLE_BOARDS}
     checksums = read_checksums(fetch(f'{base}/SHA256SUMS.txt', 16 * 1024, tls_contexts), f'v{version}/SHA256SUMS.txt')
-    if checksums.keys() != assets.keys():
+    separate_assets = {
+        f'dragon-detector-{board}-{version}-beta.1.zip'
+        for board in ('guition_185_beta', 'waveshare_c5_169', 'esp_mosaico')
+    } | {f'dragon-detector-chain_captain-{version}-development.zip',
+         f'dragon-detector-waveshare_p4_knob-{version}.zip', 'BUILD-SOURCES.json'}
+    if not assets.keys() <= checksums.keys() or checksums.keys() - assets.keys() - separate_assets:
         missing = sorted(assets.keys() - checksums.keys())
-        unexpected = sorted(checksums.keys() - assets.keys())
+        unexpected = sorted(checksums.keys() - assets.keys() - separate_assets)
         raise ValueError(f'Wrong asset list in v{version}/SHA256SUMS.txt (missing: {missing}; unexpected: {unexpected})')
 
     for asset, board in assets.items():
