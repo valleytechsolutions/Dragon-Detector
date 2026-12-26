@@ -21,6 +21,7 @@ for name,expected in hashes.items():
 
 src=(root/'firmware/src/wardrive_upload.cpp').read_text()
 production='namespace {'+src.split('namespace {',1)[1].split('\nWardriveUploadSnapshot wardriveUploadSnapshot()',1)[0]
+start=src[src.index('bool wardriveUploadStart('):src.index('\nvoid wardriveUploadCancel(')]
 snapshot=(root/'firmware/include/wardrive_upload.h').read_text().split('struct WardriveUploadSnapshot',1)[1].split('#if',1)[0]
 source=r'''
 #include <algorithm>
@@ -47,6 +48,13 @@ unsigned pdMS_TO_TICKS(unsigned n){return n;} unsigned millis(){static unsigned 
 void* heap_caps_calloc(size_t n,size_t size,int){return calloc(n,size);} void* ps_calloc(size_t n,size_t size){return calloc(n,size);}
 size_t strlcpy(char* dst,const char* src,size_t cap){size_t n=strlen(src);if(cap){memcpy(dst,src,std::min(n,cap-1));dst[std::min(n,cap-1)]=0;}return n;}
 using String=std::string;
+bool wardriveOwned=false,bluejayOwned=false,reconOwned=false,reconSaving=false,bleOwned=false,captureEnabled=false,fox=false,radioEnabled=true;
+struct {bool running=false;} stopwatch;
+bool wardriveBusy(){return wardriveOwned;}bool bluejayBusy(){return bluejayOwned;}bool reconOwnsRadio(){return reconOwned;}
+bool reconStorageBusy(){return reconSaving;}bool bleLabOwnsRadio(){return bleOwned;}bool foxTransmit(){return fox;}
+unsigned joins=0,audioStops=0;std::string shown;
+uint32_t wallTime(){return 1793030400;}void audioStop(){++audioStops;}void uiShow(const char* page){shown=page;}
+bool networkConnect(int){++joins;return true;}bool networkConnectCredentials(const char*,const char*){++joins;return true;}
 constexpr const char* FILE_READ="r";constexpr const char* FILE_WRITE="w";
 std::map<std::string,std::string> disk;
 bool failOpenWrite=false,shortWrite=false,failFinalReceipt=false;unsigned renamed=0;
@@ -87,16 +95,23 @@ struct WardriveUploadSnapshot
 WardriveUploadSnapshot wardriveUploadSnapshot();
 ''' + production+r'''
 WardriveUploadSnapshot wardriveUploadSnapshot(){return snapshot;}
+''' + start+r'''
 int esp_http_client_write(FakeHttp* h,const char* data,int n){if(h->cancelWrite)cancelled=true;if(h->writeError)return -1;size_t count=std::min(size_t(n),h->writeChunk);h->written.append(data,count);return count;}
 bool line(Config& cfg,const std::string& text){std::vector<char> buf(text.begin(),text.end());buf.push_back(0);return configLine(cfg,buf.data());}
 const char* filename="wigle-abcd1234-0000.csv";
 const std::string csvPath="/dragon/wardrive/"+std::string(filename);
 const std::string receiptBase="/dragon/wardrive-uploads/"+std::string(filename);
 const std::string csv="WigleWifi-1.6,appRelease=test\nMAC,SSID,AuthMode,FirstSeen,Channel,Frequency,RSSI,CurrentLatitude,CurrentLongitude,AltitudeMeters,AccuracyMeters,RCOIs,MfgrId,Type\n02:00:00:00:00:01,\"synthetic test\",[ESS],2026-10-26 12:00:00,1,2412,-60,40.0,-75.0,2,0,,,WIFI\n";
-void reset(){disk.clear();disk[csvPath]=csv;httpTemplate=FakeHttp{};httpLast={};opens=renamed=0;shortWrite=failOpenWrite=failFinalReceipt=false;cancelled=workerDone=false;checkJobs=retryUnknown=false;service=Service::Wigle;snapshot={};}
+void reset(){disk.clear();disk[csvPath]=csv;httpTemplate=FakeHttp{};httpLast={};opens=renamed=joins=audioStops=0;shortWrite=failOpenWrite=failFinalReceipt=false;owned=false;cancelled=workerDone=false;checkJobs=retryUnknown=false;service=Service::Wigle;snapshot={};shown.clear();}
 Receipt saved(const char* suffix=".wigle"){Receipt r;assert(receipt(disk.at(receiptBase+suffix).c_str(),r));return r;}
 Reply parse(std::string body,int code=200){FakeHttp h;h.body=body;h.code=code;return response(&h);}
 int main(){
+ reset();disk[ConfigPath]="homeSsid=Test AP\nhomePsk=12345678\nwigleBasicToken=YWJjZGVmZ2g=\n";
+ for(bool* conflict:{&wardriveOwned,&bluejayOwned,&reconOwned,&reconSaving,&bleOwned,&captureEnabled,&stopwatch.running,&fox}){
+   *conflict=true;assert(!wardriveUploadStart(false,false,false)&&!owned&&!joins&&!audioStops&&shown.empty());*conflict=false;
+ }
+ assert(wardriveUploadStart(false,false,false)&&owned&&joins==1&&audioStops==1&&shown=="wardrive-upload");
+ assert(!wardriveUploadStart(false,false,false)&&joins==1);reset();
  Config cfg;assert(line(cfg,"# comment")&&line(cfg,"homeSsid=Test AP")&&line(cfg,"homePsk=12345678")&&networkConfigured(cfg));
  assert(!line(cfg,"homeSsid="+std::string(33,'x'))&&!line(cfg,"homePsk="+std::string(64,'x')));
  assert(line(cfg,"wigleBasicToken=YWJjZGVmZ2g=")&&line(cfg,"wdgwarsApiKey=abcdefgh12345678"));

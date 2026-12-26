@@ -48,12 +48,13 @@ using String=std::string;
 std::vector<std::string> labels;
 bool ready=false,owned=false,menuWardriveAvailable=false,toolsWardriveAvailable=false;
 bool wardriveAvailable(){return ready;}bool wardriveBusy(){return owned;}
+bool bluejayAvailable(){return ready;}bool bluejayOpen(){return ready;}
 struct {bool enabled=false;} config;
 auto gpsExternalConfig(){return config;}
 void* root=nullptr;void* body=nullptr;
 void button(void*,const char* s,int,int,int,int,int){labels.push_back(s);}
 void row(const char* title,const char*,unsigned,int){labels.push_back(title);}
-enum View {Modes,Tools,Wardrive,Uploads,GpsSetup,Confirm,BleTools,Library,Attacks,Recipes,Missions,Network,Csi,Portal,Statistics,Probes,Filters,Capture};
+enum View {Modes,Tools,Wardrive,Uploads,GpsSetup,Confirm,BleTools,Library,Attacks,Recipes,Missions,Network,Csi,Portal,Statistics,Probes,Filters,Capture,Bluejay};
 enum class AttackMode {IBeacon};AttackMode chosen;
 View requested=Modes;bool pageRequested=false;
 enum Page {Recon};unsigned navigations=0,starts=0;
@@ -71,6 +72,7 @@ void checkMenus(bool available){
  ready=menuWardriveAvailable=available;labels.clear();drawMain();
  assert(has("START WARDRIVE")==available&&has("Modes")&&has("BLE Lab"));
  labels.clear();drawTools();assert(has("GPS wardrive")==available&&has("GPS setup")&&has("Capture studio"));
+ assert(has("BlueJay")==available);
  assert(toolsWardriveAvailable==available);
 }
 int main(){
@@ -81,6 +83,7 @@ int main(){
  ready=true;clickStart();assert(requested==Wardrive&&starts==1&&navigations==2);
  ready=false;owned=true;reconPage("wardrive");assert(requested==Wardrive);
  owned=false;reconPage("gps-setup");assert(requested==GpsSetup);
+ reconPage("bluejay");assert(requested==Tools);ready=true;reconPage("bluejay");assert(requested==Bluejay);ready=false;
  // Redrawing for receiver hot-plug waits until every input has released.
  assert(gpsMenuInputReleased());Input touch,button;touch.next=&button;firstInput=&touch;
  assert(gpsMenuInputReleased());touch.proc.state=1;assert(!gpsMenuInputReleased());
