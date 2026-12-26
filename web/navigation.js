@@ -2,6 +2,12 @@ export function revealLocation(root=document, location=window.location) {
   const reveal=()=>{
     let id;
     try{id=decodeURIComponent(location.hash.slice(1));}catch{return;}
+    if(id==='radio-tools'){
+      const destination=new URL('captures.html',location.href);
+      destination.search=location.search;
+      location.replace(destination.href);
+      return;
+    }
     if(id==='detector'){
       id='install';
       window.history.replaceState(window.history.state,'','#install');

@@ -29,11 +29,24 @@ test('badge, theme, hardware and separate board links stay on the companion site
   }
 });
 test('old guide and file paths keep working without allowing an external redirect',()=>{
+  assert.equal(forward(host+'/Dragon-Detector/captures.html'),companion+'captures.html');
   assert.equal(forward(host+'/Dragon-Detector/guides/FLASHING.html#recovery'),companion+'guides/FLASHING.html#recovery');
   assert.equal(forward(host+'/Dragon-Detector/firmware/waveshare_p4_knob/factory.json'),companion+'firmware/waveshare_p4_knob/factory.json');
   assert.equal(new URL(forward(host+'/Dragon-Detector//example.com/?redirect=https://example.com')).origin,new URL(companion).origin);
   assert.equal(new URL(forward(host+'/Dragon-Detector/?redirect=https://example.com')).origin,new URL(release).origin);
   assert.ok(html.includes('<noscript><meta http-equiv="refresh" content="0;url='+release+'"></noscript>'));
+});
+
+test('legacy Radio tools bookmarks open saved capture downloads and preserve query parameters',()=>{
+  for(const path of ['/Dragon-Detector','/Dragon-Detector/','/Dragon-Detector/index.html']){
+    for(const hash of ['#radio-tools','#radio%2Dtools']){
+      assert.equal(forward(host+path+'?board=waveshare_p4_knob&ref=guide'+hash),companion+'captures.html?board=waveshare_p4_knob&ref=guide');
+    }
+  }
+  assert.equal(forward(host+'/Dragon-Detector/?redirect=https://example.com#radio-tools'),companion+'captures.html?redirect=https://example.com');
+  assert.equal(forward(host+'/Dragon-Detector/guides/GUI.html#radio-tools'),companion+'guides/GUI.html#radio-tools');
+  assert.equal(forward(host+'/Dragon-Detector/#radio-tools-extra'),companion+'#radio-tools-extra');
+  assert.equal(forward(host+'/Dragon-Detector/#%bad'),companion+'#%bad');
 });
 test('README exposes the release installer and both artwork editors',()=>{
   const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8');
