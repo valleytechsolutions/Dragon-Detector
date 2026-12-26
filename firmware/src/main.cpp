@@ -133,6 +133,9 @@ static uint32_t loopLastUs[6]{},loopMaxUs[6]{};
 static void command(const String& c){
   // USB drive mode (P4 Knob): its own commands, and no card commands while the PC has the card.
   if(usbDriveCommand(c))return;
+  if(bluejayBusy()&&c!="status"&&c!="scan status"&&c!="memory status"&&c!="loop diagnostics"&&c!="screen bluejay"&&c!="ui status"&&c!="touch status"&&c!="amoled status"&&!c.startsWith("bluejay ")){
+    Serial.println("BLUEJAY_BUSY close BlueJay first: bluejay close");return;
+  }
 #if BOARD_RADIO_AP_SURVEY_ONLY
   if(nodeBusy()&&!nodeAllowsCommand(c)){Serial.println("NODE_BUSY stop the node first: node stop");return;}
   if(c.startsWith("radio chip mode ")){
@@ -179,9 +182,6 @@ static void command(const String& c){
     Serial.println("WARDRIVE_BUSY stop wardriving and wait for SD save first");return;
   }
   if(bluejayCommand(c))return;
-  if(bluejayBusy()&&c!="status"&&c!="scan status"&&c!="memory status"&&c!="loop diagnostics"&&c!="screen bluejay"&&c!="ui status"&&c!="touch status"&&c!="amoled status"&&!c.startsWith("bluejay ")){
-    Serial.println("BLUEJAY_BUSY close BlueJay first: bluejay close");return;
-  }
 #ifdef BOARD_WAVESHARE_P4_KNOB
   if(c=="install layout"){printP4InstallLayout();return;}
 #endif

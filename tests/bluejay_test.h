@@ -35,4 +35,30 @@ static void bluejayTests(){
   assert(n&&feature[0]==','&&std::string(feature).find("alt_m")==std::string::npos);
   assert(std::string(Columns)=="id,utc,lat,lon,alt_m,hdop,sats");
   assert(std::string(Path)=="/dragon/bluejay/sightings.csv");
+
+  // Imported/damaged rows must not emit invalid JSON or wrap record IDs.
+  for(const char* invalid:{
+      "1,2026-10-19T12:35:19Z,nan,11,5,0.9,8",
+      "1,2026-10-19T12:35:19Z,48,inf,5,0.9,8",
+      "1,2026-10-19T12:35:19Z,91,11,5,0.9,8",
+      "1,2026-10-19T12:35:19Z,48,181,5,0.9,8",
+      "1,2026-10-19T12:35:19Z,48,11,inf,0.9,8",
+      "1,2026-10-19T12:35:19Z,48,11,5,nan,8",
+      "1,2026-10-19T12:35:19Z,48,11,5,-0.9,8",
+      "1,2026-02-30T12:35:19Z,48,11,5,0.9,8",
+      "1,bad\"utc,48,11,5,0.9,8",
+      "-1,2026-10-19T12:35:19Z,48,11,5,0.9,8",
+      "4294967297,2026-10-19T12:35:19Z,48,11,5,0.9,8",
+      "1,2026-10-19T12:35:19Z,48,11,5,0.9,100",
+      "1,2026-10-19T12:35:19Z,48,11,5,0.9,-1",
+      "1,2026-10-19T12:35:19Z,48,11,5,0.9,8,extra"}) {
+    const Sighting previous=s;
+    assert(!parseLine(invalid,s));
+    assert(s.id==previous.id&&s.lat==previous.lat&&s.lon==previous.lon);
+  }
+  assert(parseLine("2,2026-10-19T12:35:19Z,48,11,nan,0.9,8\r\n",s));
+  assert(std::isnan(s.alt_m)&&formatFeature(feature,sizeof(feature),s,false));
+  s.hdop=NAN;
+  assert(!formatFeature(feature,sizeof(feature),s,false));
+  assert(!formatCsvLine(row,sizeof(row),s));
 }
