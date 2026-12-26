@@ -2,7 +2,14 @@
 #include <stdint.h>
 #include <stddef.h>
 namespace dragon::gpsuart {
-#ifdef BOARD_WAVESHARE_185B
+#if defined(BOARD_AMOLED_216)
+// The 2.16 exposes UART RX on GPIO44. GPIO18 is KEY3, GPIO17 is
+// QMI_INT1 and GPIO16 is SYS_OUT, not the non-C 1.75 H2 expansion header.
+// https://docs.waveshare.com/ESP32-S3-Touch-AMOLED-2.16
+constexpr int Pins[]={44};
+constexpr unsigned HeaderPins[]={0};
+constexpr uint32_t ConfigTag=0x47500300u;
+#elif defined(BOARD_WAVESHARE_185B)
 // Dedicated four-pin UART connector. Leave the ESP32 TX pin unattached.
 constexpr int Pins[]={44};
 constexpr unsigned HeaderPins[]={0};

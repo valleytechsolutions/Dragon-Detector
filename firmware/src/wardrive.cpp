@@ -252,6 +252,8 @@ bool wardriveStart(){
   snprintf(header,sizeof(header),"WigleWifi-1.6,appRelease=" DRAGON_VERSION ",model=ESP32-S3-Touch-AMOLED-1.75-G,release=" DRAGON_VERSION ",device=DragonDetector,display=AMOLED,board=waveshare_175_gps,brand=Waveshare\n%s",dragon::wardrive::Columns);
 #elif defined(BOARD_WAVESHARE_185B)
   snprintf(header,sizeof(header),"WigleWifi-1.6,appRelease=" DRAGON_VERSION ",model=ESP32-S3-Touch-LCD-1.85B,release=" DRAGON_VERSION ",device=DragonDetector,display=LCD,board=waveshare_185b,brand=Waveshare\n%s",dragon::wardrive::Columns);
+#elif defined(BOARD_AMOLED_216)
+  snprintf(header,sizeof(header),"WigleWifi-1.6,appRelease=" DRAGON_VERSION ",model=ESP32-S3-Touch-AMOLED-2.16,release=" DRAGON_VERSION ",device=DragonDetector,display=AMOLED,board=waveshare_216,brand=Waveshare\n%s",dragon::wardrive::Columns);
 #else
   snprintf(header,sizeof(header),"WigleWifi-1.6,appRelease=" DRAGON_VERSION ",model=ESP32-S3-Touch-AMOLED-1.75,release=" DRAGON_VERSION ",device=DragonDetector,display=AMOLED,board=waveshare_175,brand=Waveshare\n%s",dragon::wardrive::Columns);
 #endif
@@ -326,7 +328,11 @@ bool wardriveCommand(const String& c){
   if(c=="gps external off"){auto value=gpsExternalConfig();value.enabled=false;Serial.println(gpsExternalConfigure(value)?"GPS_EXTERNAL_OK":"GPS_EXTERNAL_ERROR busy or save failed");return true;}
   if(c.startsWith("gps external on ")){
     int rx=-1;unsigned long baud=0;char tail;bool ok=sscanf(c.c_str(),"gps external on %d %lu %c",&rx,&baud,&tail)==2&&gpsExternalConfigure({true,rx,uint32_t(baud)});
+#if defined(BOARD_AMOLED_216) || defined(BOARD_WAVESHARE_185B)
+    Serial.println(ok?"GPS_EXTERNAL_OK":"GPS_EXTERNAL_ERROR allowed pin 44; baud 4800/9600/19200/38400/57600/115200; stop sessions first");return true;
+#else
     Serial.println(ok?"GPS_EXTERNAL_OK":"GPS_EXTERNAL_ERROR allowed pins 18/17/16/44; baud 4800/9600/19200/38400/57600/115200; stop sessions first");return true;
+#endif
   }
 #endif
   if(c=="gps reception"){
