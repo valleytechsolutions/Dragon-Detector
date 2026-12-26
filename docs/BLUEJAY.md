@@ -12,6 +12,9 @@ Available when the same GPS gate as wardrive is ready:
 
 - Waveshare AMOLED **1.75-G** (onboard LC76G)
 - Waveshare AMOLED **1.75** / LCD **1.85B** with external NMEA GPS enabled
+- Experimental Waveshare AMOLED **2.16** with external NMEA GPS enabled on
+  UART RX GPIO44; receiver acquisition and sighting logging still need physical
+  validation on this profile
 - Seeed Watcher with its GPS UART
 
 A FAT32 microSD card is required. Sightings are stored at

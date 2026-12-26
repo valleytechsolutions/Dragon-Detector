@@ -48,12 +48,16 @@ jobs:
       - run: python tools/test_network_clock.py --cxx g++
       - run: python tools/test_wardrive_radio.py --cxx g++
       - run: python tools/test_gps_uart.py --cxx g++
+      - run: python tools/test_gps_network.py --cxx g++
       - run: python tools/test_bluejay.py --cxx g++
       - run: python tools/test_optional_gps_ui.py --cxx g++
       - run: python tools/test_wardrive_session.py --cxx g++
       - run: python tools/test_sd_ui_gates.py --cxx g++
       - run: python tools/test_core.py --cxx g++
       - run: python tools/test_core.py --cxx g++ --sanitize
+      - run: python tools/test_usb_drive.py --cxx g++
+      - run: python tools/test_upload_policy.py --cxx g++
+      - run: python tools/test_wardrive_upload.py --cxx g++
       - run: python tools/test_badusb.py --cxx g++
       - run: python tools/test_badusb.py --cxx g++ --sanitize
       - run: python tools/test_nearby.py
@@ -63,6 +67,15 @@ jobs:
       - run: python tools/test_vlad_art.py
       - run: python tools/test_audio_levels.py --cxx g++
       - run: pip install pillow ziglang==0.14.1
+      - run: python tools/test_sd_resources.py
+      - run: python tools/test_sd_resource_loader.py
+      - run: python tools/test_wav.py --cxx g++
+      - run: python tools/test_watcher_input_lifecycle.py --cxx g++
+      - run: python tools/test_watcher_touch.py --cc gcc
+      - run: python tools/test_watcher_rotary_ui.py
+      - run: python tools/test_waveshare185b_flush.py --cxx g++
+      - run: python tools/test_waveshare185b_pointer.py
+      - run: python tools/test_m5dial_menu.py
       - run: python tools/render_node_screen.py
       - run: python tools/render_waveshare206.py
       - run: python tools/test_clock_navigation.py --native .work/node-render/native
@@ -107,6 +120,9 @@ jobs:
           PY
       - run: python tools/build_release.py --board ${{ matrix.board }}
       - run: node tools/check_web_manifests.mjs ${{ matrix.board }}
+      - name: Check Dial package and corruption rejection
+        if: matrix.board == 'm5dial'
+        run: python tools/test_m5dial_package.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: dragon-detector-${{ matrix.board }}

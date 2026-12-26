@@ -22,6 +22,7 @@ allocate_start = wearable.index('  auto* driver=lv_disp_get_default()->driver;',
 allocate_rotation = wearable[allocate_start:wearable.index('  if(rotationBuffer)', allocate_start)]
 source = r'''
 #define BOARD_WAVESHARE_185B
+#include "board_pins.h"
 #include "wearable.h"
 #include <algorithm>
 #include <cassert>
@@ -40,7 +41,7 @@ struct lv_disp_t {lv_disp_drv_t* driver=&displayDriver;} testDisplay;
 lv_disp_t* lv_disp_get_default() {return &testDisplay;}
 struct lv_area_t {int x1,y1,x2,y2;};
 #define IRAM_ATTR
-constexpr int SCREEN_RES=360, ESP_OK=0;
+constexpr int ESP_OK=0;
 size_t dmaTilePixels=360*40;
 std::vector<uint16_t> tile(dmaTilePixels), panel(360*360);
 lv_color_t* dmaTile=tile.data();
