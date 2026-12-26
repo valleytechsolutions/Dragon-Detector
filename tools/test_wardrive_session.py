@@ -41,6 +41,8 @@ size_t strlcpy(char* out,const char* in,size_t size){size_t n=strlen(in);if(size
 void* ps_calloc(size_t n,size_t size){return calloc(n,size);}
 struct {bool running=false;} stopwatch;
 bool standby=false,radioEnabled=true,otherRadio=false,storageBusy=false,captureEnabled=false,fox=false;
+bool bluejayOwned=false,nodeOwned=false;
+bool bluejayBusy(){return bluejayOwned;}bool nodeBusy(){return nodeOwned;}
 bool radioStandby(){return standby;}bool bleLabOwnsRadio(){return otherRadio;}
 bool reconOwnsRadio(){return otherRadio;}bool reconStorageBusy(){return storageBusy;}
 bool missionActive(){return false;}bool recipeActive(){return false;}bool foxTransmit(){return fox;}
@@ -73,14 +75,14 @@ for name in ['const dragon::wardrive::Fix& recordingFix(', 'bool located(', 'boo
 source += r'''
 // The actual dashboard exit controller must wait for writer finalization.
 using String=std::string;
-enum View {Modes,Tools,Wardrive,Running,Capture,Statistics,Portal,Csi,Network,Missions,Recipes,Uploads,GpsSetup};
+enum View {Modes,Tools,Wardrive,Running,Capture,Statistics,Portal,Csi,Network,Missions,Recipes,Uploads,GpsSetup,Bluejay};
 bool toolsWardriveAvailable=false,inputReleased=true;bool gpsMenuInputReleased(){return inputReleased;}
 bool wardriveExitRequested=false,redraw=false,pageRequested=false;void* root=(void*)1;
 View view=Modes,requested=Modes;uint32_t updated=0;unsigned menuReturns=0,errorDraws=0;
 void change(View next){view=next;redraw=true;}
 void reconPage(const String&){requested=Wardrive;pageRequested=true;}
 void uiShow(const char* name){assert(std::string(name)=="menu");++menuReturns;}
-void draw(){++errorDraws;redraw=false;}void updateWardrive(){}void updateStatus(){}void updateUploads(){}void updateGpsSetup(){}
+void draw(){++errorDraws;redraw=false;}void updateWardrive(){}void updateStatus(){}void updateUploads(){}void updateGpsSetup(){}void updateBluejay(){}
 ''' + function(ui, 'void reconEndWardrive(') + '\n' + function(ui, 'void reconViewLoop(')
 source += r'''
 void fix(){gps.fix.position=true;gps.fix.quality=1;gps.fix.epoch=1793030400;
@@ -89,7 +91,7 @@ int main(){
  assert(wardriveSnapshot().elapsedMs==0);
  driveLog.missing=true;assert(!wardriveStart()&&!wardriveBusy()&&transitions.empty());
  driveLog.missing=false;stopwatch.running=true;assert(!wardriveStart());stopwatch.running=false;
- for(bool* conflict:{&standby,&otherRadio,&storageBusy,&captureEnabled,&fox}){*conflict=true;assert(!wardriveStart());*conflict=false;}
+ for(bool* conflict:{&standby,&otherRadio,&storageBusy,&captureEnabled,&fox,&bluejayOwned,&nodeOwned}){*conflict=true;assert(!wardriveStart());*conflict=false;}
  radioEnabled=false;assert(!wardriveStart());radioEnabled=true;
  assert(wardriveStart()&&wardriveActive()&&wardriveBusy()&&audioStops==1&&transitions.back());
  assert(!wardriveStart()&&audioStops==1);
