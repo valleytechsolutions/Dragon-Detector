@@ -187,6 +187,8 @@ void drawGpsSetup(){
   btn(root,c.enabled?"EXTERNAL GPS: ON":"EXTERNAL GPS: OFF",83,91,300,44,82);
 #ifdef BOARD_WAVESHARE_185B
   centered("UART RX GPIO44 / fixed connector",154,350,font16());
+#elif defined(BOARD_AMOLED_216)
+  centered("UART RX GPIO44 / UART pads",154,350,font16());
 #else
   snprintf(line,sizeof(line),"RX GPIO%d / header pin %u",c.rx,dragon::gpsuart::headerPin(c.rx));btn(root,line,83,145,300,44,83);
 #endif
