@@ -1,5 +1,12 @@
 # Changes
 
+## 0.14.16
+
+- Add BlueJay GPS sighting logs on supported GPS/SD profiles, with checked CSV and GeoJSON export, fresh-fix checks, and session ownership handling.
+- Preserve existing BlueJay logs when writes or clearing fail, and report incomplete exports instead of marking them successful.
+- Add an installable experimental Waveshare ESP32-S3-Touch-AMOLED-2.16 profile, with its own board identity, square display layout, and GPIO44 external GPS configuration.
+- Restore old Radio Tools bookmarks to the capture downloader, including links that retain a P4 or Mosaico board selection.
+
 ## 0.14.15
 
 - Fix automatic Wi-Fi clock recovery timing and AMOLED 1.75C network initialization headroom.

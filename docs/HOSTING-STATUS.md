@@ -1,6 +1,6 @@
 # Installation and hosting status
 
-Updated December 20, 2026. Current firmware release: **0.14.15**.
+Current firmware release: **0.14.16**. See the [release notes](RELEASE-0.14.16.md).
 
 ## Official release flasher
 
@@ -48,7 +48,7 @@ The installer checks physical flash capacity before writing. A capacity match
 does not identify the display or wiring: boards with equal flash sizes still
 need the correct selection.
 
-[Installation and recovery](FLASHING.md) · [Clock setup](CLOCK-SETUP.md) · [Custom theme guide](CUSTOM-THEME.md) · [Release notes](RELEASE-0.14.15.md)
+[Installation and recovery](FLASHING.md) · [Clock setup](CLOCK-SETUP.md) · [Custom theme guide](CUSTOM-THEME.md) · [Release notes](RELEASE-0.14.16.md)
 
 ## Release updates
 
