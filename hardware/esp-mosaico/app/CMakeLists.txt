@@ -41,6 +41,31 @@ foreach(component IN LISTS mosaico_components)
     endif()
 endforeach()
 
+# Local dependency directories can be junctions to an existing checkout. The
+# compiler records the resolved source path, so cover that path as well.
+foreach(dependency arduino-esp32 arduino-lib-builder esp-mosaico-bsp esp-nimble-cpp)
+    file(REAL_PATH "${DRAGON_ROOT}/.work/${dependency}" dependency_dir)
+    foreach(component IN LISTS mosaico_components)
+        idf_component_get_property(component_dir ${component} COMPONENT_DIR)
+        file(REAL_PATH "${component_dir}" resolved_component_dir)
+        cmake_path(IS_PREFIX dependency_dir "${resolved_component_dir}" NORMALIZE from_dependency)
+        if(from_dependency)
+            idf_component_get_property(component_lib ${component} COMPONENT_LIB)
+            if(TARGET ${component_lib})
+                get_target_property(component_type ${component_lib} TYPE)
+                get_target_property(component_imported ${component_lib} IMPORTED)
+                if(NOT component_imported AND NOT component_type STREQUAL "INTERFACE_LIBRARY")
+                    target_compile_options(${component_lib} PRIVATE
+                        "-fmacro-prefix-map=${dependency_dir}=dependencies/${dependency}"
+                        "-ffile-prefix-map=${dependency_dir}=dependencies/${dependency}"
+                        "-fmacro-prefix-map=/${dependency_dir}=dependencies/${dependency}"
+                        "-ffile-prefix-map=/${dependency_dir}=dependencies/${dependency}")
+                endif()
+            endif()
+        endif()
+    endforeach()
+endforeach()
+
 # Fresh installs initialize only the NOR file partition. NAND is separate and
 # must never be formatted automatically after a failed mount.
 set(littlefs_py_venv "${CMAKE_BINARY_DIR}/littlefs_py_venv")
