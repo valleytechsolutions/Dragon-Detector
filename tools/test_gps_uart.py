@@ -45,7 +45,11 @@ void inject(const std::string& body){uint8_t sum=0;for(char c:body)sum^=c;char t
 void fix(unsigned second){char line[160];snprintf(line,sizeof(line),"GNRMC,1235%02u,A,4807.038,N,01131.000,E,0,0,261026,,,A",second);inject(line);snprintf(line,sizeof(line),"GNGGA,1235%02u,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,",second);inject(line);gpsLoop();}
 int main(){using namespace dragon::gpsuart;
  Config c;assert(!c.enabled&&c.rx==Pins[0]&&c.baud==9600);
-#ifdef BOARD_WAVESHARE_185B
+#if defined(BOARD_AMOLED_216)
+ assert(PinCount==1&&c.rx==44&&headerPin(44)==0);
+ assert(!valid({true,18,9600})&&!valid({true,17,9600})&&!valid({true,16,9600}));
+ assert(!decode(0x47500101,c)&&!decode(0x47500201,c));
+#elif defined(BOARD_WAVESHARE_185B)
  assert(PinCount==1&&c.rx==44&&!decode(0x47500101,c));
 #else
  assert(PinCount==4&&headerPin(18)==7&&!decode(0x47500201,c));
@@ -106,7 +110,8 @@ int main(){using namespace dragon::gpsuart;
  puts("PASS optional GPS default-off, pin/baud allowlist, atomic settings, receive-only UART, validated cold GSV, strict located rows, freshness, bounded reads, overflow, errors, disable/restart and rollover");
 }
 '''
-for profile, flags in [('waveshare_175',[]),('waveshare_185b',['-DBOARD_WAVESHARE_185B'])]:
+for profile, flags in [('waveshare_175',[]),('waveshare_185b',['-DBOARD_WAVESHARE_185B']),
+                       ('waveshare_216',['-DBOARD_AMOLED_175','-DBOARD_AMOLED_216'])]:
     cpp=work/('gps_uart_'+profile+'.cpp');exe=work/('gps_uart_'+profile+'.exe');cpp.write_text(source)
     subprocess.run(compiler+['-UNDEBUG','-std=c++17','-O1','-Ifirmware/include']+flags+[str(cpp),'-o',str(exe)],cwd=root,check=True)
     subprocess.run([str(exe)],check=True)
