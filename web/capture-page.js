@@ -1,5 +1,5 @@
-import {BadgeSerial} from './serial.js?v=0.14.15';
-import {connectCaptureDevice,listCaptures,downloadCapture} from './capture-downloads.js?v=0.14.15';
+import {BadgeSerial} from './serial.js?v=0.14.16';
+import {connectCaptureDevice,listCaptures,downloadCapture} from './capture-downloads.js?v=0.14.16';
 const $=id=>document.getElementById(id);
 let link=null,busy=false,files=[],removeDisconnect=()=>{};
 const supported=!!navigator.serial&&window.isSecureContext;
