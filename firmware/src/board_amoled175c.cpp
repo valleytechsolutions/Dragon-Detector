@@ -146,7 +146,14 @@ void scr_lvgl_init(){
 #ifndef BOARD_WAVESHARE_206
   touch.setPins(TP_RESET,TP_INT);
   touchReady=touch.begin(Wire,TP_I2C_ADDR,IIC_SDA,IIC_SCL);
-  if(touchReady){touch.setMaxCoordinates(SCREEN_RES,SCREEN_RES);touch.setMirrorXY(true,true);pinMode(TP_INT,INPUT_PULLUP);attachInterrupt(digitalPinToInterrupt(TP_INT),onTouch,FALLING);Serial.printf("TOUCH: %s ready\n",touch.getModelName());}
+  if(touchReady){touch.setMaxCoordinates(SCREEN_RES,SCREEN_RES);
+#ifdef BOARD_AMOLED_216
+  // Bench test on the 2.16 showed both axes inverted with the 1.75 mirroring, so it needs none.
+  touch.setMirrorXY(false,false);
+#else
+  touch.setMirrorXY(true,true);
+#endif
+  pinMode(TP_INT,INPUT_PULLUP);attachInterrupt(digitalPinToInterrupt(TP_INT),onTouch,FALLING);Serial.printf("TOUCH: %s ready\n",touch.getModelName());}
   else Serial.println("TOUCH: CST9217 not found; side buttons remain available");
 
 #else
