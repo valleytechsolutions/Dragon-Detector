@@ -102,7 +102,7 @@ int mbedtls_sha256(const unsigned char* input,size_t n,unsigned char* output,int
 
 // What the session stops, refuses for, or shows.
 namespace sim {
-bool sdRecording=false,sdClosing=false,ramRecording=false,labOwned=false,labClosing=false,beeper=false,wardrive=false,upload=false,fox=false;
+bool sdRecording=false,sdClosing=false,ramRecording=false,labOwned=false,labClosing=false,beeper=false,wardrive=false,upload=false,bluejay=false,fox=false;
 int reconStops=0,labStops=0,recipeStops=0;
 }
 struct StopwatchStub {bool running=false;} stopwatch;
@@ -120,6 +120,7 @@ bool bleLabOwnsRadio(){return sim::labOwned;}
 void bleLabStop(){++sim::labStops;sim::beeper=false;if(sim::labOwned)sim::labClosing=true;}
 bool wardriveBusy(){return sim::wardrive;}
 bool wardriveUploadBusy(){return sim::upload;}
+bool bluejayBusy(){return sim::bluejay;}
 
 #include "../firmware/src/node_mode.cpp"
 
@@ -298,7 +299,8 @@ static void testStartRules(){
   assert(has(run("node jcmk"),"NODE_ERROR Stop the stopwatch first"));assert(sim::labStops==0&&sim::reconStops==0&&sim::beeper);
   stopwatch.running=false;sim::wardrive=true;assert(has(run("node jcmk"),"NODE_ERROR Finish the GPS wardrive first"));
   sim::wardrive=false;sim::upload=true;assert(has(run("node jcmk"),"NODE_ERROR Wait for the upload to finish"));
-  sim::upload=false;assert(sim::labStops==0&&sim::reconStops==0);
+  sim::upload=false;sim::bluejay=true;assert(has(run("node jcmk"),"NODE_ERROR Close BlueJay first"));
+  sim::bluejay=false;assert(sim::labStops==0&&sim::reconStops==0);
   // A repeating beeper between attempts does not own the radio; it is stopped anyway.
   assert(has(run("node jcmk"),"NODE_OK jcmk"));assert(!sim::beeper&&sim::labStops==1);run("node stop");
   // BLE Lab holding the radio is asked to stop, and the start waits for it.
