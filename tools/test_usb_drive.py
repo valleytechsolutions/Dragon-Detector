@@ -61,7 +61,8 @@ bool setCapture(bool);void uiNotify(const char*,const char*,const void*,bool);
 bool nodeBusy();bool wardriveBusy();bool wardriveUploadBusy();bool bluejayBusy();void bleLabStop();void recipeStop();void missionStop();void reconStop();
 bool reconStorageBusy();bool reconRecording();bool bleLabOwnsRadio();void sdResourcesBegin();
 bool missionActive();
-inline size_t strlcpy(char* dst,const char* src,size_t n){size_t len=strlen(src);if(n){size_t copy=std::min(len,n-1);memcpy(dst,src,copy);dst[copy]=0;}return len;}
+inline size_t mockStrlcpy(char* dst,const char* src,size_t n){size_t len=strlen(src);if(n){size_t copy=std::min(len,n-1);memcpy(dst,src,copy);dst[copy]=0;}return len;}
+#define strlcpy mockStrlcpy
 '''
 (work/'mock/Arduino.h').write_text(mock)
 for name in ['app.h','ble_lab.h','recon.h','recipes.h','missions.h','node_mode.h','wardrive.h','wardrive_upload.h','bluejay.h','sd_resources.h','voice_recorder.h',
