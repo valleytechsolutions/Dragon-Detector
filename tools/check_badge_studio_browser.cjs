@@ -26,7 +26,7 @@ async function run() {
                 return;
               }
               const cmd=new TextDecoder().decode(data).trim();device.commands.push(cmd);
-              if(cmd==='badge info')reply('BADGE_INFO 0.14.9 '+device.size+' '+device.storage+' '+device.board);
+              if(cmd==='badge info')reply('BADGE_INFO 0.14.16 '+device.size+' '+device.storage+' '+device.board);
               else if(cmd.startsWith('badge upload ')){expected=Number(cmd.split(' ')[2]);received=0;payload=new Uint8Array(expected);reply('BADGE_READY');}
               else if(cmd.startsWith('time '))reply('TIME_OK');
               else if(cmd.startsWith('clock offset ')){device.offset=Number(cmd.split(' ')[2]);reply('CLOCK_OK');}
@@ -88,6 +88,20 @@ async function run() {
     await page.click('#firmware-tab');
     await page.click('#disconnect');
     console.log('PASS 410 x 502 preview, PNG and exact rectangular badge bytes over simulated USB');
+    await page.evaluate(board=>Object.assign(testDevice,{board,size:480}),boardProfiles.waveshare_216.firmwareName);
+    await page.click('#connect');await page.waitForFunction(()=>!document.querySelector('#upload').disabled);
+    assert.deepEqual(await page.locator('#preview').evaluate(c=>[c.width,c.height,c.style.borderRadius]),[480,480,'12px']);
+    assert.equal(await page.locator('#fill').textContent(),'Fill screen');
+    const square=await page.locator('#preview').evaluate(c=>Array.from(c.getContext('2d').getImageData(0,0,480,480).data));
+    await page.click('#upload');await page.waitForFunction(()=>document.querySelector('#studio-status').textContent.includes('Saved and displayed'));
+    assert.deepEqual(new Uint8Array(await page.evaluate(()=>Array.from(testDevice.badge))),encodeBadge(square,480));
+    const squareDownload=page.waitForEvent('download');await page.click('#download-badge');
+    const squarePng=await fs.readFile(await (await squareDownload).path());
+    const corners=await page.evaluate(async bytes=>{const image=await createImageBitmap(new Blob([new Uint8Array(bytes)],{type:'image/png'}));const c=document.createElement('canvas');c.width=c.height=480;const g=c.getContext('2d');g.drawImage(image,0,0);return [[0,0],[479,0],[0,479],[479,479]].map(([x,y])=>g.getImageData(x,y,1,1).data[3]);},Array.from(squarePng));
+    assert.deepEqual(corners,[255,255,255,255]);
+    await page.locator('.studio').screenshot({path:'.work/waveshare216-badge-studio.png'});
+    await page.click('#disconnect');
+    console.log('PASS 480 x 480 square preview, opaque PNG corners and exact badge bytes over simulated USB');
     await page.evaluate(()=>testDevice.storage='NO_STORAGE');await page.click('#connect');
     await page.waitForFunction(()=>document.querySelector('#studio-status').textContent.includes('mount its badge storage'));
     assert.equal(await page.locator('#download-badge').isEnabled(),true);

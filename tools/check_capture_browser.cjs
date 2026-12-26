@@ -23,7 +23,7 @@ async function run(){
           const reply=value=>controller.enqueue(new TextEncoder().encode(value+'\n'));
           this.writable=new WritableStream({write(data){
             const command=new TextDecoder().decode(data).trim();fixture.commands.push(command);
-            if(command==='badge info')reply(`BADGE_INFO 0.14.14 ${fixture.size} ${fixture.lite?'LITE':'READY'} ${fixture.board}`);
+            if(command==='badge info')reply(`BADGE_INFO ${fixture.version||'0.14.16'} ${fixture.size} ${fixture.lite?'LITE':'READY'} ${fixture.board}`);
             else if(command==='recon files'){
               if(!fixture.empty){reply('RECON_SAVED wifi-1234abcd.pcap 4');reply('RECON_SAVED ble-1234abcd.csv 0');reply('RECON_SAVED wigle-1234abcd.csv 67108865');}
               reply('RECON_OK');

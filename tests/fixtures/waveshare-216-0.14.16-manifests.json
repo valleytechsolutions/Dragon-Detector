@@ -1,0 +1,80 @@
+{
+  "factory": {
+    "name": "Dragon Detector — Waveshare ESP32-S3-Touch-AMOLED-2.16 (factory)",
+    "version": "0.14.16",
+    "new_install_prompt_erase": true,
+    "new_install_improv_wait_time": 0,
+    "builds": [
+      {
+        "chipFamily": "ESP32-S3",
+        "parts": [
+          {
+            "path": "bootloader.bin",
+            "offset": 0
+          },
+          {
+            "path": "partitions.bin",
+            "offset": 32768
+          },
+          {
+            "path": "boot_app0.bin",
+            "offset": 57344
+          },
+          {
+            "path": "firmware.bin",
+            "offset": 65536
+          },
+          {
+            "path": "littlefs.bin",
+            "offset": 8454144
+          }
+        ]
+      }
+    ],
+    "sdResources": {
+      "schema": 1,
+      "required": false,
+      "path": "resources/dragon-resources-v1-20261023.zip",
+      "placement": "/dragon/resources/vendors.ddr"
+    },
+    "release_channel": "experimental",
+    "hardware_validation": "release-hardware-unverified"
+  },
+  "update": {
+    "name": "Dragon Detector — Waveshare ESP32-S3-Touch-AMOLED-2.16 (update)",
+    "version": "0.14.16",
+    "new_install_prompt_erase": true,
+    "new_install_improv_wait_time": 0,
+    "builds": [
+      {
+        "chipFamily": "ESP32-S3",
+        "parts": [
+          {
+            "path": "bootloader.bin",
+            "offset": 0
+          },
+          {
+            "path": "partitions.bin",
+            "offset": 32768
+          },
+          {
+            "path": "boot_app0.bin",
+            "offset": 57344
+          },
+          {
+            "path": "firmware.bin",
+            "offset": 65536
+          }
+        ]
+      }
+    ],
+    "sdResources": {
+      "schema": 1,
+      "required": false,
+      "path": "resources/dragon-resources-v1-20261023.zip",
+      "placement": "/dragon/resources/vendors.ddr"
+    },
+    "release_channel": "experimental",
+    "hardware_validation": "release-hardware-unverified"
+  }
+}

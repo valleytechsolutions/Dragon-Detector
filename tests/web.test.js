@@ -265,6 +265,7 @@ test('flasher rejects wrong boards, partitions, remote paths and destructive upd
   const parts=[{path:'bootloader.bin',offset:0},{path:'partitions.bin',offset:0x8000},{path:'boot_app0.bin',offset:0xe000},{path:'firmware.bin',offset:0x10000}];
   if(mode==='factory')parts.push({path:'littlefs.bin',offset:p.filesystemOffset});
   const good={name:`Dragon Detector — ${p.firmwareName} (${mode})`,version:p.minVersion||'0.9.4',new_install_prompt_erase:!!p.minVersion||mode==='factory',...(p.minVersion?{new_install_improv_wait_time:0}:{}),builds:[{chipFamily:'ESP32-S3',parts}]};
+  if(p.releaseChannel==='experimental')Object.assign(good,{release_channel:'experimental',hardware_validation:p.hardwareValidation});
   if(p.releaseChannel==='beta')Object.assign(good,{release_channel:'beta',beta_iteration:p.betaIteration,hardware_validation:'physically-unverified'});
   assert.equal(validateManifest(good,board,mode),good);
   if(board==='waveshare_lite'){const old=structuredClone(good);old.version='0.9.3';assert.throws(()=>validateManifest(old,board,mode),/0.9.4/);}

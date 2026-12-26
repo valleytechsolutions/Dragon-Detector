@@ -29,6 +29,7 @@ jobs:
         with:
           python-version: '3.12'
       - run: node --test tests/*.test.js
+      - run: python tools/test_waveshare216_release.py
       - run: python tools/test_flash_budget.py
       - run: python tools/test_amoled175.py --cxx g++
       - run: python tools/test_amoled175c_controls.py --cxx g++
@@ -71,9 +72,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [waveshare_206, waveshare_143c, waveshare_185b, watcher, m5dial, lilygo_175, spotpear, waveshare, stopwatch, xiao_round, waveshare_lite, waveshare_175, waveshare_175_gps, elecrow_21]
+        board: [waveshare_216, waveshare_206, waveshare_143c, waveshare_185b, watcher, m5dial, lilygo_175, spotpear, waveshare, stopwatch, xiao_round, waveshare_lite, waveshare_175, waveshare_175_gps, elecrow_21]
+        include:
+          - board: waveshare_206
+            # Preserve the validated full-panel 2.06 port.
+            source_ref: f34387e69605b8df69d25619a90f06e0ccb400f8
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ matrix.source_ref || github.sha }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
@@ -105,23 +112,8 @@ jobs:
           name: dragon-detector-${{ matrix.board }}
           path: web/firmware/${{ matrix.board }}
           if-no-files-found: error
-  # Build the experimental profile without adding it to stable release packages
-  # or the public flasher until its complete installation path is reviewed.
-  build-experimental:
-    needs: [test, secrets]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        with:
-          python-version: '3.12'
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
-        with:
-          path: ~/.platformio
-          key: pio-${{ runner.os }}-waveshare_216-${{ hashFiles('platformio.ini') }}
-      - run: pip install platformio==6.2.0
-      - run: python -m platformio run -e waveshare_216
-  # Publishes a GitHub release for each new DRAGON_VERSION that reaches main.
+  # Prepares a draft release. Native board assets and their provenance are
+  # verified before the complete release is published.
   # Runs only after every board built and passed; an existing release is never
   # replaced, so re-runs and later commits on the same version do nothing.
   release:
@@ -166,12 +158,15 @@ jobs:
           dist, out = pathlib.Path('dist'), pathlib.Path('release')
           out.mkdir()
           folders = sorted(p for p in dist.iterdir() if p.is_dir())
-          assert len(folders) == 14, f'expected 14 board packages, found {len(folders)}'
+          assert len(folders) == 15, f'expected 15 board packages, found {len(folders)}'
           sums = []
           for folder in folders:
               board = folder.name.removeprefix('dragon-detector-')
               info = json.loads((folder / 'build-info.json').read_text())
               assert info.get('version') == version, f'{board}: package version {info.get("version")}, expected {version}'
+              expected_commit = 'f34387e69605b8df69d25619a90f06e0ccb400f8' if board == 'waveshare_206' else os.environ['GITHUB_SHA']
+              assert info.get('source_dirty') is False, f'{board}: package was built from a dirty source checkout'
+              assert info.get('source_commit') == expected_commit, f'{board}: unexpected source commit {info.get("source_commit")}, expected {expected_commit}'
               zips = list(folder.glob('*.zip'))
               assert len(zips) == 1, f'{board}: expected one ZIP, found {len(zips)}'
               target = out / f'dragon-detector-{board}-{version}.zip'
@@ -180,13 +175,13 @@ jobs:
           (out / 'SHA256SUMS.txt').write_text('\n'.join(sums) + '\n')
           print('\n'.join(sums))
           PY
-      - name: Publish release
+      - name: Create draft release
         if: steps.version.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          gh release create "v$VERSION" release/* \
+          gh release create "v$VERSION" release/* --draft \
             --target "$GITHUB_SHA" \
             --title "Dragon Detector $VERSION" \
             --notes-file "docs/RELEASE-$VERSION.md"

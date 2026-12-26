@@ -8,7 +8,7 @@ import {crc32} from '../web/ble-lab.js';
 test('capture connection recognizes full profiles without reading radar preferences',async()=>{
   for(const [id,profile] of Object.entries(boardProfiles)){
     const writes=[];
-    const link={async write(c){writes.push(c);},async wait(){return `BADGE_INFO 0.14.14 ${profile.size} ${profile.lite?'LITE':'READY'} ${profile.firmwareName}`;}};
+    const link={async write(c){writes.push(c);},async wait(){return `BADGE_INFO 0.14.16 ${profile.size} ${profile.lite?'LITE':'READY'} ${profile.firmwareName}`;}};
     if(profile.lite)await assert.rejects(connectCaptureDevice(link),/does not provide/);
     else assert.equal((await connectCaptureDevice(link)).profile,id);
     assert.deepEqual(writes,['badge info']);
