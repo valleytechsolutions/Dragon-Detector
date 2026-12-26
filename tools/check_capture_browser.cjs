@@ -35,12 +35,14 @@ async function run(){
       }}});
     });
     const legacy=new URL('index.html',base);
-    legacy.search='?board=waveshare_p4_knob&ref=guide';legacy.hash='radio-tools';
-    await page.goto(legacy.href);
-    await page.waitForURL(url=>/\/captures(?:\.html)?$/.test(url.pathname));
-    assert.equal(new URL(page.url()).search,legacy.search);
-    assert.equal(new URL(page.url()).hash,'');
-    assert.equal(await page.locator('#capture-connect').isVisible(),true);
+    for(const board of ['waveshare_p4_knob','esp_mosaico']){
+      legacy.search=`?board=${board}&ref=guide`;legacy.hash='radio-tools';
+      await page.goto(legacy.href);
+      await page.waitForURL(url=>/\/captures(?:\.html)?$/.test(url.pathname));
+      assert.equal(new URL(page.url()).search,legacy.search);
+      assert.equal(new URL(page.url()).hash,'');
+      assert.equal(await page.locator('#capture-connect').isVisible(),true);
+    }
     await page.goto(new URL('#studio',base).href);
     await page.waitForFunction(()=>document.getElementById('firmware-workspace')?.hidden===false);
     await page.evaluate(()=>{location.hash='radio-tools';});

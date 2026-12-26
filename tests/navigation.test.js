@@ -5,9 +5,10 @@ import {runInNewContext} from 'node:vm';
 
 const source=readFileSync(new URL('../web/navigation.js',import.meta.url),'utf8').replace('export function','function');
 
-function fixture(input,{loading=false}={}){
-  const location=new URL(input),replaced=[],scrolled=[],events=new Map(),domEvents=new Map();
+function fixture(input,{loading=false,deferMicrotasks=false}={}){
+  const location=new URL(input),replaced=[],scrolled=[],events=new Map(),domEvents=new Map(),microtasks=[];
   location.replace=value=>replaced.push(value);
+  location.assign=value=>replaced.push(value);
   const detail={tagName:'DETAILS',open:false,parentElement:null};
   const target={parentElement:detail,scrollIntoView:()=>scrolled.push(location.hash)};
   const root={readyState:loading?'loading':'complete',addEventListener:(name,fn)=>domEvents.set(name,fn),
@@ -15,8 +16,10 @@ function fixture(input,{loading=false}={}){
   const window={location,addEventListener:(name,fn)=>events.set(name,fn),history:{state:{},replaceState:(state,title,url)=>{
     const updated=new URL(url,location.href);location.href=updated.href;
   }}};
-  runInNewContext(source+'\nrevealLocation(root,location);',{URL,root,location,window});
-  return {location,replaced,scrolled,detail,events,domEvents};
+  const flushMicrotasks=()=>{while(microtasks.length)microtasks.shift()();};
+  runInNewContext(source+'\nrevealLocation(root,location);',{URL,root,location,window,queueMicrotask:fn=>microtasks.push(fn)});
+  if(!deferMicrotasks)flushMicrotasks();
+  return {location,replaced,scrolled,detail,events,domEvents,flushMicrotasks};
 }
 
 test('old Radio tools bookmarks open capture downloads on root and nested hosting paths',()=>{
@@ -35,7 +38,23 @@ test('late hash navigation and loading documents use the same capture route',()=
   assert.deepEqual(actual.scrolled,[]);actual.domEvents.get('DOMContentLoaded')();
   assert.deepEqual(actual.scrolled,['#install']);
   actual.location.hash='radio-tools';actual.events.get('hashchange')();
+  actual.flushMicrotasks();
   assert.deepEqual(actual.replaced,['https://example.test/captures.html?board=stopwatch']);
+});
+
+test('capture bookmarks take precedence over synchronous board installer startup',()=>{
+  for(const [board,installer] of [
+    ['waveshare_p4_knob','https://valleytechsolutions.github.io/Dragon-Detector-Flasher/?board=waveshare_p4_knob'],
+    ['esp_mosaico','https://example.test/mosaico.html'],
+  ]){
+    const actual=fixture(`https://example.test/?board=${board}&ref=guide#radio-tools`,{deferMicrotasks:true});
+    assert.deepEqual(actual.replaced,[]);
+    // Existing companion startup selects the query-string board after calling
+    // revealLocation. Its synchronous redirect must not win over this bookmark.
+    actual.location.assign(installer);
+    actual.flushMicrotasks();
+    assert.deepEqual(actual.replaced,[installer,`https://example.test/captures.html?board=${board}&ref=guide`]);
+  }
 });
 
 test('existing editor, hardware and detector bookmarks retain their behavior',()=>{

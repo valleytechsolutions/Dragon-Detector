@@ -5,7 +5,9 @@ export function revealLocation(root=document, location=window.location) {
     if(id==='radio-tools'){
       const destination=new URL('captures.html',location.href);
       destination.search=location.search;
-      location.replace(destination.href);
+      // Board selection can redirect during this same startup task. The capture
+      // bookmark takes precedence after that synchronous initialization finishes.
+      queueMicrotask(()=>location.replace(destination.href));
       return;
     }
     if(id==='detector'){
