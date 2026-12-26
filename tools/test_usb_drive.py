@@ -58,13 +58,13 @@ bool tud_mounted();bool tud_suspended();
 // Dragon
 enum class AudioMode{Idle,Recording};struct AppAudioStatus{AudioMode mode=AudioMode::Idle;};AppAudioStatus audioStatus();void audioStop();
 bool setCapture(bool);void uiNotify(const char*,const char*,const void*,bool);
-bool nodeBusy();bool wardriveBusy();bool wardriveUploadBusy();void bleLabStop();void recipeStop();void missionStop();void reconStop();
+bool nodeBusy();bool wardriveBusy();bool wardriveUploadBusy();bool bluejayBusy();void bleLabStop();void recipeStop();void missionStop();void reconStop();
 bool reconStorageBusy();bool reconRecording();bool bleLabOwnsRadio();void sdResourcesBegin();
 bool missionActive();
 inline size_t strlcpy(char* dst,const char* src,size_t n){size_t len=strlen(src);if(n){size_t copy=std::min(len,n-1);memcpy(dst,src,copy);dst[copy]=0;}return len;}
 '''
 (work/'mock/Arduino.h').write_text(mock)
-for name in ['app.h','ble_lab.h','recon.h','recipes.h','missions.h','node_mode.h','wardrive.h','wardrive_upload.h','sd_resources.h','voice_recorder.h',
+for name in ['app.h','ble_lab.h','recon.h','recipes.h','missions.h','node_mode.h','wardrive.h','wardrive_upload.h','bluejay.h','sd_resources.h','voice_recorder.h',
              'esp32-hal-tinyusb.h','tusb.h','ff.h','diskio_sdmmc.h','sdmmc_cmd.h','esp_heap_caps.h']:
     (work/'mock'/name).write_text('#pragma once\n#include <Arduino.h>\n')
 test=r'''
@@ -105,9 +105,10 @@ const char* storagePrepareCard(){assert(lockDepth==1&&fatMounted);++prepares;if(
 void sdResourcesBegin(){assert(lockDepth==0&&sdReady);++resourceLoads;}
 std::string noticeTitle,noticeDetail;bool noticeWatched=false;
 void uiNotify(const char* t,const char* d,const void*,bool w){noticeTitle=t;noticeDetail=d;noticeWatched=w;}
-bool node=false,saving=false;unsigned stops=0;
+bool node=false,saving=false,bluejay=false;unsigned stops=0;
 bool missionActive(){return false;}
 bool nodeBusy(){return node;}bool wardriveBusy(){return false;}bool wardriveUploadBusy(){return false;}
+bool bluejayBusy(){return bluejay;}
 void bleLabStop(){++stops;}void recipeStop(){++stops;}void missionStop(){++stops;}void reconStop(){++stops;}void audioStop(){++stops;}
 bool setCapture(bool on){assert(!on);++stops;return false;}
 bool reconStorageBusy(){return saving;}bool reconRecording(){return false;}bool bleLabOwnsRadio(){return false;}
@@ -140,6 +141,7 @@ int main(){
  char why[112];assert(!usbDriveStart(why,sizeof(why))&&!strcmp(why,"No TF card found. Insert a FAT32 card and restart.")&&sdReady&&!usbDriveOn());
  theCard.csd={CardSectors,512};SD_MMC.mockCard(&theCard);
  node=true;assert(!usbDriveStart(why,sizeof(why))&&!strcmp(why,"Stop the node first.")&&sdReady);node=false;
+ bluejay=true;assert(!usbDriveStart(why,sizeof(why))&&!strcmp(why,"Close BlueJay first.")&&sdReady&&loggingEnabled&&!closedStorage);bluejay=false;
  saving=true;assert(!usbDriveStart(why,sizeof(why))&&!strcmp(why,"Saving a capture. Try again in a moment.")&&sdReady&&loggingEnabled);saving=false;
  command("node biscuit");assert(false);
 }
