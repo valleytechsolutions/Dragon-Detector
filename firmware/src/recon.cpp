@@ -49,7 +49,7 @@ static uint8_t customAdvertisement[31]{};static size_t customLength=0;
 
 static uint8_t configuredSource[6]{};static bool sourceConfigured=false;
 static size_t tokenSize=0;static uint16_t sequence=0;static uint32_t lastTx=0;
-static AttackTarget running;static uint16_t runSeconds=15,runRate=10;
+static AttackTarget running;static uint16_t runRate=10;
 static uint8_t* packet=nullptr;static uint8_t* beacon=nullptr;static size_t beaconLength=0;
 static std::atomic<int> crypto{0};
 #endif
@@ -153,13 +153,13 @@ bool captureStart(bool ble,bool eapol){if(radioStandby()){say("Leave clock or ti
 void captureStop(){bool was=status.recording;status.recording=false;wifiRecording=false;if(captureModeOwned){captureModeOwned=false;mode=capturePreviousMode;channelLock=capturePreviousLock;radioApplyMode();}if(was){if(captureOnCard){cardCapture.stop();status.saving=cardCapture.busy();say("Finalizing SD capture; keep card inserted");}else say("Capture stopped; Save to retain it across restart");}}
 static bool appendCapture(const uint8_t* data,size_t n){if(captureOnCard){if(!cardCapture.append(data,n))return false;status.bytes=uint32_t(std::min<uint64_t>(UINT32_MAX,uint64_t(status.bytes)+n));++status.records;return true;}if(n>CaptureCapacity-status.bytes){captureStop();say("Capture buffer full; stopped without overwriting");return false;}memcpy(capture+status.bytes,data,n);status.bytes+=n;++status.records;return true;}
 #if defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_ESP_MOSAICO)
-bool start(AttackMode){say("This companion supports passive discovery");return false;}
+bool start(AttackMode,bool){say("This companion supports passive discovery");return false;}
 void stop(){}
 static void tick(uint32_t){}
 #else
-bool start(AttackMode m){
+bool start(AttackMode m,bool continuous){
  char why[128];if(!available(m,why,sizeof(why))){if(!status.active&&unsigned(m)<unsigned(AttackMode::Count)){status.attack=m;status.accepted=status.errors=status.responses=status.eapol=0;status.error=0;}say(why);return false;}
- running=target;runSeconds=seconds;runRate=rate;beaconLength=0;randomBeaconsReady=false;if(auto* a=selected()){beaconLength=a->length;memcpy(beacon,a->beacon,beaconLength);}
+ running=target;status.durationSeconds=continuous?0:seconds;runRate=rate;beaconLength=0;randomBeaconsReady=false;if(auto* a=selected()){beaconLength=a->length;memcpy(beacon,a->beacon,beaconLength);}
  if(m==AttackMode::ActiveEapol&&!captureInit(false,true))return false;
  resumeRadio=radioEnabled;previousLock=channelLock;setRadio(false);
  status.active=true;status.attack=m;status.accepted=status.errors=status.responses=status.eapol=0;status.error=0;sequence=0;tokenSize=0;
@@ -168,7 +168,7 @@ bool start(AttackMode m){
  else{auto* a=NimBLEDevice::getAdvertising();a->stop();a->reset();a->setConnectableMode(BLE_GAP_CONN_MODE_NON);a->setAdvertisingInterval(160);a->enableScanResponse(false);}
  if(err!=ESP_OK){stop();status.error=err;say("Radio setup failed");return false;}
  if(m==AttackMode::SaeCommit){esp_fill_random(saeClient,6);saeClient[0]=(saeClient[0]&0xfc)|2;if(sourceConfigured)memcpy(saeClient,configuredSource,6);crypto=1;if(xTaskCreatePinnedToCore(prepareSae,"dd-sae",6144,nullptr,1,nullptr,0)!=pdPASS){crypto=-1;stop();say("SAE worker unavailable");return false;}}
- status.started=millis();lastTx=status.started-1000;say("Running timed test / Home stops and restores radar");return true;
+ status.started=millis();lastTx=status.started-1000;say(continuous?"Running until stopped / Home restores radar":"Running timed test / Home stops and restores radar");return true;
 }
 void stop(){
  if(!status.active)return;bool ble=attackDefinitions[unsigned(status.attack)].ble;
@@ -177,8 +177,13 @@ void stop(){
  if(status.attack==AttackMode::ActiveEapol)captureStop();
  status.active=false;channelLock=previousLock;setRadio(resumeRadio);say("Stopped / previous radio mode restored");
 }
+static bool sessionRunning(uint32_t now){
+ if(!status.active)return false;
+ if(status.durationSeconds&&now-status.started>=uint32_t(status.durationSeconds)*1000){stop();return false;}
+ return true;
+}
 static void tick(uint32_t now){
- if(!status.active)return;if(now-status.started>=uint32_t(runSeconds)*1000){stop();return;}
+ if(!sessionRunning(now))return;
  auto m=status.attack;bool ble=attackDefinitions[unsigned(m)].ble;
  uint32_t interval=ble?std::max<uint32_t>(100,1000/runRate):1000/runRate;if(now-lastTx<interval)return;lastTx=now;
  uint8_t entropy[96],source[6];esp_fill_random(entropy,sizeof(entropy));memcpy(source,ownMac,6);
