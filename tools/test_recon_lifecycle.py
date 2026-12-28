@@ -1,0 +1,253 @@
+"""Exercise production session lifetime, cleanup and picker controls with fake I/O."""
+from pathlib import Path
+import argparse
+import re
+import subprocess
+import sys
+
+parser = argparse.ArgumentParser()
+parser.add_argument('--cxx')
+args = parser.parse_args()
+compiler = [args.cxx] if args.cxx else [sys.executable, '-m', 'ziglang', 'c++']
+root = Path(__file__).resolve().parents[1]
+work = root / '.work/recon-lifecycle-tests'
+work.mkdir(parents=True, exist_ok=True)
+driver = (root / 'firmware/src/recon.cpp').read_text(encoding='utf-8')
+header = (root / 'firmware/include/recon_internal.h').read_text(encoding='utf-8')
+ui = (root / 'firmware/src/recon_ui.cpp').read_text(encoding='utf-8')
+recipes = (root / 'firmware/src/recipes.cpp').read_text(encoding='utf-8')
+
+
+def function(source, signature):
+    start = source.index(signature)
+    brace = source.index('{', start)
+    depth, end = 1, brace + 1
+    while depth:
+        depth += (source[end] == '{') - (source[end] == '}')
+        end += 1
+    return source[start:end]
+
+
+active = driver[driver.index('bool start(AttackMode m,'):]
+# Bind the tested lifetime gate to dispatch; USB and recipes remain timed.
+tick = function(active, 'static void tick(')
+assert tick[tick.index('{') + 1:].lstrip().startswith('if(!sessionRunning(now))return;')
+assert 'seconds<1||seconds>60||rate<1||rate>100' in function(driver, 'bool available(')
+assert 'n>=1&&n<=60&&!busy()){seconds=n;' in driver
+assert 'bool ok=start(AttackMode(n));' in driver
+assert 'seconds=s.b;rate=s.c;ok=start(dragon::tx::AttackMode(s.a));' in recipes
+assert 'dragon::toolkit::seconds=oldSeconds;' in recipes
+declaration = re.search(r'bool start\(tx::AttackMode[^;]+;', header)[0]
+assert 'continuous=false' in declaration
+
+source = r'''
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include <vector>
+uint32_t clockNow=1000;uint32_t millis(){return clockNow;}
+size_t mockStrlcpy(char* out,const char* in,size_t capacity){
+ const size_t length=std::strlen(in);
+ if(capacity){const size_t n=std::min(length,capacity-1);std::memcpy(out,in,n);out[n]=0;}
+ return length;
+}
+#define strlcpy mockStrlcpy
+namespace dragon {
+enum class ReconMode {Radar,Wifi,Count};
+namespace tx {
+enum class AttackMode {Beacon,ActiveEapol,SaeCommit,Ble,Count};
+struct AttackTarget {bool hasAp=false,hasClient=false;uint8_t bssid[6]{},client[6]{},channel=6,destinationChannel=1;char ssid[33]{};};
+struct Definition {bool ble;};const Definition attackDefinitions[]={{false},{false},{false},{true}};
+}
+namespace toolkit {
+using namespace tx;
+''' + function(header, 'struct Status ') + ';\n' + function(header, 'struct Ap ') + ';\n' + function(header, 'struct Client ') + ';\n'
+source += r'''
+Status status;AttackTarget target,running;
+constexpr unsigned ApCapacity=4,ClientCapacity=4;
+Ap apStorage[ApCapacity];Ap* aps=apStorage;Client clientStorage[ClientCapacity];Client* clients=clientStorage;
+uint16_t seconds=15,rate=10,runRate=10;
+bool radioEnabled=true,resumeRadio=false,randomBeaconsReady=false,sourceConfigured=false;
+uint8_t channelLock=9,previousLock=0,ownMac[6]{},saeClient[6]{},configuredSource[6]{},beacon[1024]{};
+uint16_t sequence=0;size_t tokenSize=0,beaconLength=0;uint32_t lastTx=0;
+int crypto=0;bool allowStart=true,allowCapture=true;
+unsigned radioCalls=0,failRadioCall=0,captureStops=0,advertisingStops=0,advertisingResets=0;
+std::vector<bool> radioTransitions;
+using esp_err_t=int;
+constexpr int ESP_OK=0,WIFI_MODE_STA=1,WIFI_MODE_NULL=0,WIFI_IF_STA=0,WIFI_SECOND_CHAN_NONE=0;
+constexpr int BLE_GAP_CONN_MODE_NON=0,BLE_OWN_ADDR_PUBLIC=0,pdPASS=1;
+bool busy(){return status.active;}
+bool available(AttackMode,char* why,size_t cap){
+ const bool ok=allowStart&&!busy()&&seconds>=1&&seconds<=60&&rate>=1&&rate<=100;
+ strlcpy(why,ok?"Ready":"Unavailable",cap);return ok;
+}
+Ap* selected(){return nullptr;}void say(const char* message){strlcpy(status.message,message,sizeof(status.message));}
+void setRadio(bool enabled){radioTransitions.push_back(enabled);radioEnabled=enabled;}
+int radioResult(){return ++radioCalls==failRadioCall?-1:ESP_OK;}
+int esp_wifi_set_mode(int){return radioResult();}int esp_wifi_get_mac(int,uint8_t*){return radioResult();}
+int esp_wifi_set_channel(uint8_t,int){return radioResult();}int esp_wifi_set_promiscuous(bool){return radioResult();}
+void esp_fill_random(void*,size_t){}void prepareSae(void*){}
+int xTaskCreatePinnedToCore(void(*)(void*),const char*,int,void*,int,void*,int){return pdPASS;}
+bool captureInit(bool,bool){if(!allowCapture)return false;status.recording=true;return true;}
+void captureStop(){++captureStops;status.recording=false;}
+struct Advertising {
+ void stop(){++advertisingStops;}void reset(){++advertisingResets;}
+ void setConnectableMode(int){}void setAdvertisingInterval(int){}void enableScanResponse(bool){}
+};
+struct NimBLEDevice {
+ static Advertising* getAdvertising(){static Advertising a;return &a;}
+ static void setOwnAddrType(int){}
+};
+''' + declaration + '\nvoid stop();\n'
+for signature in ('bool start(AttackMode m,', 'void stop()', 'static bool sessionRunning('):
+    source += function(active, signature) + '\n'
+source += function(driver, 'bool selectAp(') + '\n' + function(driver, 'bool selectClient(')
+source += r'''
+}
+}
+using namespace dragon;using namespace dragon::tx;using namespace dragon::toolkit;
+unsigned allStops=0,recipeStops=0,surveyRestores=0,bluejayCloses=0;
+bool nodeOwned=false;std::string shown;
+void wardriveStop(){++allStops;}void networkStop(){}void csiStop(){}void portalStop(){}
+''' + function(driver, 'void reconStop(') + '\n'
+source += function(ui, 'enum View ') + ';\n'
+source += r'''
+struct lv_obj_t{};struct lv_event_t{void* data;};
+void* lv_event_get_user_data(lv_event_t* e){return e->data;}
+View view=Modes,networkReturn=WifiTools,requested=Modes;AttackMode chosen=AttackMode::Beacon;
+bool pageRequested=false;uint32_t updated=0;
+lv_obj_t* root=nullptr;lv_obj_t* body=nullptr;lv_obj_t* info=nullptr;bool redraw=false;
+''' + re.search(r'bool continuous=(?:true|false);', ui)[0] + '\n'
+source += function(ui, 'void nextDuration(') + '\n' + function(ui, 'void sessionTime(')
+source += r'''
+bool wardriveUploadBusy(){return false;}void wardriveUploadCancel(){}
+bool wardriveBusy(){return false;}void reconEndWardrive(){}
+bool bluejayBusy(){return false;}void bluejayClose(){++bluejayCloses;}
+bool nodeBusy(){return nodeOwned;}void recipeStop(){++recipeStops;}
+void uiShow(const char* page){shown=page;}
+void csiSurvey(bool){}void surveyRestore(){++surveyRestores;}
+ReconMode currentMode=ReconMode::Radar,surveyPrevious=ReconMode::Radar;
+bool surveyRadio=false,surveyModeOwned=false,surveyListenOwned=false;
+bool reconOwnsRadio(){return status.active;}bool bleLabOwnsRadio(){return false;}
+ReconMode reconMode(){return currentMode;}bool reconSetMode(ReconMode m){currentMode=m;return true;}
+bool radioSurveyListen(bool){return true;}
+uint8_t apKeys[ApCapacity][6]{},clientKeys[ClientCapacity][6]{};
+unsigned apRows=0,clientRows=0,csiCount=0,fileCount=0,fileIndex=0;
+struct CsiRow{uint8_t mac[6];}csiRows[1];void csiStartNetwork(const uint8_t*){}
+void networkConnect(unsigned){}
+''' + function(ui, 'void change(') + '\n'
+# Compile production event handling verbatim for the controls under test.
+# No packet builder, protocol worker or serial port is exercised.
+action = function(ui, 'void action(lv_event_t* e)')
+source += action[:action.index(' switch(id){')] + ' switch(id){\n'
+for first, following in ((22, 23), (28, 29), (32, 33), (33, 34)):
+    source += action[action.index(f'case {first}:'):action.index(f'case {following}:')] + '\n'
+source += 'default:break;}}\n' + function(ui, 'void reconLeave(')
+source += 'void draw(){redraw=false;}void updateStatus(){}\n' + function(ui, 'void reconViewLoop(') + r'''
+void click(int id){lv_event_t event{reinterpret_cast<void*>(intptr_t(id))};action(&event);}
+void reset(){
+ status=Status{};target=AttackTarget{};running=AttackTarget{};
+ seconds=15;rate=10;runRate=0;clockNow=1000;channelLock=9;previousLock=0;
+ radioEnabled=true;allowStart=allowCapture=true;radioCalls=failRadioCall=0;
+ radioTransitions.clear();captureStops=advertisingStops=advertisingResets=0;
+ allStops=recipeStops=surveyRestores=bluejayCloses=0;nodeOwned=false;shown.clear();
+ view=Confirm;networkReturn=WifiTools;chosen=AttackMode::Beacon;continuous=true;pageRequested=false;
+ apRows=clientRows=0;for(auto& a:apStorage)a=Ap{};for(auto& c:clientStorage)c=Client{};
+ currentMode=ReconMode::Radar;surveyModeOwned=surveyListenOwned=false;
+ root=body=info=reinterpret_cast<lv_obj_t*>(uintptr_t(1));
+}
+void assertRestored(){assert(!status.active&&radioEnabled&&channelLock==9);assert((radioTransitions==std::vector<bool>{false,true}));}
+int main(){
+ // UI starts continuous without modifying the bounded command setting.
+ assert(continuous);reset();click(32);
+ assert(view==Running&&status.active&&status.durationSeconds==0&&seconds==15);
+ const uint32_t began=status.started;
+ for(uint32_t elapsed:{14999u,15000u,20000u,60000u,3600000u,0xfffffff0u})assert(sessionRunning(began+elapsed));
+ char label[80];sessionTime(label,sizeof(label),began+25000);assert(std::string(label)=="Elapsed: 25s");
+ sessionTime(label,sizeof(label),began+0xffffffffu);assert(std::string(label)=="Elapsed: 4294967s");
+ click(33);assertRestored();const unsigned stopped=radioCalls;click(33);assert(radioCalls==stopped);
+ sessionTime(label,sizeof(label),clockNow);assert(std::string(label)=="Stopped");
+ // Existing callers remain timed and snapshot settings through tick rollover.
+ for(uint16_t limit:{uint16_t(1),uint16_t(15),uint16_t(60)})for(uint32_t at:{1000u,0xfffffff0u}){
+  reset();seconds=limit;clockNow=at;assert(start(AttackMode::Beacon));
+  assert(status.durationSeconds==limit&&runRate==10);seconds=60;rate=100;
+  assert(sessionRunning(at+uint32_t(limit)*1000-1));
+  sessionTime(label,sizeof(label),at+uint32_t(limit)*1000-1);assert(std::string(label)=="1s remaining");
+  assert(!sessionRunning(at+uint32_t(limit)*1000));assertRestored();
+  const unsigned calls=radioCalls;assert(!sessionRunning(at+uint32_t(limit)*1000+1));assert(calls==radioCalls);
+ }
+ reset();assert(start(AttackMode::Beacon,true));stop();seconds=5;assert(start(AttackMode::Beacon));
+ assert(status.durationSeconds==5);assert(!sessionRunning(status.started+5000));
+ assert(start(AttackMode::Beacon,true));assert(status.durationSeconds==0);stop();
+ // Every UI duration is explicit; continuous leaves valid timed settings.
+ reset();for(uint16_t limit:{uint16_t(5),uint16_t(15),uint16_t(30),uint16_t(60)}){click(28);assert(!continuous&&seconds==limit);}
+ click(28);assert(continuous&&seconds==60);click(28);assert(!continuous&&seconds==5);
+ click(32);assert(status.durationSeconds==5);click(33);
+'''
+source += r'''
+ // Rejections and partial startup must not leave a session active or owned.
+ reset();allowStart=false;click(32);assert(!status.active&&radioTransitions.empty()&&radioEnabled);
+ assert(std::string(status.message)=="Unavailable");
+ reset();allowCapture=false;assert(!start(AttackMode::ActiveEapol,true));assert(!status.active&&radioTransitions.empty());
+ for(unsigned failure=1;failure<=4;++failure){
+  reset();failRadioCall=failure;assert(!start(AttackMode::Beacon,true));assertRestored();
+  assert(status.error==-1&&std::string(status.message)=="Radio setup failed");
+ }
+ reset();assert(start(AttackMode::Beacon,true));const auto transitions=radioTransitions;
+ assert(!start(AttackMode::Beacon)&&status.durationSeconds==0&&radioTransitions==transitions);stop();
+ reset();radioEnabled=false;assert(start(AttackMode::Beacon,true));stop();
+ assert(!radioEnabled&&channelLock==9&&(radioTransitions==std::vector<bool>{false,false}));
+ reset();chosen=AttackMode::Ble;click(32);assert(status.active);
+ const unsigned adverts=advertisingStops;click(33);assert(advertisingStops==adverts+1);assertRestored();
+ // STOP, Home, Back and internal/external view changes end the session.
+ for(int control:{1,2}){
+  reset();click(32);click(control);assertRestored();
+  if(control==1)assert(recipeStops==1&&allStops==1&&shown=="radar");else assert(view==Tools);
+ }
+ for(View destination:{Tools,WifiTools,Networks,Capture,Recipes}){
+  reset();click(32);change(Running);assert(status.active);
+  change(destination);assertRestored();assert(view==destination);
+ }
+ reset();click(32);reconLeave();assertRestored();assert(allStops==1&&!root&&!body&&!info);
+ reset();click(32);requested=Capture;pageRequested=true;reconViewLoop();
+ assertRestored();assert(view==Capture&&!pageRequested);
+ reset();nodeOwned=true;reconLeave();assert(allStops==0&&radioTransitions.empty());
+'''
+source += r'''
+ // MAC-key lookup survives cache reuse and returns to the entry context.
+ const uint8_t selectedMac[6]={2,3,4,5,6,7},otherMac[6]={2,8,9,10,11,12};
+ for(View origin:{Confirm,WifiTools}){
+  reset();view=origin;click(22);assert(view==Networks&&networkReturn==origin);
+  click(22);assert(networkReturn==origin); // refresh preserves origin
+  apRows=1;std::memcpy(apKeys[0],selectedMac,6);
+  aps[0].used=aps[1].used=true;aps[0].seen=aps[1].seen=clockNow;
+  std::memcpy(aps[0].mac,otherMac,6);std::memcpy(aps[1].mac,selectedMac,6);aps[1].channel=6;
+  target.hasClient=true;click(1000);
+  assert(view==origin&&target.hasAp&&!target.hasClient&&!std::memcmp(target.bssid,selectedMac,6));
+  assert(chosen==AttackMode::Beacon);click(22);click(2);assert(view==origin);
+ }
+ reset();view=Confirm;click(22);apRows=1;std::memcpy(apKeys[0],selectedMac,6);
+ aps[0].used=true;std::memcpy(aps[0].mac,selectedMac,6);aps[0].seen=clockNow-30001;
+ click(1000);assert(view==Networks&&!target.hasAp);click(2);assert(view==Confirm);
+ puts("PASS production session lifetimes, rollover, cleanup, failures, timed defaults and MAC-stable picker return context");
+}
+'''
+(work / 'test.cpp').write_text(source, encoding='utf-8')
+exe = work / 'test.exe'
+subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', '-Wall', '-Wextra', str(work / 'test.cpp'), '-o', str(exe)], check=True)
+subprocess.run([str(exe)], check=True)
+
+# The new signature must retain P4's passive-only implementation.
+p4 = r'''
+#include <cassert>
+enum class AttackMode {Beacon};unsigned messages=0;void say(const char*){++messages;}
+''' + function(driver, 'bool start(AttackMode,bool)') + r'''
+int main(){assert(!start(AttackMode::Beacon,false));assert(!start(AttackMode::Beacon,true));assert(messages==2);}
+'''
+(work / 'p4.cpp').write_text(p4, encoding='utf-8')
+subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', str(work / 'p4.cpp'), '-o', str(work / 'p4.exe')], check=True)
+subprocess.run([str(work / 'p4.exe')], check=True)
+print('PASS P4 passive-only start stub; recipe and USB timed call sites remain unchanged')
