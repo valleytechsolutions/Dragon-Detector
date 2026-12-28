@@ -40,10 +40,10 @@ All five also accept one optional [personal logo theme](CUSTOM-THEME.md) from th
 | Packet/channel analyzer | Existing Activity and Channel monitor; Wi-Fi statistics |
 | Signal monitor / fox hunt / MAC tracking | Existing per-contact Hunt, relative RSSI trace, peak/trend and watch list |
 | Flock, Flipper, Meta, AirTag, iBeacon and Remote ID scanners | Shared radar classifiers, family filters, focused modes and history; evidence quality is shown |
-| Beacon lists/random/Rickroll, AP clone, probe/authentication, deauth/disassociation | 29-tool transmitter with selected targets and bounded rates; interactive sessions stop on Stop or exit, with optional timed runs |
+| Beacon lists/random/Rickroll, AP clone, probe/authentication, deauth/disassociation | 29-tool transmitter with selected targets and bounded rates; interactive sessions stop on Stop or exit; USB and recipe runs retain explicit durations |
 | Bad message, association sleep, SAE commit, CSA, quiet | Existing bounded builders and selected-AP/client workflows; driver acceptance is not proof of effect |
 | Evil Portal / KARMA | Local portal, captive DNS, optional HTML, explicit recent probe-SSID selection, bounded submission log; no Internet proxy or automatic disconnect step |
-| Apple/Samsung/Google/Windows/Flipper/mixed BLE advertisement tests | Interactive BLE transmitter sessions with Stop/exit and optional timed runs |
+| Apple/Samsung/Google/Windows/Flipper/mixed BLE advertisement tests | Interactive BLE transmitter sessions with Stop/exit; USB and recipe runs retain explicit durations |
 | AirTag identity replay | BLE Lab legacy advertisement replay; optional random-static identity only; no keys or rotating-identity cryptography |
 | Find My Beeper | Direct, selected AirTag/FMNA/DULT request under Attacks → BLE attacks; response handling and cleanup; actual AirTag beep confirmed on 1.75C |
 | Spoof iBeacon | Configurable UUID, major/minor and measured power; selected-advertisement field copy; stable configured payload |

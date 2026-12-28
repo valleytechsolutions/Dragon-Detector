@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Keep interactive Wi-Fi and BLE test sessions running until Stop, Back, Home, or leaving the session. Optional timed runs and explicit recipe/USB durations remain available.
+- Keep interactive Wi-Fi and BLE test sessions running until Stop, Back, Home, or leaving the session. Recipe and USB commands retain their explicit durations.
+- Keep the live-session Stop button visible outside the scrolling status area.
 - Return to the test review after changing its selected Wi-Fi network, while retaining MAC-based selection and live survey checks.
 - Review session and target-selection controls against ESP32 Marauder develop `ab440257` (v1.22.0).
 

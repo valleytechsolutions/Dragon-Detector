@@ -29,7 +29,7 @@ Modes switch without reflashing or rebooting. The ESP32-S3 has one shared 2.4 GH
 
 ## Transmission sessions
 
-Review the actual selected target, channel, session duration and rate before Start. Interactive device sessions default to **Until stopped** and show elapsed time. Press **Stop**, **Back**, or **Home**, or leave the session to end transmission. The **Duration** control also offers a timed run. Changing the network from a test's review screen returns to that same review after selection.
+Review the actual selected target, channel and rate before Start. Interactive device sessions run **Until stopped** and show elapsed time. The fixed **STOP NOW** button stays visible while the status area scrolls. Press **Stop**, **Back**, or **Home**, or leave the session to end transmission. Changing the network from a test's review screen returns to that same review after selection.
 
 USB commands retain 1–60-second durations, with a default of 15 seconds until another duration is configured. Saved recipe steps require an explicit 1–60-second duration. Requested Wi-Fi pacing is 1–100 frames/second, default 10. BLE payload updates are capped at 10/second; controller advertisement cadence is distinct from payload-update count. These are testing tools for equipment and networks you are authorized to assess.
 
