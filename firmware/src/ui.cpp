@@ -860,7 +860,12 @@ static void build(){
     lv_obj_set_pos(bleRateGraph,S(60),pageY(root,130));lv_obj_set_size(bleRateGraph,S(240),pageY(root,212)-pageY(root,130));
     lv_obj_clear_flag(bleRateGraph,LV_OBJ_FLAG_SCROLLABLE);lv_obj_add_event_cb(bleRateGraph,bleRateDraw,LV_EVENT_DRAW_MAIN,nullptr);
     label(root,"Last 60 samples (~1 s each).\nScan pauses/gaps lower counts.\nNot a measure of RF throughput.",60,222,240,F12,uiColors().muted);
+#ifdef BOARD_WAVESHARE_206
+    // The landscape Home control has a fixed pixel inset from the short edge.
+    button(root,"Back to BLE views",91,274,178,26,7300);
+#else
     button(root,"Back to BLE views",91,278,178,26,7300);
+#endif
   }else if(page==Devices){
     int order[MAX_CONTACTS];deviceTotal=0;uint32_t now=millis();dragon::TargetPages groups;
     for(size_t i=0;i<MAX_CONTACTS;++i){auto& c=contacts[i];if(bleContactView()){if(!bleContactVisible(c,bleContactCategory(),bleRecentOnly,now))continue;}else if(!c.used || !c.packets || (filter==0&&!radarVisible(c,now)) || (filter==1&&c.ble)||(filter!=0&&now-c.seen>=60000))continue;order[deviceTotal++]=i;groups.add(visibleFamily(c,now,detector.families));}

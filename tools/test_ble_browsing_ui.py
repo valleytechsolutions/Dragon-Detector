@@ -86,7 +86,9 @@ static void tap(lv_obj_t* object){auto a=area(object);point={lv_coord_t((a.x1+a.
 static void show(Page p){pending=p;draw();service();}
 static void control(lv_obj_t* object,int width,int height,bool round){auto a=area(object);assert(a.x1>=0&&a.y1>=0&&a.x2<width&&a.y2<height);
  if(round)for(int x:{a.x1,a.x2})for(int y:{a.y1,a.y2}){double dx=x-width/2.0,dy=y-height/2.0;assert(dx*dx+dy*dy<=width*width/4.0);}
+ for(unsigned i=0;i<lv_obj_get_child_cnt(object);++i){auto* c=lv_obj_get_child(object,i);if(lv_obj_check_type(c,&lv_label_class)){auto b=area(c);assert(b.x1>=a.x1&&b.x2<=a.x2&&b.y1>=a.y1&&b.y2<=a.y2);}}
 }
+static bool separate(lv_obj_t* a,lv_obj_t* b){auto x=area(a),y=area(b);return x.x2<y.x1||y.x2<x.x1||x.y2<y.y1||y.y2<x.y1;}
 static Contact make(unsigned address,const char* name,int rssi,dragon::Family family,uint32_t seen=1000,uint8_t type=0){Contact c;c.used=c.ble=true;c.packets=1;c.mac[5]=address;c.addressType=type;c.rssi=rssi;c.match.family=family;c.seen=seen;strncpy(c.name,name,sizeof(c.name)-1);return c;}
 int main(int argc,char** argv){
  assert(argc==4);int width=atoi(argv[1]),height=atoi(argv[2]);bool round=atoi(argv[3]);
@@ -114,9 +116,11 @@ int main(int argc,char** argv){
  for(unsigned repeat=0;repeat<3;++repeat){
   show(BleAnalyzer);auto* graph=bleRateGraph;back=named(root,"Back to BLE views");auto* home=named(root,LV_SYMBOL_HOME);
   control(back,width,height,round);control(home,width,height,round);auto ba=area(back);
+  assert(separate(back,home));
   for(unsigned i=0;i<lv_obj_get_child_cnt(root);++i){auto* c=lv_obj_get_child(root,i);if(lv_obj_check_type(c,&lv_label_class)){auto a=area(c);if(a.y1>area(graph).y2)assert(a.y2<ba.y1);}}
   tick();tick();assert(bleRateGraph==graph&&bleRateHistory.count()==2&&bleRateHistory.latest()==20);
   assert(strstr(lv_label_get_text(bleRateLabel),"Now 20 / Peak 20"));
+  assert(area(bleRateLabel).y2<area(graph).y1);
   // Status updates during a press preserve the original navigation object.
   auto a=area(back);point={lv_coord_t((a.x1+a.x2)/2),lv_coord_t((a.y1+a.y2)/2)};pressed=true;service();tick();pressed=false;service();assert(pending==BleViews);
   show(BleAnalyzer);assert(bleRateHistory.count()==0);tap(named(root,LV_SYMBOL_HOME));assert(pending==Radar);
