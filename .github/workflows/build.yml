@@ -53,6 +53,7 @@ jobs:
       - run: python tools/test_sd_ui_gates.py --cxx g++
       - run: python tools/test_core.py --cxx g++
       - run: python tools/test_core.py --cxx g++ --sanitize
+      - run: python tools/test_recon_lifecycle.py --cxx g++
       - run: python tools/test_badusb.py --cxx g++
       - run: python tools/test_badusb.py --cxx g++ --sanitize
       - run: python tools/test_nearby.py
