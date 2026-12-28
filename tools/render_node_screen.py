@@ -251,7 +251,7 @@ for name, size, define, button, confirm, key_hint, key_hint_short in boards:
         out.save(raw.with_suffix(".png"))
         raw.unlink()
 
-# The knob boards (CrowPanel 2.1, SenseCAP Watcher): the real rotary_ui.cpp and
+# The knob boards (CrowPanel 2.1, SenseCAP Watcher, P4): the real rotary_ui.cpp and
 # node_ui.cpp. A knob click must never reach EXIT, so clicks only show how to
 # leave; a knob hold is an exit request and a second one leaves.
 ui_source = (root / "firmware/src/ui.cpp").read_text()
@@ -288,6 +288,15 @@ bool nodeKeyed(){return false;}
 static unsigned keys=0;
 lv_obj_t* uiRotaryScope(){return lv_scr_act();}
 bool uiRotaryWake(){return false;}
+#ifdef BOARD_WAVESHARE_P4_KNOB
+static unsigned dialCalls=0,clockCalls=0;
+static int dialSteps=0,clockSteps=0;
+static bool dialClick=false,dialOwnsInput=true;
+bool uiP4DialInput(int steps,bool click){
+  ++dialCalls;dialSteps=steps;dialClick=click;return dialOwnsInput;
+}
+bool uiP4TurnClock(int steps){++clockCalls;clockSteps=steps;return true;}
+#endif
 #ifdef ROTARY_TOUCH_UI
 bool uiRotaryOpenMenu(){++keys;return true;}
 #endif
@@ -320,6 +329,21 @@ int main(){
   rotaryUiInput(0,true,false);run(200);rotaryUiInput(0,true,false);run(800);CHECK(busy);       // clicks still do not confirm
   rotaryUiInput(0,false,true);run(200);CHECK(!busy);                                           // a second hold leaves
   CHECK(keys==0);
+#ifdef BOARD_WAVESHARE_P4_KNOB
+  // The running node owns every dial event, including its final exit hold.
+  CHECK(dialCalls==0);CHECK(clockCalls==0);
+  // After exit the P4 context handler takes precedence over clock navigation.
+  rotaryUiInput(3,false,false);
+  CHECK(dialCalls==1);CHECK(dialSteps==3);CHECK(!dialClick);CHECK(clockCalls==0);
+  rotaryUiInput(0,true,false);
+  CHECK(dialCalls==2);CHECK(dialSteps==0);CHECK(dialClick);CHECK(clockCalls==0);
+  // An unclaimed turn reaches the clock with the original signed step count.
+  dialOwnsInput=false;rotaryUiInput(-2,false,false);
+  CHECK(dialCalls==3);CHECK(clockCalls==1);CHECK(clockSteps==-2);CHECK(keys==0);
+  // Back remains a menu action and must bypass both P4 dial handlers.
+  rotaryUiInput(0,false,true);
+  CHECK(dialCalls==3);CHECK(clockCalls==1);CHECK(keys==1);
+#endif
   return problems?1:0;
 }
 """
