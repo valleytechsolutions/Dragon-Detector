@@ -8,6 +8,7 @@ static inline void ble_insights_log(const char* log){(void)log;}
 // Independent BLE advertising and HID metadata decoders. No upstream firmware code.
 #include "detection.h"
 #include "ble_profile.h"
+#include "ibeacon.h"
 #include "sd_resources.h"
 #ifdef SD_BLE_LABELS
 #include "ble_label_index.h"
@@ -45,12 +46,18 @@ inline const char* companyName(uint16_t c){const char* name=sdResourceBleLabel(B
 inline const char* companyName(uint16_t c){return builtInCompanyName(c);}
 #endif
 #endif
-struct AdvertInsight {bool valid=false,hasPower=false;int8_t power=0;uint16_t appearance=0,company=0xffff;const char* protocol="Unclassified advertisement";const char* service=nullptr;unsigned fields=0;};
+struct AdvertInsight {bool valid=false,hasPower=false,hasIBeacon=false;int8_t power=0;uint16_t appearance=0,company=0xffff;const char* protocol="Unclassified advertisement";const char* service=nullptr;unsigned fields=0;ibeacon::Identity beacon;};
 inline AdvertInsight inspectAdvertisement(const uint8_t* p,size_t n,size_t boundary){
  AdvertInsight r;if(!p||boundary>n||!advertisementValid(p,boundary)||!advertisementValid(p+boundary,n-boundary))return r;
- r.valid=true;unsigned priority=0;auto hint=[&](const char* s,unsigned rank){if(rank>priority){r.protocol=s;priority=rank;}};
+ r.valid=true;unsigned priority=0,beacons=0;auto hint=[&](const char* s,unsigned rank){if(rank>priority){r.protocol=s;priority=rank;}};
  for(size_t at=0;at<n;){size_t end=at<boundary?boundary:n;unsigned len=p[at++];if(!len){at=end;continue;}uint8_t t=p[at++];const uint8_t* d=p+at;size_t z=len-1;at+=z;++r.fields;
   if(t==0x0a&&z==1){r.hasPower=true;r.power=int8_t(d[0]);}
+  // Decode one complete AD field using the existing legacy iBeacon parser.
+  // This also supports a field in scan response or extended advertising;
+  // ambiguous duplicate identities are not presented as a single beacon.
+  if(t==0xff&&z==25&&d[0]==0x4c&&d[1]==0&&d[2]==2&&d[3]==0x15){
+    ++beacons;r.hasIBeacon=beacons==1&&ibeacon::decode(d-2,z+2,r.beacon);
+  }
   if(t==0x19&&z==2){r.appearance=d[0]|uint16_t(d[1])<<8;if((r.appearance>>6)==15)hint("HID input device appearance",1);}
   if(t==0xff&&z>=2){r.company=d[0]|uint16_t(d[1])<<8;if(r.company==0x004c&&z>=4){switch(d[2]){case 2:if(z>=25&&d[3]==0x15)hint("Apple iBeacon",4);break;case 0x12:if(z>=29&&d[3]==0x19)hint("Apple Find My",4);break;case 0x10:hint("Apple Nearby",3);break;case 0x0c:hint("Apple Handoff",3);break;case 7:hint("Apple proximity pairing",3);break;}}if(r.company==6&&z>=3&&d[2]==3)hint("Microsoft Swift Pair",4);}
   size_t width=(t==2||t==3||t==0x16)?2:(t==4||t==5||t==0x20)?4:(t==6||t==7||t==0x21)?16:0;bool data=t==0x16||t==0x20||t==0x21;
@@ -59,6 +66,12 @@ inline AdvertInsight inspectAdvertisement(const uint8_t* p,size_t n,size_t bound
     if(u==0xfcd2)hint("BTHome sensor data",4);if(u==0xfd6f)hint("Exposure Notification data",4);if(u==0xfe95)hint("Xiaomi MiBeacon data",4);if(u==0xfe2c)hint("Google Fast Pair data",4);
    }}if(data)break;}
  }return r;
+}
+inline void describeIBeacon(const AdvertInsight& insight,char* out,size_t capacity,bool privacy){
+  if(!out||!capacity)return;out[0]=0;if(!insight.valid||!insight.hasIBeacon)return;
+  if(privacy){snprintf(out,capacity,"iBeacon identity hidden by privacy mode");return;}
+  char uuid[37];ibeacon::uuidText(insight.beacon,uuid);
+  snprintf(out,capacity,"iBeacon UUID: %s\nMajor: %u / Minor: %u\nMeasured power: %d dBm at 1 m\nAdvertised calibration, not a distance measurement.",uuid,unsigned(insight.beacon.major),unsigned(insight.beacon.minor),int(insight.beacon.power));
 }
 // Decode report layout, never assume the keyboard boot layout for arbitrary HID.
 struct HidLayout {struct Report {uint8_t id=0;uint32_t bits[3]{};};Report reports[16]{};unsigned count=0,collections=0,items=0;bool valid=false,unsupported=false;const char* error="empty map";};
