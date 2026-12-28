@@ -332,7 +332,9 @@ static void row(lv_obj_t* parent,const char* top,const char* bottom,int index,in
 #endif
   auto* b=button(parent,"",1,index*59,256,54,id);auto* heading=label(b,top,0,0,231,F14,c);auto* detail=label(b,bottom,0,22,231,F12,uiColors().muted);
 #ifdef BOARD_WAVESHARE_206
-  lv_obj_set_width(b,lv_obj_get_width(parent)-4);lv_obj_set_width(heading,lv_obj_get_width(b)-24);lv_obj_set_width(detail,lv_obj_get_width(b)-24);
+  lv_obj_update_layout(parent);
+  lv_obj_set_width(b,lv_obj_get_width(parent)-4);lv_obj_update_layout(b);
+  lv_obj_set_width(heading,lv_obj_get_width(b)-24);lv_obj_set_width(detail,lv_obj_get_width(b)-24);
 #endif
   if(uiColors().light&&c!=uiColors().ink){lv_obj_set_style_bg_color(heading,color(dragon::RadarLabelBackground),0);lv_obj_set_style_bg_opa(heading,LV_OPA_COVER,0);}
   lv_label_set_long_mode(heading,LV_LABEL_LONG_DOT);lv_obj_set_height(heading,S(19));lv_label_set_long_mode(detail,LV_LABEL_LONG_DOT);lv_obj_set_height(detail,S(17));

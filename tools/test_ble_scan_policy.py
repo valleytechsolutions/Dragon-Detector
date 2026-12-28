@@ -12,14 +12,14 @@ work=root/'.work'/'ble-scan-policy'
 work.mkdir(parents=True,exist_ok=True)
 driver=(root/'firmware/src/radio.cpp').read_text(encoding='utf-8')
 
-def function(signature):
-    start=driver.index(signature)
-    brace=driver.index('{',start)
+def function(signature, source=driver):
+    start=source.index(signature)
+    brace=source.index('{',start)
     depth,end=1,brace+1
     while depth:
-        depth+=(driver[end]=='{')-(driver[end]=='}')
+        depth+=(source[end]=='{')-(source[end]=='}')
         end+=1
-    return driver[start:end]
+    return source[start:end]
 
 source=r'''
 #include "recon_modes.h"
@@ -83,4 +83,27 @@ cpp=work/'test.cpp';cpp.write_text(source,encoding='utf-8')
 output=work/('test.exe' if sys.platform=='win32' else 'test')
 compiler=[args.cxx] if args.cxx else [sys.executable,'-m','ziglang','c++']
 subprocess.run(compiler+['-std=c++17','-O2','-UNDEBUG','-I'+str(root/'firmware/include'),'-I'+str(root/'lib/opendroneid/src'),str(cpp),'-o',str(output)],check=True,cwd=root)
+subprocess.run([str(output)],check=True,cwd=root)
+
+# Exercise this branch's actual companion profile gate as well as the shared
+# generic policy. Appending an enum value must not enable active scanning.
+recon=(root/'firmware/src/recon.cpp').read_text(encoding='utf-8')
+coprocessor=(root/'firmware/src/p4_coproc.cpp').read_text(encoding='utf-8')
+gate=r'''
+#include "recon_modes.h"
+#include <cassert>
+#include <cstdio>
+using namespace dragon;
+''' + function('bool p4RadarProfileSupported(',coprocessor)+'\n'+function('static bool modeAvailable(',recon)+r'''
+int main(){
+ for(unsigned i=0;i<4;++i)assert(modeAvailable(i));
+ for(unsigned i=4;i<=unsigned(ReconMode::Count);++i)assert(!modeAvailable(i));
+ assert(!modeAvailable(unsigned(ReconMode::BleActive))&&!modeAvailable(255));
+ puts("PASS native P4 profile gate rejects active BLE and unsupported modes");
+}
+'''
+cpp=work/'p4-profile-gate.cpp';cpp.write_text(gate,encoding='utf-8')
+output=work/('p4-profile-gate.exe' if sys.platform=='win32' else 'p4-profile-gate')
+subprocess.run(compiler+['-std=c++17','-O2','-UNDEBUG','-DBOARD_RADIO_AP_SURVEY_ONLY=1',
+    '-I'+str(root/'firmware/include'),'-I'+str(root/'lib/opendroneid/src'),str(cpp),'-o',str(output)],check=True,cwd=root)
 subprocess.run([str(output)],check=True,cwd=root)
