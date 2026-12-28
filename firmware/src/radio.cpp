@@ -445,7 +445,7 @@ void radioBegin(){
   // returns false (bounded wait) instead of hanging. Keep Wi-Fi either way.
   if(NimBLEDevice::init("")){
     scanner=NimBLEDevice::getScan();scanner->setScanCallbacks(&bleCallbacks,true);
-    configuredActive=activeBle&&reconMode()==dragon::ReconMode::Radar;scanner->setActiveScan(configuredActive);scanner->setInterval(100);scanner->setWindow(100);scanner->setMaxResults(0);
+    configuredActive=dragon::modeUsesActiveBle(reconMode(),activeBle);scanner->setActiveScan(configuredActive);scanner->setInterval(100);scanner->setWindow(100);scanner->setMaxResults(0);
     scanRequest.done=xSemaphoreCreateBinaryStatic(&scanRequest.semaphore);
     ble_npl_event_init(&scanRequest.event,scanOnHost,nullptr);
   }else addAlert("Bluetooth unavailable","Radio chip BLE did not start; Wi-Fi only");
@@ -516,7 +516,7 @@ bool radioWardrive(bool enabled){
   if(enabled){previousTracked=trackedContact;previousChannel=channelLock;previousRadio=radioEnabled;}
   setRadio(false);wardriveScanning=enabled;
   trackedContact=enabled?-1:previousTracked;channelLock=enabled?0:previousChannel;
-  scanCommand(ScanAction::Configure,0,enabled?false:activeBle&&reconMode()==dragon::ReconMode::Radar);
+  scanCommand(ScanAction::Configure,0,enabled?false:dragon::modeUsesActiveBle(reconMode(),activeBle));
 #if defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_185B)
   if(enabled){bool ok=driveRadioBegin();wardriveTransition=false;return ok;}
   driveRadioEnd();
@@ -739,17 +739,17 @@ void setActiveBle(bool enabled){
   activeBle=enabled;detectorSave();
   if(!scanner)return;
   bool listening=radioEnabled;setRadio(false);
-  scanCommand(ScanAction::Configure,0,enabled&&reconMode()==dragon::ReconMode::Radar);setRadio(listening);
+  scanCommand(ScanAction::Configure,0,dragon::modeUsesActiveBle(reconMode(),enabled));setRadio(listening);
 }
 
 #ifndef BOARD_RADAR_LITE
-void radioApplyMode(){if(bleLabOwnsRadio()||reconOwnsRadio()||!scanner)return;setRadio(false);scanCommand(ScanAction::Configure,0,reconMode()==dragon::ReconMode::Radar?activeBle:false);setRadio(true);}
+void radioApplyMode(){if(bleLabOwnsRadio()||reconOwnsRadio()||!scanner)return;setRadio(false);scanCommand(ScanAction::Configure,0,dragon::modeUsesActiveBle(reconMode(),activeBle));setRadio(true);}
 void radioRebindBle(){
 #ifdef BOARD_WAVESHARE_P4_KNOB
   if(!p4CoprocReady()||!scanner)return;   // scanner null: BLE did not come up
 #endif
   NimBLEDevice::init("");scanner=NimBLEDevice::getScan();scanner->setScanCallbacks(&bleCallbacks,true);
-  configuredActive=activeBle&&reconMode()==dragon::ReconMode::Radar;scanner->setActiveScan(configuredActive);scanner->setInterval(100);scanner->setWindow(100);scanner->setMaxResults(0);
+  configuredActive=dragon::modeUsesActiveBle(reconMode(),activeBle);scanner->setActiveScan(configuredActive);scanner->setInterval(100);scanner->setWindow(100);scanner->setMaxResults(0);
   ble_npl_event_init(&scanRequest.event,scanOnHost,nullptr);
 }
 #endif
