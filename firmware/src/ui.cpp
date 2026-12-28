@@ -965,6 +965,8 @@ static void build(){
     row(body,"Advertisement inspector","Complete received payloads retained in RAM",4,155);
 #ifdef BOARD_WAVESHARE_P4_KNOB
     row(body,"Choose scan mode","Available passive survey modes",5,int(p4ui::Action::Modes));
+#elif defined(BOARD_ESP_MOSAICO)
+    row(body,"Choose scan mode","Available passive survey modes",5,7100);
 #else
     row(body,"Choose scan mode","Modes includes passive and active surveys",5,7100);
 #endif

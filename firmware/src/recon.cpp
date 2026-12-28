@@ -314,7 +314,9 @@ bool reconStorageBusy(){return status.saving||cardCapture.busy();}
 bool reconOwnsRadio(){return nodeBusy()||wardriveBusy()||wardriveUploadBusy()||status.active||portalActive()||csiActive()||networkActive();}
 bool reconRecording(){return wifiRecording.load();}
 static bool modeAvailable(unsigned value){
-#if BOARD_RADIO_AP_SURVEY_ONLY
+#if defined(BOARD_ESP_MOSAICO)
+  return validMode(value)&&value!=unsigned(ReconMode::BleActive);
+#elif BOARD_RADIO_AP_SURVEY_ONLY
   return p4RadarProfileSupported(value);
 #else
   return validMode(value);

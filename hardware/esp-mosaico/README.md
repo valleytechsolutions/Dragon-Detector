@@ -1,7 +1,7 @@
 # ESP-Mosaico CoreBoard v1.2 beta
 
-The Dragon Detector **0.14.13** beta for **ESP-Mosaico CoreBoard v1.2**
-is identified as **0.14.13-mosaico-beta.1**. Its native ESP32-S31 application
+The Dragon Detector **0.14.17** beta candidate for **ESP-Mosaico CoreBoard v1.2**
+is identified as **0.14.17-mosaico-beta.1**. Its native ESP32-S31 application
 integrates the shared detector and the board drivers described below.
 Physical validation is pending. This profile does not establish support for
 CoreBoard v1.0, v1.1, another ESP32-S31 board, or expansion modules.
@@ -42,6 +42,9 @@ retention, audio quality, battery behavior or physical touch reliability.
 
 ## Limits
 
+- **Passive radio workflows:** Bluetooth browsing, payload inspection and the
+  report-rate analyzer use received advertisements. Active Bluetooth scanning
+  and Wi-Fi/Bluetooth transmission tests remain unavailable on this native port.
 - **No external RTC:** the board support package does not document a separate
   battery-backed RTC. A saved timestamp is not a clock that continued running
   through total power loss. Time can be restored through USB or saved Wi-Fi.
@@ -119,7 +122,7 @@ guards, failed NAND synchronization and USB-powered shutdown fallback.
 It also verifies that event logging opens the next CSV segment after fallback,
 and that a failed NAND wake keeps logging disabled.
 
-The 0.14.13-mosaico-beta.1 native application builds successfully and occupies
+The earlier 0.14.13-mosaico-beta.1 native application built successfully and occupied
 4,345,760 bytes of its 6,815,744-byte application slot, leaving 2,469,984 bytes
 free. The exact five-image release package boots from its fresh NOR layout in
 the CoreBoard v1.2 emulator, passes all 23 startup self-tests, and initializes
@@ -128,11 +131,16 @@ start, lap and pause sequences complete with no emulator fault or restart.
 The firmware, bootloader, partitions, OTA data and stock LittleFS image pass
 the dedicated browser installer checks. Physical validation remains false.
 
-The published installer and package were verified against their staged
-checksums on 2026-12-13. The publication preserves every existing hardware
-firmware download. The [dependency materials](https://valleytech-dragon-detector.pages.dev/resources/mosaico-build-materials-0.14.13-beta1/README.html)
-include the corresponding Arduino source, compatibility patches, dependency
-notices and tested relinkable objects.
+Those emulator and size measurements describe the earlier release. The
+0.14.17 package records its own exact source revision, application size and
+checksums in `build-info.json`. Its release checks require a native build,
+two independent exact relinks, and a relink after rebuilding an Arduino
+archive member from the shipped corresponding source. They do not establish
+physical acceptance.
+
+The [0.14.17 dependency materials](https://valleytech-dragon-detector.pages.dev/resources/mosaico-build-materials-0.14.17-beta1/README.html)
+accompany this beta's package with corresponding Arduino source,
+compatibility patches, dependency notices and relinkable objects.
 
 Relevant host checks, run from the repository root:
 
@@ -141,6 +149,9 @@ python tools/test_rectangular_launcher.py --mosaico
 python tools/test_clock_navigation.py --native .work/node-render/native --board esp_mosaico
 python tools/test_mosaico_backends.py
 python tools/test_mosaico_input.py
+python tools/test_ble_scan_policy.py
+python tools/test_recon_lifecycle.py
+python tools/test_ble_browsing_ui.py --native .work/node-render/native --profile BOARD_ESP_MOSAICO
 python tools/render_waveshare206.py --size 480 480
 ```
 

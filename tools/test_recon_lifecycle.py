@@ -379,6 +379,6 @@ int main(){
 }
 '''
 (work / 'mosaico.cpp').write_text(passive_source, encoding='utf-8')
-subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', str(work / 'mosaico.cpp'),
+subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', '-I' + str(root / 'firmware/include'), str(work / 'mosaico.cpp'),
                '-o', str(work / 'mosaico.exe')], check=True)
 subprocess.run([str(work / 'mosaico.exe')], check=True)

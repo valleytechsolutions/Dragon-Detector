@@ -134,7 +134,7 @@ profiles = [('BOARD_XIAO_ROUND', 240, 240, 1), ('BOARD_WAVESHARE_185B', 360, 360
             ('BOARD_M5DIAL', 240, 240, 1), ('BOARD_WATCHER', 412, 412, 1), ('BOARD_CROWPANEL_21', 480, 480, 1),
             ('BOARD_AMOLED_175C', 466, 466, 1), ('BOARD_AMOLED_216', 480, 480, 0),
             ('BOARD_WAVESHARE_206', 410, 502, 0), ('BOARD_WAVESHARE_206', 502, 410, 0),
-            ('BOARD_WAVESHARE_P4_KNOB', 466, 466, 1)]
+            ('BOARD_WAVESHARE_P4_KNOB', 466, 466, 1), ('BOARD_ESP_MOSAICO', 480, 480, 0)]
 if args.profile:
     profiles = [p for p in profiles if p[0] == args.profile]
     assert profiles, 'Unknown board profile'
@@ -156,6 +156,8 @@ dragon::DeviceKey deviceKeys[10];dragon::BleRateHistory<60> bleRateHistory;
 void action(lv_event_t*);void draw();void update();
 '''
     for signature in ('static bool bleContactView()', 'static BleContactCategory bleContactCategory()', 'static void selectContact(', 'static bool selectionValid()', 'static lv_color_t color(', 'static int pageY(', 'static lv_obj_t* label(', 'static void go('):
+        if signature == 'static lv_obj_t* label(':
+            generated += block(source, 'static void panelRow(') + '\n'
         generated += block(source, signature) + '\n'
     if macro == 'BOARD_WAVESHARE_P4_KNOB':
         generated += block(source, 'static bool p4UnavailableAction(') + '\n'

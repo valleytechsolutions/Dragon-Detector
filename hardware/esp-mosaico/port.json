@@ -2,13 +2,13 @@
   "board": "esp_mosaico",
   "name": "Espressif ESP-Mosaico",
   "target": "esp32s31",
-  "status": "published-beta",
-  "version": "0.14.13",
-  "build": "0.14.13-mosaico-beta.1",
+  "status": "beta-candidate",
+  "version": "0.14.17",
+  "build": "0.14.17-mosaico-beta.1",
   "supported_hardware": ["ESP-Mosaico CoreBoard v1.2"],
   "physical_validation": false,
   "public_installer": true,
-  "installer": {"channel": "beta", "mode": "fresh-only", "state": "published", "url": "https://valleytech-dragon-detector.pages.dev/mosaico.html", "published_date": "2026-12-13", "factory_nor_backup_required": true, "preserve_nand": true},
+  "installer": {"channel": "beta", "mode": "fresh-only", "state": "candidate", "url": "https://valleytech-dragon-detector.pages.dev/mosaico.html", "factory_nor_backup_required": true, "preserve_nand": true},
   "sdk_candidates": {
     "probe_platform": "pioarduino-61.04.00",
     "probe_arduino": "4.0.0",
@@ -68,7 +68,7 @@
     "expansion_discovery": false,
     "expansion_module_apps": false
   },
-  "preparation_checks": {
+  "prior_validation_0_14_13": {
     "native_sdk_compile_link": true,
     "idf_nimble_wrapper_compile_link": true,
     "launcher_480_square_host": true,
@@ -82,6 +82,13 @@
     "candidate_fresh_littlefs_mount": true,
     "candidate_application_bytes": 4345760,
     "candidate_application_slot_free_bytes": 2469984
+  },
+  "release_validation": {
+    "artifact_record": "build-info.json",
+    "native_build_required": true,
+    "exact_relink_required": true,
+    "shipped_source_rebuild_required": true,
+    "passive_radio_only": true
   },
   "acceptance": {
     "factory_backup": false, "physical_display_touch": false,

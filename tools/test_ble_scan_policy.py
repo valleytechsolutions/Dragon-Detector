@@ -12,14 +12,14 @@ work=root/'.work'/'ble-scan-policy'
 work.mkdir(parents=True,exist_ok=True)
 driver=(root/'firmware/src/radio.cpp').read_text(encoding='utf-8')
 
-def function(signature):
-    start=driver.index(signature)
-    brace=driver.index('{',start)
+def function(signature, source=driver):
+    start=source.index(signature)
+    brace=source.index('{',start)
     depth,end=1,brace+1
     while depth:
-        depth+=(driver[end]=='{')-(driver[end]=='}')
+        depth+=(source[end]=='{')-(source[end]=='}')
         end+=1
-    return driver[start:end]
+    return source[start:end]
 
 source=r'''
 #include "recon_modes.h"
@@ -39,7 +39,7 @@ void detectorSave(){++saves;}
 void setRadio(bool on){radioEnabled=on;transitions.push_back(on);}
 enum class ScanAction {Configure};
 void scanCommand(ScanAction,unsigned,bool active){configurations.push_back(active);}
-''' + function('void setActiveBle(bool enabled)')+'\n'+function('void radioApplyMode(){')+r'''
+''' + function('void setActiveBle(bool enabled)')+'\n'+function('void radioApplyMode(){if(')+r'''
 int main(){
  static_assert(unsigned(ReconMode::Radar)==0&&unsigned(ReconMode::Ble)==5&&unsigned(ReconMode::BleCapture)==7);
  static_assert(sizeof(dragon::reconModes)/sizeof(dragon::reconModes[0])==unsigned(ReconMode::Count));
@@ -83,4 +83,37 @@ cpp=work/'test.cpp';cpp.write_text(source,encoding='utf-8')
 output=work/('test.exe' if sys.platform=='win32' else 'test')
 compiler=[args.cxx] if args.cxx else [sys.executable,'-m','ziglang','c++']
 subprocess.run(compiler+['-std=c++17','-O2','-UNDEBUG','-I'+str(root/'firmware/include'),'-I'+str(root/'lib/opendroneid/src'),str(cpp),'-o',str(output)],check=True,cwd=root)
+subprocess.run([str(output)],check=True,cwd=root)
+
+# Compile the actual native functions separately. Mosaico keeps its passive
+# backend, suppresses the active preference and rejects the appended mode.
+recon=(root/'firmware/src/recon.cpp').read_text(encoding='utf-8')
+native=source[:source.index('void setActiveBle(bool enabled)')]
+native+='bool nativeWifiReady=true;\nusing dragon::validMode;\n'
+native+=function('static bool modeAvailable(',recon)+'\n'
+native+=function('void setActiveBle(bool enabled)')+'\n'+function('void radioApplyMode(){\n')
+native+=r'''
+int main(){
+ for(unsigned i=0;i<unsigned(ReconMode::BleActive);++i){
+  assert(modeAvailable(i));mode=ReconMode(i);
+  activeBle=true;configurations.clear();transitions.clear();setActiveBle(true);
+  assert(!activeBle&&configurations.size()==1&&!configurations[0]);
+  configurations.clear();transitions.clear();radioApplyMode();
+  assert(configurations.empty()&&(transitions==std::vector<bool>{false,true}));
+ }
+ assert(!modeAvailable(unsigned(ReconMode::BleActive)));
+ assert(!modeAvailable(unsigned(ReconMode::Count))&&!modeAvailable(255));
+ for(bool lab:{false,true}){
+  labOwned=lab;reconOwned=!lab;configurations.clear();transitions.clear();
+  const unsigned before=saves;setActiveBle(true);radioApplyMode();
+  assert(configurations.empty()&&transitions.empty()&&saves==before);
+ }
+ labOwned=reconOwned=false;nativeWifiReady=false;transitions.clear();radioApplyMode();assert(transitions.empty());
+ puts("PASS native Mosaico passive scan functions, mode rejection and radio ownership");
+}
+'''
+cpp=work/'mosaico-policy.cpp';cpp.write_text(native,encoding='utf-8')
+output=work/('mosaico-policy.exe' if sys.platform=='win32' else 'mosaico-policy')
+subprocess.run(compiler+['-std=c++17','-O2','-UNDEBUG','-DBOARD_ESP_MOSAICO',
+    '-I'+str(root/'firmware/include'),'-I'+str(root/'lib/opendroneid/src'),str(cpp),'-o',str(output)],check=True,cwd=root)
 subprocess.run([str(output)],check=True,cwd=root)
