@@ -7,6 +7,7 @@
 #include "wardrive_upload.h"
 #include "personal_theme.h"
 #include "notebook.h"
+#include "ble_rate_history.h"
 #include "vendor_registry.h"
 #include "ble_lab.h"
 #include "badusb.h"
@@ -91,6 +92,7 @@ enum Page {Boot,Radar,Menu,Devices,Details,Alerts,Channels,Files,Audio,Settings,
   ,P4ActivityHub,P4Media=P4ActivityHub+2,P4Library,P4Channels,P4Beacons,P4Modes,P4BleLab,P4Profiles=P4BleLab+3
   ,P4GattPicker,P4Gatt,P4AdvertChanges,P4Sessions
 #endif
+  ,BleViews,BleMonitor,BleAnalyzer
 };
 static unsigned notebookPage=0,notebookRows=0;
 static dragon::DeviceKey notebookKeys[10];
@@ -128,6 +130,13 @@ static uint32_t locksportAccent(){return uiColors().accent;}
 static HistoryRecord historySelection;
 static int devicePage=0,deviceRows=0,deviceTotal=0,devicePages=1;
 static dragon::DeviceKey deviceKeys[10];
+static constexpr int FindMyContacts=4,IBeaconContacts=5;
+static BleContactSort bleContactSort=BleContactSort::Signal;
+static bool bleRecentOnly=true;
+static bool bleContactView(){return filter==2||filter==FindMyContacts||filter==IBeaconContacts;}
+static BleContactCategory bleContactCategory(){return filter==FindMyContacts?BleContactCategory::FindMy:filter==IBeaconContacts?BleContactCategory::IBeacon:BleContactCategory::All;}
+static dragon::BleRateHistory<60> bleRateHistory;
+static lv_obj_t *bleRateGraph=nullptr,*bleRateLabel=nullptr,*bleMonitorLabel=nullptr;
 static lv_obj_t* diagnosticsLabel=nullptr;
 static lv_obj_t *activityLabel=nullptr,*radarActivity=nullptr;
 static bool radarActivityCue=false; // the label shows the near count, in the theme text colour
@@ -426,6 +435,40 @@ static void huntDraw(lv_event_t* e){
     line(ctx,area.x1+S((i-1)*240/47),area.y1+S(a),area.x1+S(i*240/47),area.y1+S(b),uiColors().accent,2);
   }
 }
+static uint32_t observedBleReports(){
+#ifdef BOARD_WAVESHARE_P4_KNOB
+  return p4RadarBleReports();
+#else
+  return bleFrames;
+#endif
+}
+static void bleRateDraw(lv_event_t* e){
+  auto* ctx=lv_event_get_draw_ctx(e);lv_area_t area;lv_obj_get_coords(lv_event_get_target(e),&area);
+  const int w=area.x2-area.x1,h=area.y2-area.y1;
+  for(int i=0;i<4;++i)line(ctx,area.x1,area.y1+i*h/3,area.x2,area.y1+i*h/3,uiColors().border);
+  const uint32_t peak=std::max(1u,bleRateHistory.peak());
+  for(size_t i=0;i<bleRateHistory.count();++i){
+    const int x=area.x1+int(i*w/59),y=area.y2-int(uint64_t(bleRateHistory.value(i))*h/peak);
+    disc(ctx,x,y,S(1),uiColors().accent);
+    if(i)line(ctx,area.x1+int((i-1)*w/59),area.y2-int(uint64_t(bleRateHistory.value(i-1))*h/peak),x,y,uiColors().accent,2);
+  }
+}
+static void updateBleMonitor(){
+  unsigned retained=0,recent=0;int strongest=-127;uint32_t lastAge=UINT32_MAX,now=millis();
+  for(const auto& c:contacts)if(bleContactVisible(c,BleContactCategory::FindMy,false,now)){
+    ++retained;lastAge=std::min(lastAge,uint32_t(now-c.seen));
+    if(bleContactVisible(c,BleContactCategory::FindMy,true,now)){++recent;strongest=std::max(strongest,int(c.rssi));}
+  }
+  char text[290];snprintf(text,sizeof(text),"Find My / DULT family\n%u addresses in last 60s\n%u retained in RAM\n",recent,retained);
+  if(recent)snprintf(text+strlen(text),sizeof(text)-strlen(text),"Strongest: %d dBm\n",strongest);
+  if(retained)snprintf(text+strlen(text),sizeof(text)-strlen(text),"Last report: %lus ago\n",(unsigned long)(lastAge/1000));
+  strlcat(text,"\nUses current received observations.\nScan gaps affect counts. Addresses can change; these are not counts of people or verified tracker models.",sizeof(text));
+  setText(bleMonitorLabel,text);
+}
+static void appendIBeaconDetails(String& text,const dragon::notebook::Advert& advert){
+  char detail[240];dragon::lab::describeIBeacon(dragon::lab::inspectAdvertisement(advert.data,advert.length,advert.boundary),detail,sizeof(detail),detector.privacy);
+  if(detail[0])text+="\n\n"+String(detail);
+}
 // Themes drawn with the phosphor sweep also get dark glass pills with a
 // hairline in the sweep colour. Locksport themes keep their own styling.
 static bool radarSleek(){return !locksport()&&radarSweepKind(radarTheme)!=RadarSweep::Custom&&radarTheme!=24;}
@@ -572,6 +615,7 @@ static void build(){
   p4RetryButton=nullptr;
 #endif
   pageAt=millis();statusLabel=audioLabel=audioMeter=radar=trackingLabel=huntValue=huntMeta=huntGauge=huntGraph=diagnosticsLabel=activityLabel=radarActivity=nullptr;radarPrepared=0;
+  bleRateGraph=bleRateLabel=bleMonitorLabel=nullptr;
   // A node owns the radios: standby is left as it was and settles after the node.
   if(!nodeBusy())setRadioStandby(page==Clock||page==Stopwatch||page==Laps||page==ClockSettings||page==ClockWheels||page==ClockEdit);
   nodeScreenClose();lv_obj_clean(root);lv_obj_set_style_bg_color(root,color(uiColors().bg),0);
@@ -746,17 +790,51 @@ static void build(){
       button(root,"Settings",60,126,240,48,40);button(root,"Recon notebook",60,184,240,48,153);button(root,"Radio health",79,243,202,44,99);
 #endif
     }
+  }else if(page==BleViews){
+    title("BLE VIEWS","Uses the current scan mode");body=scrollBody(88,178);
+    row(body,"Bluetooth contacts","Signal/name sort / select for controls or Hunt",0,21);
+    row(body,"Find My monitor","Live family counts / recent or retained contacts",1,7301);
+    row(body,"iBeacon contacts","Recent filter / received identity details",2,7302);
+    row(body,"BLE analyzer","Observed reports/sec / latest 60 samples",3,7303);
+#ifndef BOARD_RADAR_LITE
+    row(body,"Advertisement inspector","Complete received payloads retained in RAM",4,155);
+#ifdef BOARD_WAVESHARE_P4_KNOB
+    row(body,"Choose scan mode","Available passive survey modes",5,int(p4ui::Action::Modes));
+#else
+    row(body,"Choose scan mode","Modes includes passive and active surveys",5,7100);
+#endif
+#endif
+    button(root,"Back to contacts",91,272,178,32,21);
+  }else if(page==BleMonitor){
+    title("FIND MY MONITOR","Read-only family observations");body=scrollBody(88,169);
+    bleMonitorLabel=label(body,"Listening...",8,0,240,F12);updateBleMonitor();
+    button(root,"Contacts",60,263,116,37,7304);button(root,"Back",184,263,116,37,7300);
+  }else if(page==BleAnalyzer){
+    title("BLE ANALYZER","Observed reports/sec");bleRateHistory.clear();bleRateHistory.sample(millis(),observedBleReports());
+    bleRateLabel=label(root,"Waiting for one sample...",60,90,240,F12);
+    bleRateGraph=lv_obj_create(root);lv_obj_remove_style_all(bleRateGraph);
+    lv_obj_set_pos(bleRateGraph,S(60),pageY(root,130));lv_obj_set_size(bleRateGraph,S(240),pageY(root,212)-pageY(root,130));
+    lv_obj_clear_flag(bleRateGraph,LV_OBJ_FLAG_SCROLLABLE);lv_obj_add_event_cb(bleRateGraph,bleRateDraw,LV_EVENT_DRAW_MAIN,nullptr);
+    label(root,"Last 60 samples (~1 s each).\nScan pauses/gaps lower counts.\nNot a measure of RF throughput.",60,222,240,F12,uiColors().muted);
+    button(root,"Back to BLE views",91,278,178,26,7300);
   }else if(page==Devices){
     int order[MAX_CONTACTS];deviceTotal=0;uint32_t now=millis();dragon::TargetPages groups;
-    for(size_t i=0;i<MAX_CONTACTS;++i){auto& c=contacts[i];if(!c.used || !c.packets || (filter==0&&!radarVisible(c,now)) || (filter==1&&c.ble)||(filter==2&&!c.ble)||(filter!=0&&now-c.seen>=60000))continue;order[deviceTotal++]=i;groups.add(visibleFamily(c,now,detector.families));}
-    std::sort(order,order+deviceTotal,[now](int a,int b){if(filter==0){auto ga=dragon::targetGroup(visibleFamily(contacts[a],now,detector.families)),gb=dragon::targetGroup(visibleFamily(contacts[b],now,detector.families));if(ga!=gb)return ga<gb;}return preferContact(contacts[a],contacts[b],now);});
+    for(size_t i=0;i<MAX_CONTACTS;++i){auto& c=contacts[i];if(bleContactView()){if(!bleContactVisible(c,bleContactCategory(),bleRecentOnly,now))continue;}else if(!c.used || !c.packets || (filter==0&&!radarVisible(c,now)) || (filter==1&&c.ble)||(filter!=0&&now-c.seen>=60000))continue;order[deviceTotal++]=i;groups.add(visibleFamily(c,now,detector.families));}
+    std::sort(order,order+deviceTotal,[now](int a,int b){if(bleContactView())return bleContactBefore(contacts[a],contacts[b],bleContactSort);if(filter==0){auto ga=dragon::targetGroup(visibleFamily(contacts[a],now,detector.families)),gb=dragon::targetGroup(visibleFamily(contacts[b],now,detector.families));if(ga!=gb)return ga<gb;}return preferContact(contacts[a],contacts[b],now);});
     devicePages=std::max(1,filter==0?int(groups.pages()):(deviceTotal+9)/10);devicePage=constrain(devicePage,0,devicePages-1);deviceRows=0;
     auto slice=groups.slice(devicePage);int first=filter==0?slice.offset:devicePage*10;int limit=filter==0?first+slice.count:std::min(first+10,deviceTotal);
     const char* contactHeading=filter==0?"RADAR TARGETS":filter==1?"WI-FI CONTACTS":"BLE CONTACTS";
+    if(filter==FindMyContacts)contactHeading="FIND MY / DULT";
+    if(filter==IBeaconContacts)contactHeading="IBEACON CONTACTS";
 #ifdef BOARD_WAVESHARE_P4_KNOB
     if(filter==P4RecentContacts)contactHeading="NEARBY CONTACTS";
 #endif
-    title(contactHeading,filter==0?dragon::targetGroupName(slice.group):nullptr);
+    title(contactHeading,filter==0?dragon::targetGroupName(slice.group):bleContactView()?(filter==2||bleRecentOnly?"Recent: <60s / refresh for changes":"All retained RAM / refresh for changes"):nullptr);
+    if(bleContactView()){
+      if(filter==2){button(root,bleContactSort==BleContactSort::Signal?"Sort: signal":"Sort: name",60,88,116,31,7305);button(root,"BLE views",184,88,116,31,7300);}
+      else {button(root,bleContactSort==BleContactSort::Signal?"Signal":"Name",60,88,74,31,7305);button(root,bleRecentOnly?"Recent":"All RAM",143,88,74,31,7306);button(root,"Views",226,88,74,31,7300);}
+      body=scrollBody(126,142);
+    }else
 #ifdef BOARD_WAVESHARE_P4_KNOB
     if(filter==1){
       button(root,"Channel visualizer",76,87,208,33,int(p4ui::Action::Channels));
@@ -787,6 +865,9 @@ static void build(){
 #endif
       String s=contactPageTitle(selected,mac)+"\n"+mac+"\n\n"+dragon::familyName(c.match.family)+"\n"+dragon::confidenceName(c.match.confidence)+"\n"+(detector.privacy?"Evidence hidden by privacy mode":c.match.evidence)+"\n\n"+String(c.rssi)+" dBm  |  "+(c.ble?"BLE":String("CH ")+c.channel)+"\n"+c.signal.quality()+" / "+c.signal.direction()+"\nLast seen "+String((millis()-c.seen)/1000)+"s ago\n"+countLabel+String(c.packets);
       if(trafficFresh(c,millis()))s+="\n\nTraffic: "+String(dragon::familyName(c.trafficFamily))+"\n"+(detector.privacy?String("Evidence hidden"):String(c.trafficEvidence))+"\nHunt follows this observed address, not a proven attacker.";
+#ifndef BOARD_RADAR_LITE
+      if(c.ble&&notebookAdverts)for(unsigned i=0;i<dragon::notebook::Capacity;++i){const auto& a=notebookAdverts[i];if(a.used&&a.type==c.addressType&&!memcmp(a.mac,c.mac,6)){appendIBeaconDetails(s,a);break;}}
+#endif
 #ifdef BOARD_WAVESHARE_P4_KNOB
       if(!c.ble)s+="\nAdvertised Wi-Fi security: "+String(p4_ap_security_name(c.apSecurity));
 #endif
@@ -878,6 +959,7 @@ static void build(){
     title("ADVERTISEMENT","Latest complete received payload");body=scrollBody();auto& a=notebookSelection;auto d=dragon::lab::inspectAdvertisement(a.data,a.length,a.boundary);char mac[18];displayMac(a.mac,mac);
     String s=String(mac)+"\nAddress type: "+a.type+"\n"+a.rssi+" dBm / "+a.count+" observations\nAdvert changes: "+a.changes+"\n\n"+d.protocol+"\nService: "+(d.service?d.service:"Unresolved / not advertised")+"\nCompany: "+(d.company==0xffff?String("Not advertised"):String(dragon::lab::companyName(d.company))+" ("+String(d.company,HEX)+")")+"\nAppearance: "+d.appearance;
     if(d.hasPower)s+="\nAdvertised TX power: "+String(d.power)+" dBm";
+    appendIBeaconDetails(s,a);
 #ifdef BOARD_WAVESHARE_P4_KNOB
     if(!detector.privacy)p4ListAdvertisedServices(s,a);
 #endif
@@ -1221,6 +1303,13 @@ static void runAction(int id){
     case 10:case 11:case 12:menuTab=id-10;go(Menu);page=Boot;break;
     case 20:filter=1;devicePage=0;go(Devices);break;case 21:filter=2;devicePage=0;go(Devices);break;case 22:go(Alerts);break;case 23:go(Channels);break;
     case 25:page=Boot;go(Devices);break;
+    case 7300:go(BleViews);break;
+    case 7301:go(BleMonitor);break;
+    case 7302:filter=IBeaconContacts;devicePage=0;go(Devices);break;
+    case 7303:go(BleAnalyzer);break;
+    case 7304:filter=FindMyContacts;devicePage=0;go(Devices);break;
+    case 7305:bleContactSort=bleContactSort==BleContactSort::Signal?BleContactSort::Name:BleContactSort::Signal;devicePage=0;pending=Devices;page=Boot;break;
+    case 7306:bleRecentOnly=!bleRecentOnly;devicePage=0;pending=Devices;page=Boot;break;
 #if BOARD_HAS_SD
     case 24:setCapture(!captureEnabled);go(Settings);page=Boot;break;
 #endif
@@ -1429,6 +1518,10 @@ bool uiRotaryNode(bool click,bool back){
 }
 #endif
 void uiShow(const String& name){
+  if(name=="ble-views"){go(BleViews);return;}
+  if(name=="ble-analyzer"){go(BleAnalyzer);return;}
+  if(name=="findmy-monitor"){go(BleMonitor);return;}
+  if(name=="ibeacon-contacts"){filter=IBeaconContacts;devicePage=0;go(Devices);return;}
 #ifdef BOARD_WAVESHARE_P4_KNOB
   if(name=="node"){go(nodeBusy()?Node:Menu);return;}
   if(name=="modes"){go(P4Modes);return;}
@@ -1670,8 +1763,13 @@ void uiLoop(){
       setText(lv_obj_get_child(p4RetryButton,0),restart?"Restart knob":"Retry scan");
       setHidden(p4RetryButton,!(scanError||restart)||blocked);
 #else
-      char text[360];snprintf(text,sizeof(text),"Wi-Fi frames: %lu\nBLE adverts: %lu\nQueue drops: %lu / peak %u\nMax processing: %lu us\nMax queue age: %lu ms\nContact slots: %u\nEvictions: %lu\nCache hits/misses: %lu/%lu\nFree heap: %u KB\nFree PSRAM: %u KB\nBLE: %s\n\nCounters restart at boot.\nHigher queue age means delayed\nRSSI and scan results.",wifiFrames,bleFrames,queueDrops,radioQueueHigh,radioMaxBatchUs,radioMaxLagMs,unsigned(MAX_CONTACTS),contactEvictions,contactCacheHits,contactCacheMisses,ESP.getFreeHeap()/1024,ESP.getFreePsram()/1024,activeBle?"Active / requests names":"Passive / listen only");lv_label_set_text(diagnosticsLabel,text);
+      char text[360];snprintf(text,sizeof(text),"Wi-Fi frames: %lu\nBLE adverts: %lu\nQueue drops: %lu / peak %u\nMax processing: %lu us\nMax queue age: %lu ms\nContact slots: %u\nEvictions: %lu\nCache hits/misses: %lu/%lu\nFree heap: %u KB\nFree PSRAM: %u KB\nBLE: %s\n\nCounters restart at boot.\nHigher queue age means delayed\nRSSI and scan results.",wifiFrames,bleFrames,queueDrops,radioQueueHigh,radioMaxBatchUs,radioMaxLagMs,unsigned(MAX_CONTACTS),contactEvictions,contactCacheHits,contactCacheMisses,ESP.getFreeHeap()/1024,ESP.getFreePsram()/1024,dragon::modeUsesActiveBle(reconMode(),activeBle)?"Active / requests names":"Passive / listen only");lv_label_set_text(diagnosticsLabel,text);
 #endif
+    }
+    if(page==BleMonitor&&bleMonitorLabel)updateBleMonitor();
+    if(page==BleAnalyzer&&bleRateLabel&&bleRateGraph&&bleRateHistory.sample(millis(),observedBleReports())){
+      char text[104];snprintf(text,sizeof(text),"Now %lu / Peak %lu\n%u samples / window %lu ms",(unsigned long)bleRateHistory.latest(),(unsigned long)bleRateHistory.peak(),unsigned(bleRateHistory.count()),(unsigned long)bleRateHistory.lastWindowMs());
+      setText(bleRateLabel,text);lv_obj_invalidate(bleRateGraph);
     }
     if(page==Activity&&activityLabel){
 #ifdef BOARD_WAVESHARE_P4_KNOB

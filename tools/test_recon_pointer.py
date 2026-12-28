@@ -40,6 +40,7 @@ source = r'''
 #include <vector>
 #include <lvgl.h>
 #include "lab_ui_scale.h"
+#include "ble_schedule.h"
 #include "waveshare_185b_pointer.h"
 using String=std::string;
 using namespace dragon::labui;
@@ -67,18 +68,18 @@ using tx::AttackMode;
 struct Definition{const char* name;bool ble;};
 const Definition attackDefinitions[]={{"Wi-Fi fixture",false},{"BLE fixture",true},{"Capture fixture",false}};
 ''' + function(header, 'struct Status ') + r''';
-Status status;
+Status status;dragon::bleads::Schedule bleSchedule;
 static unsigned starts=0,restores=0,wifiStops=0,bleStops=0,captureStops=0,recipeStops=0;
 static uint8_t channelLock=9,previousLock=9;
 static bool radioEnabled=true,resumeRadio=true;
 void setRadio(bool enabled){radioEnabled=enabled;if(enabled)++restores;}
 void say(const char* message){strlcpy(status.message,message,sizeof(status.message));}
 void captureStop(){++captureStops;status.recording=false;}
-constexpr int WIFI_MODE_NULL=0,BLE_OWN_ADDR_PUBLIC=0;
+constexpr int ESP_FAIL=-1,WIFI_MODE_NULL=0,BLE_OWN_ADDR_PUBLIC=0;
 void esp_wifi_set_promiscuous(bool enabled){assert(!enabled);++wifiStops;}
 void esp_wifi_set_mode(int mode){assert(mode==WIFI_MODE_NULL);}
-struct Advertising{void stop(){++bleStops;}void reset(){}};
-struct NimBLEDevice{static Advertising* getAdvertising(){static Advertising a;return &a;}static void setOwnAddrType(int){}};
+struct Advertising{bool stop(){++bleStops;return true;}bool reset(){return true;}};
+struct NimBLEDevice{static Advertising* getAdvertising(){static Advertising a;return &a;}static bool setOwnAddrType(int){return true;}};
 // No protocol worker is linked. The real UI must request manual lifetime.
 bool start(AttackMode mode,bool continuous=false){
  assert(!status.active&&continuous);++starts;status=Status{};status.active=true;
