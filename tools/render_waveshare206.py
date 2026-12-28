@@ -28,6 +28,8 @@ if not library.exists():
 lv = root / 'hardware/spotpear/lib/lvgl'
 renderer = (root/'firmware/src/radar_renderer.inc').read_text(encoding='utf-8')
 helpers = renderer[renderer.index('static void line('):renderer.rfind('#if',0,renderer.index('#include "rectangular_layout.h"'))]
+capsule = (root/'firmware/src/capsule_theme.inc').read_text(encoding='utf-8')
+helpers += capsule[capsule.index('static void capsulePanel'):capsule.index('static void capsuleShell')]
 catalog = (root/'firmware/include/radar_theme_catalog.h').read_text(encoding='utf-8')
 palettes = '#include "radar_theme_catalog.h"\n'
 watch = (root/'firmware/src/watch_faces.inc').read_text(encoding='utf-8')
@@ -66,6 +68,7 @@ static std::vector<std::string> labels;
 static void recordLabel(lv_draw_ctx_t* ctx,const lv_draw_label_dsc_t* d,const lv_area_t* area,const char* text,lv_draw_label_hint_t* hint){labels.emplace_back(text);lv_draw_label(ctx,d,area,text,hint);}
 #define lv_draw_label recordLabel
 #define S(v) ((v)*lv_disp_get_hor_res(nullptr)/360)
+static constexpr int CENTER=SCREEN_RES/2;
 static int batteryPercent(){return 87;}
 static bool batteryCharging(){return false;}
 static dragon::PersonalTheme custom;
@@ -77,6 +80,8 @@ const dragon::UiPalette& themeUiColors(unsigned i){return dragon::UiPalettes[i];
 static lv_img_dsc_t personalLogo;
 const lv_img_dsc_t* personalThemeLogo(bool){return &personalLogo;}
 #include "pick_hands.inc"
+#include "lockpickingdev_theme.inc"
+#include "lockpickingdev_panel.inc"
 #include "rectangular_draw.inc"
 extern lv_img_dsc_t watch_logo_mcnally;
 extern lv_img_dsc_t radar_logo_valleytech,radar_logo_biscuit,radar_logo_toool,watch_logo_halehound;

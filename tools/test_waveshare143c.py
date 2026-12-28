@@ -149,7 +149,7 @@ assert tone.count('defined(BOARD_WAVESHARE_143C)') == 4
 # check uses the lower floor, so a second join in one session is not refused.
 network = text('firmware/src/network_tools.cpp')
 assert 'defined(BOARD_WAVESHARE_143C)' in condition_before('firmware/src/network_tools.cpp', 'constexpr unsigned minimumHeap=18000;')
-assert network.count('BOARD_WAVESHARE_143C') == 2 and '&& !defined(BOARD_WAVESHARE_143C) && !defined(BOARD_WAVESHARE_206)\n esp_err_t err=esp_netif_init();' in network
+assert network.count('BOARD_WAVESHARE_143C') == 2
 # 3.94 MiB of shared storage takes the 1 MiB capture and 256 KiB session
 # classes; no RTC is promised; the rotation buffer stays DMA-capable.
 for path in ('firmware/src/recon.cpp', 'firmware/src/missions.cpp', 'firmware/src/wearable.cpp', 'firmware/src/ble_lab.cpp'):
@@ -174,6 +174,17 @@ def expanded(path, board):
     output = subprocess.run(compiler + ['-E', '-P', '-dD', str(probe)],
                             check=True, capture_output=True, text=True, env=build_env).stdout
     return ''.join(line for line in output.splitlines(True) if line.strip() != f'#define {board} 1')
+
+
+# Check the compiled branches, including grouped board conditions: the 1.43C
+# initializes the resident stack once before its lower heap check, while the
+# generic profile keeps the original higher floor and initializes afterward.
+for board, minimum, early in (('BOARD_WAVESHARE_143C', 18000, True),
+                              ('BOARD_NOT_A_BOARD', 35000, False)):
+    selected = expanded('firmware/src/network_tools.cpp', board)
+    assert selected.count('esp_netif_init()') == 1, board
+    assert f'constexpr unsigned minimumHeap={minimum};' in selected, board
+    assert (selected.index('esp_netif_init()') < selected.index('ESP.getFreeHeap()<minimumHeap')) == early, board
 
 
 def source_function(path, signature):
