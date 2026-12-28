@@ -27,9 +27,11 @@ Modes switch without reflashing or rebooting. The ESP32-S3 has one shared 2.4 GH
 
 **Survey / select network** keeps up to 48 APs (128 on some boards), including a complete bounded beacon snapshot, and 96 AP/client relationships (256 on some boards) learned from ordinary ToDS/FromDS data headers. Ordinary radar listening also fills this list. Open **Attacks → Wi-Fi attacks → Select scanned network**, tap a fresh AP, then choose a Wi-Fi test from the same menu; its selected-network row shows the AP and lets you change it. Select an observed client on a test's review screen if that test needs one. The selected AP remains the target when you move between the Wi-Fi menus; selecting alone transmits nothing. Multicast and WDS headers cannot become selectable clients. Hidden SSIDs are displayed explicitly. AP and client selections are rechecked against a 30-second freshness window; a channel change requires reselection. USB selection uses the observed MAC and channel, not a recyclable list index. While its network and client lists are open the radio runs in Wi-Fi survey mode (every Wi-Fi contact on the radar); leaving them returns the previous mode and, if the radar was paused, pauses it again. Earlier firmware left Wi-Fi survey mode on and saved it.
 
-## Timed transmission tools
+## Transmission sessions
 
-Review the actual selected target, channel, duration and rate before Start. Sessions are limited to 1–60 seconds, default 15. Requested Wi-Fi pacing is 1–100 frames/second, default 10. BLE payload updates are capped at 10/second; controller advertisement cadence is distinct from payload-update count. These are testing tools for equipment and networks you are authorized to assess.
+Review the actual selected target, channel, session duration and rate before Start. Interactive device sessions default to **Until stopped** and show elapsed time. Press **Stop**, **Back**, or **Home**, or leave the session to end transmission. The **Duration** control also offers a timed run. Changing the network from a test's review screen returns to that same review after selection.
+
+USB commands retain 1–60-second durations, with a default of 15 seconds until another duration is configured. Saved recipe steps require an explicit 1–60-second duration. Requested Wi-Fi pacing is 1–100 frames/second, default 10. BLE payload updates are capped at 10/second; controller advertisement cadence is distinct from payload-update count. These are testing tools for equipment and networks you are authorized to assess.
 
 | Wi-Fi tools | Requirements / meaning |
 |---|---|
@@ -45,7 +47,7 @@ Review the actual selected target, channel, duration and rate before Start. Sess
 
 BLE tools generate Swift Pair, Google Fast Pair, Samsung pairing, Flipper, Apple Juice, Sour Apple and mixed pairing advertisements. They do not connect to a selected BLE device. A nearby Flipper does not make all advertisement formats target that Flipper. GATT connections to a specific device remain in [BLE Lab](BLE-LAB.md).
 
-**Stop**, **Home** and timeout end transmission and restore the previous listening state. Tests never start automatically at boot. GATT work, capture saves and timed tests exclude one another. Driver errors stop the run. Test traffic queued during a run is discarded before normal radar processing resumes.
+**Stop**, **Back**, **Home**, leaving the session, and expiry of an explicitly timed run end transmission and restore the previous listening state. Tests never start automatically at boot. GATT work, capture saves and transmission sessions exclude one another. Driver errors stop the run. Test traffic queued during a run is discarded before normal radar processing resumes.
 
 Counters distinguish driver-accepted transmissions, driver errors, observed authentication replies and observed EAPOL frames. Acceptance does not establish reception, client disconnection, successful pairing, vulnerability or complete handshake capture. Protected Management Frames and peer firmware can prevent an effect. This is an independent toolkit, **not complete Marauder parity**. The portal/probe-SSID lab and BLE replay/sound requests added in 0.11 have the explicit limits below and in [BLE Lab](BLE-LAB.md). See the [feature matrix](FEATURE-MATRIX.md) for remaining gaps. No GPS, 5/6 GHz Wi-Fi, Classic Bluetooth or connected BLE packet sniffing is provided by this hardware/build.
 

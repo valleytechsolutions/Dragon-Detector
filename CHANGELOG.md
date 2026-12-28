@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Keep interactive Wi-Fi and BLE test sessions running until Stop, Back, Home, or leaving the session. Optional timed runs and explicit recipe/USB durations remain available.
+- Return to the test review after changing its selected Wi-Fi network, while retaining MAC-based selection and live survey checks.
+- Review session and target-selection controls against ESP32 Marauder develop `ab440257` (v1.22.0).
+
 ## 0.14.16
 
 - Add BlueJay GPS sighting logs on supported GPS/SD profiles, with checked CSV and GeoJSON export, fresh-fix checks, and session ownership handling.

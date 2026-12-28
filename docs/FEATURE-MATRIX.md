@@ -40,13 +40,13 @@ All five also accept one optional [personal logo theme](CUSTOM-THEME.md) from th
 | Packet/channel analyzer | Existing Activity and Channel monitor; Wi-Fi statistics |
 | Signal monitor / fox hunt / MAC tracking | Existing per-contact Hunt, relative RSSI trace, peak/trend and watch list |
 | Flock, Flipper, Meta, AirTag, iBeacon and Remote ID scanners | Shared radar classifiers, family filters, focused modes and history; evidence quality is shown |
-| Beacon lists/random/Rickroll, AP clone, probe/authentication, deauth/disassociation | Existing 29-tool timed transmitter, selected targets and bounded rates |
+| Beacon lists/random/Rickroll, AP clone, probe/authentication, deauth/disassociation | 29-tool transmitter with selected targets and bounded rates; interactive sessions stop on Stop or exit, with optional timed runs |
 | Bad message, association sleep, SAE commit, CSA, quiet | Existing bounded builders and selected-AP/client workflows; driver acceptance is not proof of effect |
 | Evil Portal / KARMA | Local portal, captive DNS, optional HTML, explicit recent probe-SSID selection, bounded submission log; no Internet proxy or automatic disconnect step |
-| Apple/Samsung/Google/Windows/Flipper/mixed BLE advertisement tests | Existing timed BLE transmitter modes |
+| Apple/Samsung/Google/Windows/Flipper/mixed BLE advertisement tests | Interactive BLE transmitter sessions with Stop/exit and optional timed runs |
 | AirTag identity replay | BLE Lab legacy advertisement replay; optional random-static identity only; no keys or rotating-identity cryptography |
 | Find My Beeper | Direct, selected AirTag/FMNA/DULT request under Attacks → BLE attacks; response handling and cleanup; actual AirTag beep confirmed on 1.75C |
-| Spoof iBeacon | Configurable UUID, major/minor and measured power; selected-advertisement field copy; stable timed payload |
+| Spoof iBeacon | Configurable UUID, major/minor and measured power; selected-advertisement field copy; stable configured payload |
 | CSI motion monitor | Experimental **Room motion** mode with the model ported from Marauder's MIT `CsiMotionModel` (amplitude, decorrelation and phase features), tone mask, Hampel spike rejection, STILL / MOTION / HOLD / LOW DATA, placement margin, PHY traffic diagnosis, detector-moved heuristic, 120-point CSV and last 12 motion intervals. Passive only; no occupancy, count, position or through-wall claim |
 | Save/load SSIDs, custom HTML, capture browser | Recon flash playlist/template/capture library; checked browser download and individual deletion |
 | Recon missions / desktop tool | Named sessions with independently encoded RCN1/PRB1/REL1 files and checked ZIP download; no GPS fix. External desktop integration is not yet tested |

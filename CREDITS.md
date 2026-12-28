@@ -94,6 +94,8 @@ Marauder's MIT public tracker-sound UUID/command references informed the explici
 
 The November 2026 review of [ESP32 Marauder develop `95efbb2`](https://github.com/justcallmekoko/ESP32Marauder/tree/95efbb27119ec1471b5bf5800f198c2e8d614bdb) informed the open-beacon rate set, short-lived random beacon identities, and bounded Wi-Fi transmit retries. [Pavel Zaitsau's targeted EAPOL fix](https://github.com/justcallmekoko/ESP32Marauder/commit/3ce8ae49f049f41a79b75381195c63ecdc4e3322) and Marauder's serial SD stream were compared against Dragon Detector's existing target filter and transfer commands. Dragon Detector's new framed SD download uses its own command and CRC format. The existing Marauder MIT notice remains with this independent adaptation.
 
+The December 2026 review of [ESP32 Marauder develop `ab440257`](https://github.com/justcallmekoko/ESP32Marauder/tree/ab44025711b2020dbdd634dd66da0f4297dc06d9) (v1.22.0) informed interactive session lifetime, explicit menu-exit stopping, and network-selection navigation. Dragon Detector implements these controls in its own session and display code; its explicit recipe and USB durations remain separate. The existing Marauder MIT notice is retained.
+
 ChimeraBLE inspired expanded GATT read/write, subscriptions, security controls, advertisement interpretation, HID layout inspection and replay workflows. No ChimeraBLE source/database is copied. Bluetooth SIG assigned numbers, the public HID item format and the existing NimBLE APIs underpin the independent implementation. Attribution is not a claim of equivalent security bypasses, hardware support or endorsement.
 
 ## Continuous recon / 0.12.0
