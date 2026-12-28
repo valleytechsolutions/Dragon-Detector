@@ -177,7 +177,11 @@ int main(int argc,char** argv){
  lv_init();std::vector<lv_color_t> pixels(width*32);lv_disp_draw_buf_t buffer;
  lv_disp_draw_buf_init(&buffer,pixels.data(),nullptr,pixels.size());lv_disp_drv_t display;lv_disp_drv_init(&display);
  display.hor_res=width;display.ver_res=height;display.draw_buf=&buffer;display.flush_cb=flush;lv_disp_drv_register(&display);
+#if defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN)
+ assert(SCREEN_RES==width);
+#else
  assert(panelWidth()==width);
+#endif
  lv_indev_drv_t input;lv_indev_drv_init(&input);input.type=LV_INDEV_TYPE_POINTER;input.read_cb=touchRead;
  touchDevice=lv_indev_drv_register(&input);lv_timer_set_period(touchDevice->driver->read_timer,10);
  root=lv_scr_act();lv_obj_clear_flag(root,LV_OBJ_FLAG_SCROLLABLE);
@@ -227,7 +231,19 @@ profiles = [
     ('BOARD_WAVESHARE_206', [(410, 502, 0), (502, 410, 0)]),
 ]
 if args.profile:
-    profiles = [(macro, sizes) for macro, sizes in profiles if macro == args.profile]
+    # Native ports have branch-local scaling helpers. They are opt-in only and
+    # must never silently run against the main tree's generic fallback geometry.
+    native_profiles = {
+        'BOARD_WAVESHARE_C5_169': [(240, 280, 0)],
+        'BOARD_CHAIN_CAPTAIN': [(240, 240, 0)],
+    }
+    if args.profile in native_profiles:
+        pins = (root / 'firmware/include/board_pins.h').read_text(encoding='utf-8')
+        scale = (root / 'firmware/include/lab_ui_scale.h').read_text(encoding='utf-8')
+        assert args.profile in pins and args.profile in scale, 'Native profile requires its own source branch'
+        profiles = [(args.profile, native_profiles[args.profile])]
+    else:
+        profiles = [(macro, sizes) for macro, sizes in profiles if macro == args.profile]
     assert profiles, 'Unknown profile'
 for macro, dimensions in profiles:
     exe = work / (macro.lower() + ('.exe' if sys.platform == 'win32' else ''))
