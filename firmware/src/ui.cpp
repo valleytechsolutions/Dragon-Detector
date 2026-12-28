@@ -534,7 +534,7 @@ static void bleRateDraw(lv_event_t* e){
   auto* ctx=lv_event_get_draw_ctx(e);lv_area_t area;lv_obj_get_coords(lv_event_get_target(e),&area);
   const int w=area.x2-area.x1,h=area.y2-area.y1;
   for(int i=0;i<4;++i)line(ctx,area.x1,area.y1+i*h/3,area.x2,area.y1+i*h/3,uiColors().border);
-  const uint32_t peak=std::max(1u,bleRateHistory.peak());
+  const uint32_t peak=std::max<uint32_t>(1,bleRateHistory.peak());
   for(size_t i=0;i<bleRateHistory.count();++i){
     const int x=area.x1+int(i*w/59),y=area.y2-int(uint64_t(bleRateHistory.value(i))*h/peak);
     disc(ctx,x,y,S(1),uiColors().accent);
