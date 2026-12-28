@@ -48,6 +48,7 @@ source = r'''
 #include <cstring>
 #include <string>
 #include <vector>
+using String=std::string;
 uint32_t clockNow=1000;uint32_t millis(){return clockNow;}
 size_t mockStrlcpy(char* out,const char* in,size_t capacity){
  const size_t length=std::strlen(in);
@@ -58,9 +59,9 @@ size_t mockStrlcpy(char* out,const char* in,size_t capacity){
 namespace dragon {
 enum class ReconMode {Radar,Wifi,Count};
 namespace tx {
-enum class AttackMode {Beacon,ActiveEapol,SaeCommit,Ble,Count};
+enum class AttackMode {Beacon,ActiveEapol,SaeCommit,Ble,IBeacon,Count};
 struct AttackTarget {bool hasAp=false,hasClient=false;uint8_t bssid[6]{},client[6]{},channel=6,destinationChannel=1;char ssid[33]{};};
-struct Definition {bool ble;};const Definition attackDefinitions[]={{false},{false},{false},{true}};
+struct Definition {bool ble;};const Definition attackDefinitions[]={{false},{false},{false},{true},{true}};
 }
 namespace toolkit {
 using namespace tx;
@@ -120,12 +121,12 @@ void* lv_event_get_user_data(lv_event_t* e){return e->data;}
 View view=Modes,networkReturn=WifiTools,requested=Modes;AttackMode chosen=AttackMode::Beacon;
 bool pageRequested=false;uint32_t updated=0;
 lv_obj_t* root=nullptr;lv_obj_t* body=nullptr;lv_obj_t* info=nullptr;bool redraw=false;
-''' + re.search(r'bool continuous=(?:true|false);', ui)[0] + '\n'
-source += function(ui, 'void nextDuration(') + '\n' + function(ui, 'void sessionTime(')
+'''
+source += function(ui, 'void sessionTime(')
 source += r'''
 bool wardriveUploadBusy(){return false;}void wardriveUploadCancel(){}
 bool wardriveBusy(){return false;}void reconEndWardrive(){}
-bool bluejayBusy(){return false;}void bluejayClose(){++bluejayCloses;}
+bool bluejayBusy(){return false;}bool bluejayOpen(){return true;}void bluejayClose(){++bluejayCloses;}
 bool nodeBusy(){return nodeOwned;}void recipeStop(){++recipeStops;}
 void uiShow(const char* page){shown=page;}
 void csiSurvey(bool){}void surveyRestore(){++surveyRestores;}
@@ -142,13 +143,20 @@ void networkConnect(unsigned){}
 # Compile production event handling verbatim for the controls under test.
 # No packet builder, protocol worker or serial port is exercised.
 action = function(ui, 'void action(lv_event_t* e)')
+assert 'case 28:' not in action  # No stale on-device duration control.
+page_source = ui[ui.index('void reconPage('):ui.index('void reconEndWardrive(')]
+def page_router(*macros):
+    return subprocess.run(compiler + ['-E', '-P', '-x', 'c++', *macros, '-'],
+                          input=page_source, text=True, capture_output=True, check=True).stdout
+generic_page = page_router()
+native_page = page_router('-DBOARD_ESP_MOSAICO')
 fixture_action = action[:action.index(' switch(id){')] + ' switch(id){\n'
-for first, following in ((22, 23), (28, 29), (32, 33)):
+for first, following in ((22, 23), (32, 33)):
     fixture_action += action[action.index(f'case {first}:'):action.index(f'case {following}:')] + '\n'
 stop_case = action.index('case 33:')
 fixture_action += action[stop_case:action.index('break;', stop_case) + len('break;')]
 fixture_action += '\ndefault:break;}}\n'
-source += fixture_action + function(ui, 'void reconLeave(')
+source += fixture_action + function(ui, 'void reconLeave(') + '\n' + generic_page
 source += 'void draw(){redraw=false;}void updateStatus(){}\n' + function(ui, 'void reconViewLoop(') + r'''
 void click(int id){lv_event_t event{reinterpret_cast<void*>(intptr_t(id))};action(&event);}
 void reset(){
@@ -157,7 +165,7 @@ void reset(){
  radioEnabled=true;allowStart=allowCapture=true;radioCalls=failRadioCall=0;
  radioTransitions.clear();captureStops=advertisingStops=advertisingResets=0;
  allStops=recipeStops=surveyRestores=bluejayCloses=0;nodeOwned=false;shown.clear();
- view=Confirm;networkReturn=WifiTools;chosen=AttackMode::Beacon;continuous=true;pageRequested=false;
+ view=Confirm;networkReturn=WifiTools;chosen=AttackMode::Beacon;pageRequested=false;
  apRows=clientRows=0;for(auto& a:apStorage)a=Ap{};for(auto& c:clientStorage)c=Client{};
  currentMode=ReconMode::Radar;surveyModeOwned=surveyListenOwned=false;
  root=body=info=reinterpret_cast<lv_obj_t*>(uintptr_t(1));
@@ -165,7 +173,7 @@ void reset(){
 void assertRestored(){assert(!status.active&&radioEnabled&&channelLock==9);assert((radioTransitions==std::vector<bool>{false,true}));}
 int main(){
  // UI starts continuous without modifying the bounded command setting.
- assert(continuous);reset();click(32);
+ reset();click(32);
  assert(view==Running&&status.active&&status.durationSeconds==0&&seconds==15);
  const uint32_t began=status.started;
  for(uint32_t elapsed:{14999u,15000u,20000u,60000u,3600000u,0xfffffff0u})assert(sessionRunning(began+elapsed));
@@ -185,10 +193,24 @@ int main(){
  reset();assert(start(AttackMode::Beacon,true));stop();seconds=5;assert(start(AttackMode::Beacon));
  assert(status.durationSeconds==5);assert(!sessionRunning(status.started+5000));
  assert(start(AttackMode::Beacon,true));assert(status.durationSeconds==0);stop();
- // Every UI duration is explicit; continuous leaves valid timed settings.
- reset();for(uint16_t limit:{uint16_t(5),uint16_t(15),uint16_t(30),uint16_t(60)}){click(28);assert(!continuous&&seconds==limit);}
- click(28);assert(continuous&&seconds==60);click(28);assert(!continuous&&seconds==5);
- click(32);assert(status.durationSeconds==5);click(33);
+ // Every Wi-Fi/BLE menu Start is continuous, regardless of the last explicit
+ // USB/recipe setting or a previous timed run. Selecting another test cannot
+ // inherit an old on-device duration, and the retired button ID is inert.
+ for(AttackMode mode:{AttackMode::Beacon,AttackMode::Ble})for(uint16_t limit:{uint16_t(1),uint16_t(5),uint16_t(60)}){
+  reset();seconds=limit;assert(start(AttackMode::Beacon));assert(status.durationSeconds==limit);stop();
+  click(200+unsigned(mode));assert(view==Confirm&&chosen==mode);
+  click(28);assert(seconds==limit);click(32);
+  assert(view==Running&&status.active&&status.durationSeconds==0&&seconds==limit);
+  assert(sessionRunning(status.started+3600000));click(33);assert(!status.active);
+  assert(start(AttackMode::Beacon));assert(status.durationSeconds==limit);stop();
+ }
+ // The direct iBeacon page is the other interactive selection route; its
+ // Start is also continuous after a timed API session or configured duration.
+ reset();seconds=5;assert(start(AttackMode::Beacon));stop();
+ reconPage("ibeacon");assert(pageRequested);reconViewLoop();
+ assert(view==Confirm&&chosen==AttackMode::IBeacon&&!pageRequested);
+ click(32);assert(status.active&&status.attack==AttackMode::IBeacon&&status.durationSeconds==0);
+ assert(sessionRunning(status.started+60000));click(33);assert(!status.active&&seconds==5);
 '''
 source += r'''
  // Rejections and partial startup must not leave a session active or owned.
@@ -284,12 +306,16 @@ for first, following in ((22, 23), (26, 27), (27, 34)):
 passive_fixture_action += 'default:break;}}\n'
 passive_source = source[:source.index('int main(){')]
 passive_source = passive_source.replace(fixture_action, passive_fixture_action)
+passive_source = passive_source.replace(generic_page, native_page)
 passive_source = passive_source.replace(function(active, 'bool start(AttackMode m,'), function(guard, 'bool start('))
 passive_source = passive_source.replace(function(active, 'void stop()'), function(guard, 'void stop()'))
 passive_source = passive_source.replace(function(active, 'static bool sessionRunning('), '')
 passive_source += r'''
 int main(){
  reset();assert(!start(AttackMode::Beacon,false));assert(!start(AttackMode::Beacon,true));
+ for(const char* name:{"ibeacon","ble-attacks","attacks"}){
+  reconPage(name);reconViewLoop();assert(view==Tools&&!status.active);
+ }
  click(32);click(28);assert(!status.active&&radioTransitions.empty()&&seconds==15);
  view=Tools;click(22);assert(view==Networks);
  const uint8_t mac[6]={2,3,4,5,6,7},other[6]={2,7,6,5,4,3};
