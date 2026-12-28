@@ -1,7 +1,8 @@
 #pragma once
 #include "detection.h"
 namespace dragon {
-enum class ReconMode:uint8_t {Radar,Axon,Alpr,Sky,Wifi,Ble,WifiCapture,BleCapture,Count};
+// Append modes to preserve saved preference and command identifiers.
+enum class ReconMode:uint8_t {Radar,Axon,Alpr,Sky,Wifi,Ble,WifiCapture,BleCapture,BleActive,Count};
 struct ModeDefinition {const char* name;const char* detail;uint8_t radio;bool all;};
 inline constexpr ModeDefinition reconModes[]={
  {"Dragon radar","All detector families / balanced radio",0,false},
@@ -11,7 +12,8 @@ inline constexpr ModeDefinition reconModes[]={
  {"Wi-Fi survey","All Wi-Fi contacts / continuous reception",1,true},
  {"BLE survey","All BLE advertisements / passive reception",2,true},
  {"Wi-Fi capture","PCAP recorder / channels 1-11",1,true},
- {"BLE capture","Raw advertisement CSV / no connection traffic",2,true}
+ {"BLE capture","Raw advertisement CSV / no connection traffic",2,true},
+ {"BLE active survey","Requests scan responses / names and services",2,true}
 };
 inline bool modeAccepts(ReconMode mode,Family family,bool ble){
  switch(mode){
@@ -19,9 +21,12 @@ inline bool modeAccepts(ReconMode mode,Family family,bool ble){
  case ReconMode::Alpr:return family==Family::Flock||family==Family::Raven||family==Family::Alpr;
  case ReconMode::Sky:return family==Family::Drone;
  case ReconMode::Wifi:case ReconMode::WifiCapture:return !ble;
- case ReconMode::Ble:case ReconMode::BleCapture:return ble;
+ case ReconMode::Ble:case ReconMode::BleCapture:case ReconMode::BleActive:return ble;
  default:return true;
  }
 }
 inline bool validMode(unsigned mode){return mode<unsigned(ReconMode::Count);}
+inline bool modeUsesActiveBle(ReconMode mode,bool radarPreference){
+ return mode==ReconMode::BleActive||(mode==ReconMode::Radar&&radarPreference);
+}
 }
