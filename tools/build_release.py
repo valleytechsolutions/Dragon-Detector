@@ -160,7 +160,8 @@ def build(board,skip):
         if board in ('waveshare_206','guition_185_beta','watcher','spotpear','waveshare_185b','waveshare_175','waveshare_175_gps','xiao_round','lilygo_175'):
             manifest['sdResources']={'schema':1,'required':False,'path':'resources/dragon-resources-v1-20261023.zip','placement':'/dragon/resources/vendors.ddr'}
             if board=='waveshare_185b':manifest['sdResources'].update(required=True,path='resources/dragon-resources-v1-20261103.zip')
-        if board in ('waveshare_206','waveshare_c5_169'):manifest['build_revision']='Watch faces · December 2026'
+        if board=='waveshare_206':manifest['build_revision']='Watch faces · December 2026'
+        if board=='waveshare_c5_169':manifest['build_revision']='BLE workflows and session controls'
         if board=='guition_185_beta':manifest.update(release_channel='beta',beta_iteration=1,hardware_validation='physically-unverified')
         (out/f'{mode}.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     # A merged factory image is also provided for esptool/M5Burner-style tools.
@@ -189,7 +190,8 @@ def build(board,skip):
     if board=='guition_185_beta':metadata.update(release_channel='beta',beta_iteration=1,hardware_validation='physically-unverified',display_source='Guition-JC/Guition@dbadb44943658338602c5f5a584b2af026fb32da',display_commands=184,display_qspi_hz=20000000,display_id_probe_hz=3000000,display_id_autodetection=False)
     if board=='waveshare_143c':metadata['hardware_validation']='physically-unverified'
     if board=='waveshare_206':metadata['hardware_validation']='display-rtc-sd-mp3-passive-radio-verified-touch-recorder-acceptance-pending'
-    if board in ('waveshare_206','waveshare_c5_169'):metadata['build_revision']='watch-faces-20261204'
+    if board=='waveshare_206':metadata['build_revision']='watch-faces-20261204'
+    if board=='waveshare_c5_169':metadata['build_revision']='ble-workflows-session-controls-0.14.17'
     if board=='waveshare_c5_169':metadata['hardware_validation']='prior-port-tested-updated-build-physical-check-pending'
     metadata['flash_size']=0x2000000 if board in ('waveshare_206','watcher','waveshare') else 0x800000 if board in ('waveshare_143c','m5dial','xiao_round') else 0x1000000
     metadata['memory']=flash_report(entries,(build/'firmware.bin').stat().st_size,metadata['flash_size'])
