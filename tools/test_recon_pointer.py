@@ -57,6 +57,22 @@ struct TouchEvent{bool pressed;uint16_t x,y;uint32_t queuedAt;bool validSample;}
 static TouchEvent latestTouch{};
 static waveshare185b::PointerBuffer pointerBuffer;
 static lv_indev_t* touchDevice;
+#ifdef BOARD_WAVESHARE_206
+#include "rectangular_navigation.h"
+// The preserved 2.06 port keeps its real Home-swipe recognizer in uiTouch.
+// These tests supply logical pointer coordinates for each layout orientation;
+// hardware touch-coordinate rotation is outside this UI fixture.
+static unsigned displayRotation=0;
+enum FixturePage{FixtureRecon,Clock,Menu,Boot,Startup,BadUsb};
+static FixturePage page=FixtureRecon,pending=FixtureRecon;
+static dragon::WatchHomeSwipe watchHomeSwipe;
+static bool watchHomePending=false;
+bool nodeBusy(){return false;}
+bool wardriveBusy();bool wardriveUploadBusy();
+bool voiceRecording(){return false;}bool usbDriveOn(){return false;}
+bool uiSideKeyModalOpen(){return false;}
+struct BadUsbStatus{bool running=false;};BadUsbStatus badusbStatus(){return {};}
+#endif
 '''
 source += function(main_ui, 'bool uiTouch(bool pressed,') + '\n'
 for signature in ('void publishTouchSample(bool pressed,', 'void touchRead(lv_indev_drv_t*',
@@ -215,6 +231,9 @@ int main(int argc,char** argv){
   tap(named(root,"HOME"));restored();assert(shown=="radar"&&restores==previousRestores+1&&recipeStops==previousRecipeStops+1);
  }
  assert(starts==24&&restores==24&&wifiStops==12&&bleStops==12&&deliveredMoves&&priorityReads);
+#ifdef BOARD_WAVESHARE_206
+ assert(!watchHomePending);
+#endif
  std::printf("PASS %dx%d: visible fixed Stop; actual scroll/refresh/press/release; repeated Wi-Fi/BLE Stop/Back/Home\n",width,height);
 }
 '''
