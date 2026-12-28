@@ -54,6 +54,11 @@ jobs:
       - run: python tools/test_core.py --cxx g++
       - run: python tools/test_core.py --cxx g++ --sanitize
       - run: python tools/test_recon_lifecycle.py --cxx g++
+      - run: python tools/test_ble_rate_history.py --cxx g++
+      - run: python tools/test_ble_scan_policy.py --cxx g++
+      - run: python tools/test_ble_schedule.py --cxx g++
+      - run: python tools/test_ble_catalogs.py --cxx g++
+      - run: python tools/test_ble_browsing.py --cxx g++
       - run: python tools/test_badusb.py --cxx g++
       - run: python tools/test_badusb.py --cxx g++ --sanitize
       - run: python tools/test_nearby.py
@@ -67,6 +72,7 @@ jobs:
       - run: python tools/render_waveshare206.py
       - run: python tools/test_clock_navigation.py --native .work/node-render/native
       - run: python tools/test_recon_pointer.py --native .work/node-render/native
+      - run: python tools/test_ble_browsing_ui.py --native .work/node-render/native
   build:
     needs: [test, secrets]
     runs-on: ubuntu-latest

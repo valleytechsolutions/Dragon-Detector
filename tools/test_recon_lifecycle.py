@@ -34,8 +34,8 @@ tick = function(active, 'static void tick(')
 assert tick[tick.index('{') + 1:].lstrip().startswith('if(!sessionRunning(now))return;')
 assert 'seconds<1||seconds>60||rate<1||rate>100' in function(driver, 'bool available(')
 assert 'n>=1&&n<=60&&!busy()){seconds=n;' in driver
-assert 'bool ok=start(AttackMode(n));' in driver
-assert 'seconds=s.b;rate=s.c;ok=start(dragon::tx::AttackMode(s.a));' in recipes
+assert 'bool ok=start(AttackMode(n),false,attackDefinitions[n].ble?usbRate:0);' in driver
+assert 'seconds=s.b;ok=start(dragon::tx::AttackMode(s.a),false,s.c);' in recipes
 assert 'dragon::toolkit::seconds=oldSeconds;' in recipes
 declaration = re.search(r'bool start\(tx::AttackMode[^;]+;', header)[0]
 assert 'continuous=false' in declaration
@@ -48,7 +48,13 @@ source = r'''
 #include <cstring>
 #include <string>
 #include <vector>
-using String=std::string;
+#include "ble_schedule.h"
+struct String:std::string {
+ using std::string::string;String(const std::string& s):std::string(s){}
+ bool startsWith(const char* s)const{return rfind(s,0)==0;}
+ String substring(size_t offset)const{return substr(offset);}
+};
+bool isDigit(char c){return c>='0'&&c<='9';}
 uint32_t clockNow=1000;uint32_t millis(){return clockNow;}
 size_t mockStrlcpy(char* out,const char* in,size_t capacity){
  const size_t length=std::strlen(in);
@@ -59,9 +65,9 @@ size_t mockStrlcpy(char* out,const char* in,size_t capacity){
 namespace dragon {
 enum class ReconMode {Radar,Wifi,Count};
 namespace tx {
-enum class AttackMode {Beacon,ActiveEapol,SaeCommit,Ble,IBeacon,Count};
+enum class AttackMode {Beacon,ActiveEapol,SaeCommit,Ble,IBeacon,AppleJuice,Count};
 struct AttackTarget {bool hasAp=false,hasClient=false;uint8_t bssid[6]{},client[6]{},channel=6,destinationChannel=1;char ssid[33]{};};
-struct Definition {bool ble;};const Definition attackDefinitions[]={{false},{false},{false},{true},{true}};
+struct Definition {bool ble;};const Definition attackDefinitions[]={{false},{false},{false},{true},{true},{true}};
 }
 namespace toolkit {
 using namespace tx;
@@ -70,7 +76,10 @@ source += r'''
 Status status;AttackTarget target,running;
 constexpr unsigned ApCapacity=4,ClientCapacity=4;
 Ap apStorage[ApCapacity];Ap* aps=apStorage;Client clientStorage[ClientCapacity];Client* clients=clientStorage;
-uint16_t seconds=15,rate=10,runRate=10;
+uint16_t seconds=15,rate=10,bleRate=10,runRate=10,usbRate=0;
+bleads::Schedule bleSchedule;
+bleads::Format bleFormat(AttackMode m){return m==AttackMode::Ble?bleads::Format::SwiftPair:m==AttackMode::AppleJuice?bleads::Format::AppleJuice:bleads::Format::Configured;}
+bool bleFixedTiming(AttackMode m){return m==AttackMode::Ble||m==AttackMode::AppleJuice;}
 bool radioEnabled=true,resumeRadio=false,randomBeaconsReady=false,sourceConfigured=false;
 uint8_t channelLock=9,previousLock=0,ownMac[6]{},saeClient[6]{},configuredSource[6]{},beacon[1024]{};
 uint16_t sequence=0;size_t tokenSize=0,beaconLength=0;uint32_t lastTx=0;
@@ -78,8 +87,8 @@ int crypto=0;bool allowStart=true,allowCapture=true;
 unsigned radioCalls=0,failRadioCall=0,captureStops=0,advertisingStops=0,advertisingResets=0;
 std::vector<bool> radioTransitions;
 using esp_err_t=int;
-constexpr int ESP_OK=0,WIFI_MODE_STA=1,WIFI_MODE_NULL=0,WIFI_IF_STA=0,WIFI_SECOND_CHAN_NONE=0;
-constexpr int BLE_GAP_CONN_MODE_NON=0,BLE_OWN_ADDR_PUBLIC=0,pdPASS=1;
+constexpr int ESP_FAIL=-1,ESP_OK=0,WIFI_MODE_STA=1,WIFI_MODE_NULL=0,WIFI_IF_STA=0,WIFI_SECOND_CHAN_NONE=0;
+constexpr int BLE_OWN_ADDR_PUBLIC=0,pdPASS=1;
 bool busy(){return status.active;}
 bool available(AttackMode,char* why,size_t cap){
  const bool ok=allowStart&&!busy()&&seconds>=1&&seconds<=60&&rate>=1&&rate<=100;
@@ -95,16 +104,25 @@ int xTaskCreatePinnedToCore(void(*)(void*),const char*,int,void*,int,void*,int){
 bool captureInit(bool,bool){if(!allowCapture)return false;status.recording=true;return true;}
 void captureStop(){++captureStops;status.recording=false;}
 struct Advertising {
- void stop(){++advertisingStops;}void reset(){++advertisingResets;}
+ bool stop(){++advertisingStops;return true;}bool reset(){++advertisingResets;return true;}
  void setConnectableMode(int){}void setAdvertisingInterval(int){}void enableScanResponse(bool){}
 };
 struct NimBLEDevice {
  static Advertising* getAdvertising(){static Advertising a;return &a;}
- static void setOwnAddrType(int){}
+ static bool setOwnAddrType(int){return true;}
 };
 ''' + declaration + '\nvoid stop();\n'
 for signature in ('bool start(AttackMode m,', 'void stop()', 'static bool sessionRunning('):
     source += function(active, signature) + '\n'
+source += function(driver, 'static bool number(') + r'''
+struct SerialFixture {
+ void println(const char*){}template<class... T>void printf(const char*,T...){}
+} Serial;
+void usb(const String& c){unsigned n=0;if(false){}
+'''
+for prefix in ('tool rate ', 'tool ble-rate ', 'tool start '):
+    source += next(line for line in driver.splitlines() if f'c.startsWith("{prefix}")' in line) + '\n'
+source += 'else assert(false);}\n'
 source += function(driver, 'bool selectAp(') + '\n' + function(driver, 'bool selectClient(')
 source += r'''
 }
@@ -151,7 +169,7 @@ def page_router(*macros):
 generic_page = page_router()
 native_page = page_router('-DBOARD_ESP_MOSAICO')
 fixture_action = action[:action.index(' switch(id){')] + ' switch(id){\n'
-for first, following in ((22, 23), (32, 33)):
+for first, following in ((22, 23), (29, 30), (32, 33)):
     fixture_action += action[action.index(f'case {first}:'):action.index(f'case {following}:')] + '\n'
 stop_case = action.index('case 33:')
 fixture_action += action[stop_case:action.index('break;', stop_case) + len('break;')]
@@ -161,7 +179,7 @@ source += 'void draw(){redraw=false;}void updateStatus(){}\n' + function(ui, 'vo
 void click(int id){lv_event_t event{reinterpret_cast<void*>(intptr_t(id))};action(&event);}
 void reset(){
  status=Status{};target=AttackTarget{};running=AttackTarget{};
- seconds=15;rate=10;runRate=0;clockNow=1000;channelLock=9;previousLock=0;
+ seconds=15;rate=10;bleRate=10;runRate=0;usbRate=0;bleSchedule.cancel();clockNow=1000;channelLock=9;previousLock=0;
  radioEnabled=true;allowStart=allowCapture=true;radioCalls=failRadioCall=0;
  radioTransitions.clear();captureStops=advertisingStops=advertisingResets=0;
  allStops=recipeStops=surveyRestores=bluejayCloses=0;nodeOwned=false;shown.clear();
@@ -170,7 +188,7 @@ void reset(){
  currentMode=ReconMode::Radar;surveyModeOwned=surveyListenOwned=false;
  root=body=info=reinterpret_cast<lv_obj_t*>(uintptr_t(1));
 }
-void assertRestored(){assert(!status.active&&radioEnabled&&channelLock==9);assert((radioTransitions==std::vector<bool>{false,true}));}
+void assertRestored(){assert(!status.active&&!bleSchedule.active()&&!status.stopUnconfirmed&&radioEnabled&&channelLock==9);assert((radioTransitions==std::vector<bool>{false,true}));}
 int main(){
  // UI starts continuous without modifying the bounded command setting.
  reset();click(32);
@@ -213,6 +231,35 @@ int main(){
  assert(sessionRunning(status.started+60000));click(33);assert(!status.active&&seconds==5);
 '''
 source += r'''
+ // Device BLE rates are independent of Wi-Fi and explicit recipe overrides.
+ reset();rate=100;bleRate=5;chosen=AttackMode::Ble;click(29);assert(rate==100&&bleRate==5);
+ click(32);assert(status.active);auto fixed=bleSchedule.poll(clockNow);assert(fixed.durationMs==10);click(33);
+ chosen=AttackMode::IBeacon;click(29);assert(rate==100&&bleRate==10);click(32);
+ auto configured=bleSchedule.poll(clockNow);assert(configured.durationMs==120);click(33);
+ assert(start(AttackMode::IBeacon,false,2));assert(rate==100&&bleRate==10&&status.durationSeconds==15);
+ auto explicitStep=bleSchedule.poll(clockNow);assert(explicitStep.durationMs==520);stop();
+ assert(!start(AttackMode::IBeacon,false,101)&&!status.active);
+ // Actual USB handlers preserve explicit legacy BLE rates, while device and
+ // Wi-Fi starts retain their own current configuration.
+ reset();usb("tool rate 2");assert(rate==2&&usbRate==2&&bleRate==10);
+ chosen=AttackMode::Beacon;click(29);assert(rate==10);usb("tool start 0");
+ assert(status.active&&runRate==10&&status.durationSeconds==15);stop();
+ usb("tool start 4");assert(bleSchedule.poll(clockNow).durationMs==520);stop();
+ chosen=AttackMode::IBeacon;click(32);assert(bleSchedule.poll(clockNow).durationMs==120);stop();
+ usb("tool ble-rate 5");assert(bleRate==5&&usbRate==0&&rate==10);
+ usb("tool start 4");assert(bleSchedule.poll(clockNow).durationMs==220);stop();
+ // A prior unconfirmed cleanup flag never leaks into a new valid session.
+ status.stopUnconfirmed=true;assert(start(AttackMode::IBeacon));assert(!status.stopUnconfirmed);stop();
+ // Each real UI exit cancels delayed actions in Prepare, Setup, Dwell and
+ // Recovery, freezes the accepted count and restores the prior radio.
+ for(int control:{1,2,33})for(unsigned phase=0;phase<4;++phase){
+  reset();chosen=AttackMode::AppleJuice;click(32);
+  if(phase>=1)assert(bleSchedule.poll(clockNow).action==bleads::Action::Prepare);
+  if(phase>=2){clockNow+=10;assert(bleSchedule.poll(clockNow).action==bleads::Action::Start);++status.accepted;}
+  if(phase>=3){clockNow+=500;assert(bleSchedule.poll(clockNow).action==bleads::Action::Stop);}
+  const auto accepted=status.accepted;click(control);assertRestored();
+  assert(bleSchedule.poll(clockNow+10000).action==bleads::Action::None&&status.accepted==accepted);
+ }
  // Rejections and partial startup must not leave a session active or owned.
  reset();allowStart=false;click(32);assert(!status.active&&radioTransitions.empty()&&radioEnabled);
  assert(std::string(status.message)=="Unavailable");
@@ -262,15 +309,16 @@ source += r'''
 '''
 (work / 'test.cpp').write_text(source, encoding='utf-8')
 exe = work / 'test.exe'
-subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', '-Wall', '-Wextra', str(work / 'test.cpp'), '-o', str(exe)], check=True)
+subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', '-Wall', '-Wextra', '-I'+str(root/'firmware/include'), str(work / 'test.cpp'), '-o', str(exe)], check=True)
 subprocess.run([str(exe)], check=True)
 
 # The new signature must retain P4's passive-only implementation.
 p4 = r'''
 #include <cassert>
+#include <cstdint>
 enum class AttackMode {Beacon};unsigned messages=0;void say(const char*){++messages;}
-''' + function(driver, 'bool start(AttackMode,bool)') + r'''
-int main(){assert(!start(AttackMode::Beacon,false));assert(!start(AttackMode::Beacon,true));assert(messages==2);}
+''' + function(driver, 'bool start(AttackMode,bool,uint16_t)') + r'''
+int main(){assert(!start(AttackMode::Beacon,false,0));assert(!start(AttackMode::Beacon,true,0));assert(messages==2);}
 '''
 (work / 'p4.cpp').write_text(p4, encoding='utf-8')
 subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', str(work / 'p4.cpp'), '-o', str(work / 'p4.exe')], check=True)
@@ -284,7 +332,7 @@ guard = driver[guard_start:driver.index('#else', guard_start)]
 passive_gate = '#include <cstdint>\n#include <cassert>\n' + r'''
 enum class AttackMode {Beacon};unsigned messages=0;void say(const char*){++messages;}
 ''' + guard + '#else\n#error Passive board selected the active implementation\n#endif\n' + r'''
-int main(){assert(!start(AttackMode::Beacon,false));assert(!start(AttackMode::Beacon,true));assert(messages==2);}
+int main(){assert(!start(AttackMode::Beacon,false,0));assert(!start(AttackMode::Beacon,true,0));assert(messages==2);}
 '''
 (work / 'passive_gate.cpp').write_text(passive_gate, encoding='utf-8')
 for macro in ('BOARD_ESP_MOSAICO', 'BOARD_WAVESHARE_P4_KNOB'):

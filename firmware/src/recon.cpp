@@ -1,6 +1,7 @@
 // Radio modes and bounded lab sessions. Original MIT adapter; packet builders
 // originate in Valleytech HackerPhone. Marauder MIT notice is retained.
 #include "recon_internal.h"
+#include "ble_schedule.h"
 #ifdef BOARD_WAVESHARE_P4_KNOB
 #include "p4_radio.h"
 #endif
@@ -36,7 +37,23 @@ analysis::Counters counters;analysis::Probe* probes=nullptr;
 analysis::Filter captureFilter=analysis::Filter::All;bool captureSelected=false;uint16_t hopMask=0x7ff,hopDwell=180;
 static analysis::Filter recordingFilter=analysis::Filter::All;static bool recordingSelected=false;static uint8_t recordingAp[6]{};
 Ap* aps=nullptr;Client* clients=nullptr;Status status;AttackTarget target;
-uint16_t seconds=15,rate=10;
+uint16_t seconds=15,rate=10,bleRate=10;
+// Legacy USB configuration applies only to USB starts, not device BLE controls.
+static uint16_t usbRate=0;
+static bleads::Format bleFormat(AttackMode m){
+ switch(m){
+ case AttackMode::SwiftPair:return bleads::Format::SwiftPair;
+ case AttackMode::FastPair:return bleads::Format::FastPair;
+ case AttackMode::Samsung:return bleads::Format::Samsung;
+ case AttackMode::Flipper:return bleads::Format::Flipper;
+ case AttackMode::AppleJuice:return bleads::Format::AppleJuice;
+ case AttackMode::SourApple:return bleads::Format::SourApple;
+ case AttackMode::BleMix:return bleads::Format::Mixed;
+ default:return bleads::Format::Configured;
+ }
+}
+bool bleFixedTiming(AttackMode m){return bleads::fixed(bleFormat(m));}
+const char* bleTimingDescription(AttackMode m){return bleads::description(bleFormat(m));}
 static ReconMode mode=ReconMode::Radar;static Preferences prefs;
 static std::atomic<bool> wifiRecording{false};
 static bool captureModeOwned=false;static ReconMode capturePreviousMode=ReconMode::Radar;static uint8_t capturePreviousLock=0;
@@ -153,39 +170,84 @@ bool captureStart(bool ble,bool eapol){if(radioStandby()){say("Leave clock or ti
 void captureStop(){bool was=status.recording;status.recording=false;wifiRecording=false;if(captureModeOwned){captureModeOwned=false;mode=capturePreviousMode;channelLock=capturePreviousLock;radioApplyMode();}if(was){if(captureOnCard){cardCapture.stop();status.saving=cardCapture.busy();say("Finalizing SD capture; keep card inserted");}else say("Capture stopped; Save to retain it across restart");}}
 static bool appendCapture(const uint8_t* data,size_t n){if(captureOnCard){if(!cardCapture.append(data,n))return false;status.bytes=uint32_t(std::min<uint64_t>(UINT32_MAX,uint64_t(status.bytes)+n));++status.records;return true;}if(n>CaptureCapacity-status.bytes){captureStop();say("Capture buffer full; stopped without overwriting");return false;}memcpy(capture+status.bytes,data,n);status.bytes+=n;++status.records;return true;}
 #if defined(BOARD_WAVESHARE_P4_KNOB) || defined(BOARD_ESP_MOSAICO)
-bool start(AttackMode,bool){say("This companion supports passive discovery");return false;}
+bool start(AttackMode,bool,uint16_t){say("This companion supports passive discovery");return false;}
 void stop(){}
 static void tick(uint32_t){}
 #else
-bool start(AttackMode m,bool continuous){
+static bleads::Schedule bleSchedule;
+bool start(AttackMode m,bool continuous,uint16_t requestedRate){
+ if(requestedRate>100){say("Explicit rate must be 1-100 per second");return false;}
  char why[128];if(!available(m,why,sizeof(why))){if(!status.active&&unsigned(m)<unsigned(AttackMode::Count)){status.attack=m;status.accepted=status.errors=status.responses=status.eapol=0;status.error=0;}say(why);return false;}
- running=target;status.durationSeconds=continuous?0:seconds;runRate=rate;beaconLength=0;randomBeaconsReady=false;if(auto* a=selected()){beaconLength=a->length;memcpy(beacon,a->beacon,beaconLength);}
+ running=target;status.durationSeconds=continuous?0:seconds;runRate=requestedRate?requestedRate:rate;beaconLength=0;randomBeaconsReady=false;if(auto* a=selected()){beaconLength=a->length;memcpy(beacon,a->beacon,beaconLength);}
  if(m==AttackMode::ActiveEapol&&!captureInit(false,true))return false;
  resumeRadio=radioEnabled;previousLock=channelLock;setRadio(false);
- status.active=true;status.attack=m;status.accepted=status.errors=status.responses=status.eapol=0;status.error=0;sequence=0;tokenSize=0;
+ status.active=true;status.stopUnconfirmed=false;status.attack=m;status.accepted=status.errors=status.responses=status.eapol=0;status.error=0;sequence=0;tokenSize=0;
  bool ble=attackDefinitions[unsigned(m)].ble;esp_err_t err=ESP_OK;
  if(!ble){err=esp_wifi_set_mode(WIFI_MODE_STA);if(err==ESP_OK)err=esp_wifi_get_mac(WIFI_IF_STA,ownMac);if(err==ESP_OK)err=esp_wifi_set_channel(running.channel,WIFI_SECOND_CHAN_NONE);if(err==ESP_OK)err=esp_wifi_set_promiscuous(true);}
- else{auto* a=NimBLEDevice::getAdvertising();a->stop();a->reset();a->setConnectableMode(BLE_GAP_CONN_MODE_NON);a->setAdvertisingInterval(160);a->enableScanResponse(false);}
+ else bleSchedule.begin(bleFormat(m),millis(),requestedRate?requestedRate:bleRate);
  if(err!=ESP_OK){stop();status.error=err;say("Radio setup failed");return false;}
  if(m==AttackMode::SaeCommit){esp_fill_random(saeClient,6);saeClient[0]=(saeClient[0]&0xfc)|2;if(sourceConfigured)memcpy(saeClient,configuredSource,6);crypto=1;if(xTaskCreatePinnedToCore(prepareSae,"dd-sae",6144,nullptr,1,nullptr,0)!=pdPASS){crypto=-1;stop();say("SAE worker unavailable");return false;}}
  status.started=millis();lastTx=status.started-1000;say(continuous?"Running until stopped / Home restores radar":"Running timed test / Home stops and restores radar");return true;
 }
 void stop(){
  if(!status.active)return;bool ble=attackDefinitions[unsigned(status.attack)].ble;
- if(ble){auto* a=NimBLEDevice::getAdvertising();a->stop();a->reset();NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);}
+ if(ble){bleSchedule.cancel();auto* a=NimBLEDevice::getAdvertising();const bool halted=a->stop();const bool reset=halted&&a->reset();const bool identity=NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);status.stopUnconfirmed=!halted||!reset||!identity;if(status.stopUnconfirmed){++status.errors;status.error=ESP_FAIL;}}
  else{esp_wifi_set_promiscuous(false);esp_wifi_set_mode(WIFI_MODE_NULL);}
  if(status.attack==AttackMode::ActiveEapol)captureStop();
- status.active=false;channelLock=previousLock;setRadio(resumeRadio);say("Stopped / previous radio mode restored");
+ status.active=false;channelLock=previousLock;setRadio(resumeRadio);say(status.stopUnconfirmed?"Session cancelled; BLE cleanup unconfirmed; bounded controller window expires":"Stopped / previous radio mode restored");
 }
 static bool sessionRunning(uint32_t now){
  if(!status.active)return false;
  if(status.durationSeconds&&now-status.started>=uint32_t(status.durationSeconds)*1000){stop();return false;}
  return true;
 }
+static AttackMode scheduledBleMode(bleads::Format format){
+ switch(format){
+ case bleads::Format::SwiftPair:return AttackMode::SwiftPair;
+ case bleads::Format::FastPair:return AttackMode::FastPair;
+ case bleads::Format::Samsung:return AttackMode::Samsung;
+ case bleads::Format::Flipper:return AttackMode::Flipper;
+ case bleads::Format::AppleJuice:return AttackMode::AppleJuice;
+ case bleads::Format::SourApple:return AttackMode::SourApple;
+ default:return status.attack;
+ }
+}
+static bool prepareBle(const bleads::Step& step){
+ auto* a=NimBLEDevice::getAdvertising();if(!a->stop())return false;
+ if(!step.rebuild)return true;
+ if(!a->reset()||!a->setConnectableMode(BLE_GAP_CONN_MODE_NON))return false;
+ a->setAdvertisingInterval(step.intervalUnits);a->enableScanResponse(false);
+ uint8_t entropy[96];esp_fill_random(entropy,sizeof(entropy));auto m=scheduledBleMode(step.format);
+ const size_t n=m==AttackMode::IBeacon?dragon::ibeacon::encode(packet,1200,beaconIdentity):
+   m==AttackMode::CustomBle?copyBleAdvertisement(packet,1200,customAdvertisement,customLength):buildBleAttack(packet,1200,m,entropy);
+ if(!n)return false;bool identity=false;
+ if(bleRotatesAddress(m)){uint8_t address[6];memcpy(address,entropy+64,6);address[0]|=0xc0;identity=NimBLEDevice::setOwnAddr(NimBLEAddress(address,BLE_ADDR_RANDOM))&&NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM);}
+ else identity=NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
+ NimBLEAdvertisementData data;return identity&&data.addData(packet,n)&&a->setAdvertisementData(data);
+}
+static void tickBle(uint32_t now){
+ const auto session=status.attack;
+ // Prepare plus an immediate zero-setup Start is bounded work. Every dwell
+ // yields to input; missed deadlines never create a catch-up advertising burst.
+ for(unsigned pass=0;pass<2;++pass){
+  const auto step=bleSchedule.poll(pass?millis():now);
+  if(!status.active||status.attack!=session||!bleSchedule.accepts(step))return;
+  bool ok=true;auto* a=NimBLEDevice::getAdvertising();
+  if(step.action==bleads::Action::Prepare)ok=prepareBle(step);
+  else if(step.action==bleads::Action::Start){
+   if(!status.active||status.attack!=session||!bleSchedule.accepts(step))return;
+   ok=a->start(step.durationMs);if(ok)++status.accepted;
+  }else if(step.action==bleads::Action::Stop)ok=a->stop();
+  if(!ok){++status.errors;status.error=ESP_FAIL;stop();if(!status.stopUnconfirmed)say("BLE controller operation rejected; session cancelled and radio restored");return;}
+  bleSchedule.completed(step,millis());
+  if(step.action!=bleads::Action::Prepare)return;
+ }
+}
 static void tick(uint32_t now){
  if(!sessionRunning(now))return;
  auto m=status.attack;bool ble=attackDefinitions[unsigned(m)].ble;
- uint32_t interval=ble?std::max<uint32_t>(100,1000/runRate):1000/runRate;if(now-lastTx<interval)return;lastTx=now;
+ if(ble){tickBle(now);return;}
+ uint32_t interval=1000/runRate;if(now-lastTx<interval)return;lastTx=now;
  uint8_t entropy[96],source[6];esp_fill_random(entropy,sizeof(entropy));memcpy(source,ownMac,6);
  if(m==AttackMode::RandomBeacons||m==AttackMode::Probe||m==AttackMode::Authentication||m==AttackMode::ApSpam){memcpy(source,entropy+48,6);source[0]=(source[0]&0xfc)|2;}
  RandomBeacon* random=nullptr;
@@ -204,11 +266,7 @@ static void tick(uint32_t now){
  if(n&&m==AttackMode::ApSpam){memcpy(packet+10,source,6);memcpy(packet+16,source,6);}
  if(n==128&&m==AttackMode::SaeCommit&&tokenSize){memmove(packet+32+tokenSize,packet+32,96);memcpy(packet+32,token,tokenSize);n+=tokenSize;}
  int result=ESP_ERR_INVALID_ARG;
- if(n&&ble){auto* a=NimBLEDevice::getAdvertising();a->stop();NimBLEAdvertisementData data;bool identity=false;
-  if(bleRotatesAddress(m)){uint8_t address[6];memcpy(address,entropy+64,6);address[0]|=0xc0;identity=NimBLEDevice::setOwnAddr(NimBLEAddress(address,BLE_ADDR_RANDOM))&&NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_RANDOM);}
-  else identity=NimBLEDevice::setOwnAddrType(BLE_OWN_ADDR_PUBLIC);
-  bool ok=identity&&data.addData(packet,n)&&a->setAdvertisementData(data)&&a->start(interval+20);result=ok?ESP_OK:ESP_FAIL;}
- else if(n){if(packet[0]==0x80){uint64_t stamp=esp_timer_get_time();for(unsigned i=0;i<8;++i)packet[24+i]=stamp>>(8*i);}
+ if(n){if(packet[0]==0x80){uint64_t stamp=esp_timer_get_time();for(unsigned i=0;i<8;++i)packet[24+i]=stamp>>(8*i);}
    for(unsigned attempt=0;attempt<3;++attempt){result=esp_wifi_80211_tx(WIFI_IF_STA,packet,n,false);if(result!=ESP_ERR_NO_MEM)break;delay(2);}
  }
  if(result==ESP_OK){++status.accepted;if(random)random->sequence=(random->sequence+1)&4095;}else{++status.errors;status.error=result;if(result==ESP_ERR_NO_MEM){say("Radio TX queue busy / retrying next interval");return;}stop();snprintf(status.message,sizeof(status.message),"Driver rejected frame (%d); stopped",result);}
@@ -308,7 +366,7 @@ bool reconCommand(const String& c){
  if(recipeCommand(c)||missionCommand(c)||networkCommand(c)||portalCommand(c)||csiCommand(c))return true;
  if(!c.startsWith("mode ")&&!c.startsWith("tool ")&&!c.startsWith("recon "))return false;unsigned n=0;
  if(c=="mode list"){for(unsigned i=0;i<unsigned(ReconMode::Count);++i)if(modeAvailable(i))Serial.printf("MODE %u %s / %s\n",i,reconModes[i].name,reconModes[i].detail);Serial.println("RECON_OK");}
- else if(c=="mode status"||c=="tool status")Serial.printf("MODE_STATUS mode=%u radio=%u active=%u tool=%u accepted=%lu errors=%lu error=%d responses=%lu eapol=%lu recording=%u records=%lu bytes=%u capture_capacity=%u unsaved=%u saving=%u ssids=%u message=%s\n",unsigned(mode),reconRadio(),status.active,unsigned(status.attack),status.accepted,status.errors,status.error,status.responses,status.eapol,status.recording,status.records,unsigned(status.bytes),unsigned(CaptureCapacity),captureDirty,status.saving,ssidCount,status.message);
+ else if(c=="mode status"||c=="tool status")Serial.printf("MODE_STATUS mode=%u radio=%u active=%u tool=%u accepted=%lu errors=%lu error=%d responses=%lu eapol=%lu recording=%u records=%lu bytes=%u capture_capacity=%u unsaved=%u saving=%u ssids=%u wifi_rate=%u ble_rate=%u usb_ble_rate=%u ble_timing=%s stop_unconfirmed=%u message=%s\n",unsigned(mode),reconRadio(),status.active,unsigned(status.attack),status.accepted,status.errors,status.error,status.responses,status.eapol,status.recording,status.records,unsigned(status.bytes),unsigned(CaptureCapacity),captureDirty,status.saving,ssidCount,rate,bleRate,usbRate,attackDefinitions[unsigned(status.attack)].ble?(bleFixedTiming(status.attack)?"mode":"configured"):"none",status.stopUnconfirmed,status.message);
  else if(c.startsWith("mode set ")&&number(c.substring(9),n)&&validMode(n))Serial.println(reconSetMode(ReconMode(n))?"RECON_OK":"RECON_ERROR busy");
  else if(c=="recon stats"){Serial.printf("RECON_STATS frames=%lu beacons=%lu probes=%lu disconnect=%lu eapol=%lu pwnagotchi=%lu detections=%lu protected=%lu retries=%lu m1=%lu m2=%lu m3=%lu m4=%lu other_eapol=%lu pmkid=%lu sae=%lu\n",counters.frames,counters.beacons,counters.probes,counters.disconnect,counters.eapol,counters.peers,counters.detections,counters.protectedFrames,counters.retries,counters.keyMessages[1],counters.keyMessages[2],counters.keyMessages[3],counters.keyMessages[4],counters.keyMessages[0],counters.pmkid,counters.sae);Serial.println("RECON_OK");}
  else if(c=="recon stats clear"&&!busy()&&!status.recording){counters={};if(probes)memset(probes,0,96*sizeof(*probes));Serial.println("RECON_OK");}
@@ -334,7 +392,8 @@ bool reconCommand(const String& c){
  else if(c.startsWith("tool client ")&&c!="tool client clear"){uint8_t mac[6];bool ok=false;if(parseMac(c.substring(12).c_str(),mac))for(unsigned i=0;clients&&i<ClientCapacity;++i)if(clients[i].used&&!memcmp(clients[i].ap,target.bssid,6)&&!memcmp(clients[i].mac,mac,6)){ok=selectClient(i);break;}Serial.println(ok?"RECON_OK":"RECON_ERROR client not fresh / wrong AP");}
  else if(c=="tool client clear"&&!busy()){target.hasClient=false;memset(target.client,0,6);Serial.println("RECON_OK");}
  else if(c.startsWith("tool seconds ")&&number(c.substring(13),n)&&n>=1&&n<=60&&!busy()){seconds=n;Serial.println("RECON_OK");}
- else if(c.startsWith("tool rate ")&&number(c.substring(10),n)&&n>=1&&n<=100&&!busy()){rate=n;Serial.println("RECON_OK");}
+ else if(c.startsWith("tool rate ")&&number(c.substring(10),n)&&n>=1&&n<=100&&!busy()){rate=n;usbRate=n;Serial.println("RECON_OK");}
+ else if(c.startsWith("tool ble-rate ")&&number(c.substring(14),n)&&n>=1&&n<=10&&!busy()){bleRate=n;usbRate=0;Serial.println("RECON_OK DD-only BLE refresh rate; shared formats use mode timing");}
  else if(c.startsWith("tool channel ")&&number(c.substring(13),n)&&n>=1&&n<=11&&!busy()&&!target.hasAp){target.channel=n;Serial.println("RECON_OK");}
  else if(c=="tool target clear"&&!busy()){target={};Serial.println("RECON_OK");}
  else if(c.startsWith("tool destination ")&&number(c.substring(17),n)&&n>=1&&n<=11&&!busy()){target.destinationChannel=n;Serial.println("RECON_OK");}
@@ -342,7 +401,7 @@ bool reconCommand(const String& c){
  else if(c.startsWith("tool ssid add "))Serial.println(listAdd(c.substring(14).c_str())?"RECON_OK":"RECON_ERROR playlist / invalid name");
  else if(c=="tool ssid clear")Serial.println(listClear()?"RECON_OK":"RECON_ERROR storage or busy");
  else if(c=="tool ssid list"){for(unsigned i=0;i<ssidCount;++i)Serial.printf("RECON_SSID %u %s\n",i,ssids[i]);Serial.println("RECON_OK");}
- else if(c.startsWith("tool start ")&&number(c.substring(11),n)&&n<unsigned(AttackMode::Count)){bool ok=start(AttackMode(n));Serial.printf("RECON_%s %s\n",ok?"OK":"ERROR",status.message);}
+ else if(c.startsWith("tool start ")&&number(c.substring(11),n)&&n<unsigned(AttackMode::Count)){bool ok=start(AttackMode(n),false,attackDefinitions[n].ble?usbRate:0);Serial.printf("RECON_%s %s\n",ok?"OK":"ERROR",status.message);}
 #endif
  else if(c=="tool stop"){recipeStop();reconStop();Serial.println("RECON_OK");}
  else if(c=="recon capture wifi"||c=="recon capture ble")Serial.println(captureStart(c.endsWith("ble"))?"RECON_OK":"RECON_ERROR capture busy / unsaved");

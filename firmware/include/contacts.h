@@ -101,3 +101,28 @@ inline bool preferContact(const Contact& a,const Contact& b,uint32_t now){
   if(a.rssi!=b.rssi)return a.rssi>b.rssi;
   return contactHash(keyOf(a))<contactHash(keyOf(b));
 }
+// Explicit BLE browsing never changes radar priorities or alert eligibility.
+enum class BleContactSort:uint8_t { Signal,Name };
+enum class BleContactCategory:uint8_t { All,FindMy,IBeacon };
+inline bool bleContactVisible(const Contact& c,BleContactCategory category,bool recentOnly,uint32_t now){
+  if(!c.used||!c.ble||!c.packets)return false;
+  if((category==BleContactCategory::All||recentOnly)&&uint32_t(now-c.seen)>=60000)return false;
+  return category==BleContactCategory::All ||
+    (category==BleContactCategory::FindMy&&c.match.family==dragon::Family::Tracker) ||
+    (category==BleContactCategory::IBeacon&&c.match.family==dragon::Family::IBeacon);
+}
+inline bool bleContactBefore(const Contact& a,const Contact& b,BleContactSort sort){
+  if(sort==BleContactSort::Signal){if(a.rssi!=b.rssi)return a.rssi>b.rssi;}
+  else {
+    // ASCII folding is deterministic on every board; missing names sort last.
+    if(bool(a.name[0])!=bool(b.name[0]))return a.name[0]!=0;
+    for(size_t i=0;i<sizeof(a.name);++i){
+      auto fold=[](unsigned char c){return c>='A'&&c<='Z'?unsigned(c-'A'+'a'):unsigned(c);};
+      unsigned ca=fold(a.name[i]),cb=fold(b.name[i]);
+      if(ca!=cb)return ca<cb;if(!ca)break;
+    }
+  }
+  int mac=memcmp(a.mac,b.mac,sizeof(a.mac));if(mac)return mac<0;
+  if(a.ble!=b.ble)return a.ble<b.ble;
+  return a.addressType<b.addressType;
+}
