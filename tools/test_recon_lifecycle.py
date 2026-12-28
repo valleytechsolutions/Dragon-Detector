@@ -382,3 +382,27 @@ int main(){
 subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', '-I' + str(root / 'firmware/include'), str(work / 'mosaico.cpp'),
                '-o', str(work / 'mosaico.exe')], check=True)
 subprocess.run([str(work / 'mosaico.exe')], check=True)
+
+# The native application's explicit source list excludes active packet builders.
+# Link its actual status formatter without defining their catalog or scheduler;
+# retaining a catalog reference here would fail just as the native app would.
+native_status = r'''
+#include <cassert>
+#include <cstring>
+#include "attack_frames.h"
+using namespace dragon::tx;
+struct {AttackMode attack=AttackMode::Beacon;} status;
+''' + function(driver, 'static const char* statusBleTiming(') + r'''
+int main(){
+ for(unsigned mode=0;mode<=unsigned(AttackMode::Count);++mode){
+  status.attack=AttackMode(mode);assert(!std::strcmp(statusBleTiming(),"none"));
+ }
+}
+'''
+assert 'usbRate,statusBleTiming(),status.stopUnconfirmed' in driver
+(work / 'mosaico_status.cpp').write_text(native_status, encoding='utf-8')
+subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', '-DBOARD_ESP_MOSAICO',
+               '-I' + str(root / 'firmware/include'), str(work / 'mosaico_status.cpp'),
+               '-o', str(work / 'mosaico_status.exe')], check=True)
+subprocess.run([str(work / 'mosaico_status.exe')], check=True)
+print('PASS Mosaico status links without active packet builder catalog')
