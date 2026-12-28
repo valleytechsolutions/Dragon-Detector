@@ -24,15 +24,6 @@ View requested=Modes;bool pageRequested=false;
 View networkReturn=WifiTools;
 View view=Modes;lv_obj_t* root=nullptr;lv_obj_t* body=nullptr;lv_obj_t* info=nullptr;
 bool redraw=true;uint32_t updated=0;AttackMode chosen=AttackMode::Beacon;
-bool continuous=true;
-void nextDuration(){
- if(continuous){continuous=false;seconds=5;}
- else if(seconds<5)seconds=5;
- else if(seconds<15)seconds=15;
- else if(seconds<30)seconds=30;
- else if(seconds<60)seconds=60;
- else continuous=true;
-}
 void sessionTime(char* out,size_t capacity,uint32_t now){
  if(!status.active){strlcpy(out,"Stopped",capacity);return;}
  const uint32_t elapsed=(now-status.started)/1000;
@@ -260,6 +251,12 @@ void drawUploads(){
 }
 #endif
 void updateStatus(){if(view==Csi)csiRefresh();if(!info)return;char line[520];if(view==Wardrive){wardriveStatus(line,sizeof(line));}else if(view==Recipes){recipeStatus(line,sizeof(line));}else if(view==Missions){missionStatus(line,sizeof(line));}else if(view==Network){networkStatus(line,sizeof(line),true);}else if(view==Csi){csiStatus(line,sizeof(line));}else if(view==Portal){portalStatus(line,sizeof(line),true);}else if(view==Statistics){snprintf(line,sizeof(line),"PASSIVE WI-FI OBSERVATIONS\n\nFrames: %lu   Retries: %lu\nBeacons: %lu   Probes: %lu\nDisconnects: %lu\nEAPOL: %lu   Protected: %lu\nPwnagotchi: %lu   Detections: %lu\n\nEAPOL key-message candidates\nM1 %lu  M2 %lu  M3 %lu  M4 %lu\nCounts do not prove a complete\nhandshake. Export PCAP to inspect.",counters.frames,counters.retries,counters.beacons,counters.probes,counters.disconnect,counters.eapol,counters.protectedFrames,counters.peers,counters.detections,counters.keyMessages[1],counters.keyMessages[2],counters.keyMessages[3],counters.keyMessages[4]);}else if(view==Running){char timing[64];sessionTime(timing,sizeof(timing),millis());snprintf(line,sizeof(line),"%s\n\n%s\n\n%s\nAccepted: %lu   Errors: %lu\nAuth replies: %lu   EAPOL: %lu\n\nAccepted = driver accepted.\nEffect requires receiver verification.",attackDefinitions[unsigned(status.attack)].name,status.message,timing,status.accepted,status.errors,status.responses,status.eapol);}else{snprintf(line,sizeof(line),"%s\n\n%s\n%lu records / %u KB\n\n%s\nStorage: %s",status.recording?"RECORDING":status.saving?"SAVING":"CAPTURE IDLE",status.message,status.records,unsigned(status.bytes/1024),bleLabStorageOnCard()?"64 KB queue / 32 MB SD segments.\nStop finalizes automatically.":"RAM capture / Stop then Save.",bleLabStorageName());}if(strcmp(lv_label_get_text(info),line))lv_label_set_text(info,line);}
+// Keep the stop control outside the scrolling status area and above Home/Back.
+void drawRunning(){
+ dragon::labui::height(body,214);
+ info=text(body,"",3,0,327);updateStatus();
+ btn(root,"STOP NOW",109,340,248,48,33);
+}
 void draw(){
  lv_obj_clean(root);info=nullptr;lv_obj_set_style_bg_color(root,lv_color_hex(uiColors().bg),0);
 #if defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_185B)
@@ -293,7 +290,7 @@ void draw(){
  row("GPS setup","Receiver settings / restore clock from GPS",n++,81);
 #endif
 #endif
- row("Recon recipes","Reviewed steps / timed runs / web editor",n++,67);row("Recon sessions","Persistent observations / RCN1 export",n++,63);row("Connected network","Saved profiles / IP tools / local ping scan",n++,55);row("Room motion","Still detector / tap a nearby network",n++,51);row("Portal / KARMA lab","Local AP / captured probe SSID / timed",n++,47);row("Wi-Fi statistics","Frames / EAPOL / PMKID / SAE",n++,40);row("Probe-request inventory","Requested SSIDs / signal / age",n++,41);row("Wi-Fi attacks","Select target, rate and duration",n++,20);row("BLE attacks","Interactive pairing-advertisement tests",n++,21);row("Survey / select network","Passive AP + associated-client inventory",n++,22);row("Capture studio","Wi-Fi PCAP / raw BLE advertisement CSV",n++,23);row("Saved captures","Inspect files / download over USB",n++,24);row("Channel monitor","Channel activity and manual channel lock",n++,25);}
+ row("Recon recipes","Reviewed steps / timed runs / web editor",n++,67);row("Recon sessions","Persistent observations / RCN1 export",n++,63);row("Connected network","Saved profiles / IP tools / local ping scan",n++,55);row("Room motion","Still detector / tap a nearby network",n++,51);row("Portal / KARMA lab","Local AP / captured probe SSID / timed",n++,47);row("Wi-Fi statistics","Frames / EAPOL / PMKID / SAE",n++,40);row("Probe-request inventory","Requested SSIDs / signal / age",n++,41);row("Wi-Fi attacks","Select target and rate",n++,20);row("BLE attacks","Interactive pairing-advertisement tests",n++,21);row("Survey / select network","Passive AP + associated-client inventory",n++,22);row("Capture studio","Wi-Fi PCAP / raw BLE advertisement CSV",n++,23);row("Saved captures","Inspect files / download over USB",n++,24);row("Channel monitor","Channel activity and manual channel lock",n++,25);}
  else if(view==WifiTools||view==BleTools){if(view==WifiTools){char title[64],detail[90];if(target.hasAp){char mac[18];displayMac(target.bssid,mac);snprintf(title,sizeof(title),"Network: %.20s",*target.ssid?displayName(target.ssid).c_str():"Hidden SSID");snprintf(detail,sizeof(detail),"%s / CH%u / tap to change",mac,target.channel);}else{strlcpy(title,"Select scanned network",sizeof(title));strlcpy(detail,"Choose an AP from the live Wi-Fi survey",sizeof(detail));}row(title,detail,n++,22);}else row("Find My Beeper","Choose a tracker / request one beep",n++,69);for(unsigned i=0;i<unsigned(AttackMode::Count);++i){auto& d=attackDefinitions[i];if(d.ble!=(view==BleTools))continue;row(d.name,d.needsClient?"Needs AP + observed client":d.needsAp?"Needs a recently observed AP":d.ble?"10 advertisement updates/sec maximum":"Own source / configured lab SSID",n++,200+i);}}
  else if(view==Networks){row("Save Wi-Fi survey","Snapshot to SD when mounted / internal otherwise",n++,73);apRows=0;int order[ApCapacity];unsigned count=0;for(unsigned i=0;aps&&i<ApCapacity;++i)if(aps[i].used&&millis()-aps[i].seen<30000)order[count++]=i;
  for(unsigned i=1;i<count;++i){int x=order[i],j=i;while(j&&aps[order[j-1]].rssi<aps[x].rssi){order[j]=order[j-1];--j;}order[j]=x;}
@@ -301,10 +298,10 @@ void draw(){
  for(unsigned j=0;j<count;++j){auto& a=aps[order[j]];char mac[18],detail[80];displayMac(a.mac,mac);snprintf(detail,sizeof(detail),"%s / CH%u / %d dBm",mac,a.channel,a.rssi);memcpy(apKeys[apRows],a.mac,6);row(*a.name?displayName(a.name).c_str():"Hidden SSID",detail,n++,1000+apRows++);}
  if(!count)text(body,"Listening for AP beacons...",0,155);
  }else if(view==Stations){clientRows=0;row("Use AP / all its clients","AP-directed test; no individual client selected",n++,26);row("Refresh clients","Only clients observed on this AP are shown",n++,27);for(unsigned i=0;clients&&i<ClientCapacity;++i){auto& c=clients[i];if(!c.used||memcmp(c.ap,target.bssid,6)||millis()-c.seen>=30000)continue;char mac[18],detail[80];displayMac(c.mac,mac);snprintf(detail,sizeof(detail),"%d dBm / %lu frames",c.rssi,c.packets);memcpy(clientKeys[clientRows],c.mac,6);row(mac,detail,n++,2000+clientRows++);}}
- else if(view==Confirm){auto& d=attackDefinitions[unsigned(chosen)];String summary=d.name;summary+="\n\n";String lifetime=continuous?String("Until stopped"):String(seconds)+"s";
- if(d.ble){summary+="BLE advertisement test\n";if(chosen==AttackMode::IBeacon){auto& v=reconIBeacon();char uuid[37];ibeacon::uuidText(v,uuid);summary+=String(uuid)+"\nMajor "+v.major+" / Minor "+v.minor+"\nMeasured power "+int(v.power)+" dBm\n";}summary+=lifetime+" / "+std::min<unsigned>(rate,10)+" updates/sec\n\nHome or Stop ends transmission.";text(body,summary,3,0,327);btn(body,"DURATION",0,310,164,40,28);btn(body,"RATE",174,310,164,40,29);btn(body,"START TEST",30,366,278,48,32);}
- else{char mac[18],client[18];displayMac(target.bssid,mac);displayMac(target.client,client);summary+=String(target.ssid)+"\nAP: "+(target.hasAp?mac:"own lab source")+"\nClient: "+(target.hasClient?client:"AP scope / not selected")+"\nCH "+target.channel+" / destination CH "+target.destinationChannel+"\n\n"+lifetime+" / "+rate+" frames/sec\n\nHome or Stop ends transmission.";text(body,summary,3,0,327);int y=360;btn(body,"NETWORK",0,y,164,40,22);btn(body,"CLIENT",174,y,164,40,27);btn(body,"DURATION",0,y+48,164,40,28);btn(body,"RATE",174,y+48,164,40,29);btn(body,"CHANNEL",0,y+96,164,40,30);btn(body,"CSA CHANNEL",174,y+96,164,40,31);btn(body,"START TEST",30,y+152,278,48,32);}}
- else if(view==Running){info=text(body,"",3,0,327);updateStatus();btn(body,"STOP NOW",45,300,248,48,33);}
+ else if(view==Confirm){auto& d=attackDefinitions[unsigned(chosen)];String summary=d.name;summary+="\n\n";const String lifetime="Until stopped";
+ if(d.ble){summary+="BLE advertisement test\n";if(chosen==AttackMode::IBeacon){auto& v=reconIBeacon();char uuid[37];ibeacon::uuidText(v,uuid);summary+=String(uuid)+"\nMajor "+v.major+" / Minor "+v.minor+"\nMeasured power "+int(v.power)+" dBm\n";}summary+=lifetime+" / "+std::min<unsigned>(rate,10)+" updates/sec\n\nHome or Stop ends transmission.";text(body,summary,3,0,327);btn(body,"RATE",45,310,248,40,29);btn(body,"START TEST",30,366,278,48,32);}
+ else{char mac[18],client[18];displayMac(target.bssid,mac);displayMac(target.client,client);summary+=String(target.ssid)+"\nAP: "+(target.hasAp?mac:"own lab source")+"\nClient: "+(target.hasClient?client:"AP scope / not selected")+"\nCH "+target.channel+" / destination CH "+target.destinationChannel+"\n\n"+lifetime+" / "+rate+" frames/sec\n\nHome or Stop ends transmission.";text(body,summary,3,0,327);int y=360;btn(body,"NETWORK",0,y,164,40,22);btn(body,"CLIENT",174,y,164,40,27);btn(body,"RATE",0,y+48,338,40,29);btn(body,"CHANNEL",0,y+96,164,40,30);btn(body,"CSA CHANNEL",174,y+96,164,40,31);btn(body,"START TEST",30,y+152,278,48,32);}}
+ else if(view==Running)drawRunning();
  else if(view==Capture){info=text(body,"",3,0,327);updateStatus();btn(body,"FILTERS",80,248,178,36,42);btn(body,"WI-FI RECORD",0,290,164,44,34);btn(body,"BLE RECORD",174,290,164,44,35);btn(body,"STOP",0,342,164,44,36);btn(body,"SAVE",174,342,164,44,37);btn(body,"SAVED FILES",0,394,164,44,24);btn(body,"DISCARD",174,394,164,44,38);}
  else if(view==Statistics){info=text(body,"",3,0,327,uiColors().ink,font16());updateStatus();btn(body,"PROBE INVENTORY",15,280,308,42,41);}
  else if(view==Probes){row("Refresh inventory","Requested networks are not sender identity",n++,41);for(unsigned i=0;probes&&i<96;++i){auto& p=probes[i];if(!p.used)continue;char mac[18],ssid[33],detail[95];displayMac(p.mac,mac);safeText(ssid,sizeof(ssid),p.ssid,p.length);snprintf(detail,sizeof(detail),"%s / %d dBm / %lus",mac,p.rssi,(millis()-p.seen)/1000);row(p.length?displayName(ssid).c_str():"Wildcard probe",detail,n++,-1);}}
@@ -380,11 +377,10 @@ if(id==1){recipeStop();reconStop();bluejayClose();uiShow("radar");return;}
  case 20:change(WifiTools);break;case 21:change(BleTools);break;case 22:if(!reconOwnsRadio()&&!bleLabOwnsRadio()){if(view!=Networks&&view!=Stations)networkReturn=view==Confirm?Confirm:WifiTools;const ReconMode before=reconMode();const bool listening=radioEnabled;if(reconSetMode(ReconMode::Wifi)&&!surveyModeOwned&&before!=ReconMode::Wifi){surveyPrevious=before;surveyRadio=listening;surveyModeOwned=true;}change(Networks);if(!listening&&radioEnabled){setRadio(false);surveyListenOwned=radioSurveyListen(true);}}break;
  case 23:change(Capture);break;case 24:change(Library);break;case 25:uiShow("channels");break;
  case 26:target.hasClient=false;change(Confirm);break;case 27:change(Stations);break;
- case 28:nextDuration();redraw=true;break;
  case 29:if(attackDefinitions[unsigned(chosen)].ble){rate=rate<2?2:rate<5?5:rate<10?10:1;redraw=true;break;}rate=rate<10?10:rate<25?25:rate<50?50:rate<100?100:1;redraw=true;break;
  case 30:if(!target.hasAp)target.channel=target.channel%11+1;redraw=true;break;
  case 31:target.destinationChannel=target.destinationChannel%11+1;redraw=true;break;
- case 32:start(chosen,continuous);change(Running);break;case 33:stop();break;
+ case 32:start(chosen,true);change(Running);break;case 33:stop();break;
  case 34:captureStart(false);break;case 35:captureStart(true);break;case 36:captureStop();break;case 37:captureSave();break;
  case 67:change(Recipes);break;case 68:recipeStop();break;case 63:change(Missions);break;case 64:case 65:{char name[24];snprintf(name,sizeof(name),"session-%08lx",esp_random());missionStart(id==65,name);break;}case 66:missionStop();break;
  case 62:networkCommand("net clear");break;case 55:change(Network);break;case 56:change(NetworkProfiles);break;case 57:networkPingGateway();break;case 58:networkScanLocal();break;case 59:networkCommand("net scan stop");break;case 60:networkSaveResults();break;case 61:networkStop();break;

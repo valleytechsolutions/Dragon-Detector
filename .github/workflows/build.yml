@@ -66,6 +66,8 @@ jobs:
       - run: python tools/render_node_screen.py
       - run: python tools/render_waveshare206.py
       - run: python tools/test_clock_navigation.py --native .work/node-render/native
+      - run: python tools/test_recon_pointer.py --native .work/node-render/native
+      - run: python tools/test_recon_pointer.py --native .work/node-render/native --profile BOARD_WAVESHARE_C5_169
   build:
     needs: [test, secrets]
     runs-on: ubuntu-latest
