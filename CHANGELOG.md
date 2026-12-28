@@ -1,11 +1,14 @@
 # Changes
 
-## Unreleased
+## 0.14.17
 
 - Keep interactive Wi-Fi and BLE test sessions running until Stop, Back, Home, or leaving the session. Recipe and USB commands retain their explicit durations.
 - Keep the live-session Stop button visible outside the scrolling status area.
 - Return to the test review after changing its selected Wi-Fi network, while retaining MAC-based selection and live survey checks.
 - Review session and target-selection controls against ESP32 Marauder develop `ab440257` (v1.22.0).
+- Replace the shared BLE advertisement refresh ceiling with individual mode scheduling, and keep additional-format BLE refresh settings separate from Wi-Fi rates.
+- Add active BLE survey, address-stable contact sorting, recent filters, Find My monitoring, decoded iBeacon details, an advertisement inspector and a processed-report analyzer.
+- Check session cancellation and complete navigation button bounds across supported display layouts.
 
 ## 0.14.16
 

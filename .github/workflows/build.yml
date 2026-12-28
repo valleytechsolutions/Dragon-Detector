@@ -98,7 +98,7 @@ jobs:
         include:
           - board: waveshare_206
             # Preserve the validated full-panel 2.06 port.
-            source_ref: f34387e69605b8df69d25619a90f06e0ccb400f8
+            source_ref: 7c8c7668b35d53f871d315edd5122fd58a2ba680
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -189,7 +189,7 @@ jobs:
               board = folder.name.removeprefix('dragon-detector-')
               info = json.loads((folder / 'build-info.json').read_text())
               assert info.get('version') == version, f'{board}: package version {info.get("version")}, expected {version}'
-              expected_commit = 'f34387e69605b8df69d25619a90f06e0ccb400f8' if board == 'waveshare_206' else os.environ['GITHUB_SHA']
+              expected_commit = '7c8c7668b35d53f871d315edd5122fd58a2ba680' if board == 'waveshare_206' else os.environ['GITHUB_SHA']
               assert info.get('source_dirty') is False, f'{board}: package was built from a dirty source checkout'
               assert info.get('source_commit') == expected_commit, f'{board}: unexpected source commit {info.get("source_commit")}, expected {expected_commit}'
               package = folder / f'dragon-detector-{board}.zip'

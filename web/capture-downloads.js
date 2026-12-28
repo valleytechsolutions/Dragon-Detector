@@ -1,7 +1,7 @@
-import {captureName,reconLines,exportCapture,hasReconTools} from './recon-transfer.js?v=0.14.16';
-import {parseBadgeInfo} from './firmware-compat.js?v=0.14.16';
-import {connectedProfile,boardProfiles} from './board-profiles.js?v=0.14.16';
-import {deviceQuery} from './device-query.js?v=0.14.16';
+import {captureName,reconLines,exportCapture,hasReconTools} from './recon-transfer.js?v=0.14.17';
+import {parseBadgeInfo} from './firmware-compat.js?v=0.14.17';
+import {connectedProfile,boardProfiles} from './board-profiles.js?v=0.14.17';
+import {deviceQuery} from './device-query.js?v=0.14.17';
 
 export function parseCaptureList(lines){
   const files=[],seen=new Set();
