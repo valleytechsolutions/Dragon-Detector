@@ -143,6 +143,17 @@ class DeployPlanTests(unittest.TestCase):
         self.assertNotIn("second message", first)
         self.assertIn("second message", Path(deploy.LOG).read_text(encoding="utf-8"))
 
+    def test_mosaico_package_keeps_cross_origin_installer_access(self):
+        # The separate GitHub Pages installer fetches this complete package
+        # from the companion site. Its JSON and checked image bytes need CORS.
+        self.edit("_headers", (TOOLS.parent / "web/_headers").read_text(encoding="utf-8"))
+        for name in ("release.json", "build-info.json", "factory.json", "SHA256SUMS.txt",
+                     "bootloader.bin", "partitions.bin", "boot_app0.bin", "firmware.bin", "littlefs.bin"):
+            headers = Pages(self.site).headers("betas/esp-mosaico-v1.2/" + name)
+            self.assertEqual(headers["Access-Control-Allow-Origin"], "*", name)
+            self.assertEqual(headers["Cache-Control"], "no-store", name)
+        self.assertEqual(Pages(self.site).headers("mosaico.html")["Cache-Control"], "no-store")
+
     def test_identical_site_has_nothing_to_upload_once_an_upload_is_confirmed(self):
         plan, log = self.prepare()  # nothing tells whether a rule or file was removed since the live upload
         self.assertIsNotNone(plan, log)

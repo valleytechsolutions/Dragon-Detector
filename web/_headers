@@ -18,3 +18,10 @@
 
 /*
   X-Content-Type-Options: nosniff
+
+/betas/esp-mosaico-v1.2/*
+  Access-Control-Allow-Origin: *
+  Cache-Control: no-store
+
+/mosaico.html
+  Cache-Control: no-store
