@@ -102,6 +102,16 @@ test('a manifest kept from an earlier pass is not reported as changed, and a por
   assert.equal(held._state,'ERROR');
 });
 
+test('Back succeeds when the port becomes available on the final allowed attempt',async()=>{
+  const last=reopening(factory,{failures:2});
+  Object.assign(last,{reopenAttempts:3,_installState:{state:'error',message:'Loader held the port'}});
+  await last._initialize();
+  assert.equal(last.port.opens,3);
+  assert.notEqual(last._state,'ERROR');
+  assert.equal(typeof last._manifest.beforeFlash,'function');
+  assert.equal(last._manifest.new_install_prompt_erase,false);
+});
+
 test('boards installed without hardware checks keep the previous installer behavior',async()=>{
   const other=dialog(manifest('0.14.18'),{checks:false});
   await other._initialize();

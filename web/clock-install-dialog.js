@@ -29,7 +29,10 @@ export function clockInstallDialogClass(Base){
       for(let attempt=0;attempt<this.reopenAttempts&&this.isConnected!==false;attempt++){
         const {readable,writable}=this.port;
         if(readable&&writable&&!readable.locked&&!writable.locked)return true;
-        if(!readable&&!writable)try{await this.port.open({baudRate:115200,bufferSize:8192});continue;}catch{ /* still held by the loader */ }
+        if(!readable&&!writable)try{
+          await this.port.open({baudRate:115200,bufferSize:8192});
+          if(this.port.readable&&this.port.writable&&!this.port.readable.locked&&!this.port.writable.locked)return true;
+        }catch{ /* still held by the loader */ }
         await new Promise(resolve=>setTimeout(resolve,this.reopenDelay));
       }
       return false;
