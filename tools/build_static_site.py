@@ -225,12 +225,14 @@ def assemble(output, release_firmware, beta_firmware_dir):
         # Carried-over packages (the P4 Knob 0.14.8) were published without build-info.json.
         info_file = folder / 'build-info.json'
         metadata = json.loads(info_file.read_text(encoding='utf-8')) if info_file.is_file() else {}
+        if metadata.get('hardware_validation') == 'updated-build-physical-check-pending':
+            downloads.append('<p><strong>This updated application has not received physical hardware acceptance.</strong> Earlier board checks describe the previous firmware baseline, not this release.</p>')
         if metadata.get('board') == 'm5dial':
-            downloads.append('<p><strong>Dial v1.1 — display, controls, radar actions and RTC restart verified. Original K130 not physically tested.</strong> <a href="M5STACK-DIAL.html">Dial installation, controls and RTC</a>.</p>')
+            downloads.append('<p><strong>Earlier firmware on Dial v1.1: display, controls, radar actions and RTC restart were verified. Original K130 was not physically tested.</strong> <a href="M5STACK-DIAL.html">Dial installation, controls and RTC</a>.</p>')
         elif metadata.get('board') == 'waveshare_185b':
             downloads.append('<p><strong>Waveshare LCD 1.85B — dedicated 360 px profile with SD and opt-in external UART GPS.</strong> <a href="WAVESHARE-LCD-185B.html">Installation, wiring and validation</a>.</p>')
         elif metadata.get('board') == 'waveshare_143c':
-            status = 'physical validation pending' if metadata.get('hardware_validation') == 'physically-unverified' else 'checked on one board; see the release notes for what was and was not tested'
+            status = 'physical validation pending' if metadata.get('hardware_validation') in ('physically-unverified', 'updated-build-physical-check-pending') else 'checked on one board; see the release notes for what was and was not tested'
             downloads.append(f'<p><strong>Waveshare AMOLED 1.43C — 8 MB profile for the 1.43C only, not the plain 1.43 or 1.43-B; {status}.</strong> '
                              '<a href="WAVESHARE-AMOLED-143C.html">Installation, buttons and limits</a>.</p>')
         elif metadata.get('board') == 'lilygo_175':

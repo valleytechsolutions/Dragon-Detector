@@ -13,7 +13,7 @@ const filenamePattern = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/;
 
 export function validateMosaicoRelease(data) {
   if (data?.schema !== 1 || data.board !== 'esp_mosaico' || data.hardware_revision !== '1.2' ||
-      !['0.14.13','0.14.14','0.14.15','0.14.16','0.14.17'].includes(data.version) || data.release_channel !== 'beta' || data.beta_iteration !== 1 ||
+      !['0.14.13','0.14.14','0.14.15','0.14.16','0.14.17','0.14.18'].includes(data.version) || data.release_channel !== 'beta' || data.beta_iteration !== 1 ||
       data.build_id !== `${data.version}-mosaico-beta.1` || data.physical_validation !== false ||
       !Array.isArray(data.installation_modes) || data.installation_modes.length !== 1 || data.installation_modes[0] !== 'fresh' ||
       data.flash_size !== MOSAICO_FLASH_BYTES || !Array.isArray(data.parts) || data.parts.length !== PARTS.length) {

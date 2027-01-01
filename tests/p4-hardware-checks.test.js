@@ -23,7 +23,7 @@ test('the hardware-check installer differs from upstream only by the beforeFlash
 
 const manifest=version=>({name:'Dragon Detector — Waveshare ESP32-P4-Knob-Touch-AMOLED-1.75 (update)',version,new_install_prompt_erase:false,new_install_improv_wait_time:0,
   builds:[{chipFamily:'ESP32-P4',parts:[{path:'firmware.bin',offset:0x10000}]}],release_channel:'beta',beta_iteration:2,
-  application_sha256:'57d74d7ab0200df5e07f06e152b041749d41704bc73033f54c876ffaceb6a037'});
+  application_sha256:'1d867226e52ca9975fdc0a6f6b7563fda1a36844a599b7267cb6f2fed128e65e'});
 
 function dialog(served,{expected=served,p4=true,checks=true}={}){
   const Base=class{async _initialize(){this._manifest=structuredClone(served);}_startInstall(){}_closeDialog(){}};

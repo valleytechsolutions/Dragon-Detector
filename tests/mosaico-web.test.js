@@ -68,10 +68,12 @@ test('the companion clock action uses the connected Mosaico without a legacy ins
   assert.equal(selected,board);assert.deepEqual(locks,[true,false]);
 });
 
-test('the dedicated installer accepts the published 0.14.17 package and ties its build to that version',async()=>{
+test('the dedicated installer accepts the verified 0.14.18 package and ties its build to that version',async()=>{
   const {validateMosaicoRelease}=await import('../web/mosaico-flash.js');
-  const release=JSON.parse(readFileSync(new URL('./fixtures/esp-mosaico-0.14.17-release.json',import.meta.url)));
+  const release=JSON.parse(readFileSync(new URL('./fixtures/esp-mosaico-0.14.18-release.json',import.meta.url)));
   assert.equal(validateMosaicoRelease(release),release);
+  const previous=JSON.parse(readFileSync(new URL('./fixtures/esp-mosaico-0.14.17-release.json',import.meta.url)));
+  assert.equal(validateMosaicoRelease(previous),previous);
   for(const change of [r=>r.build_id='0.14.13-mosaico-beta.1',r=>r.version='0.14.12',r=>r.beta_iteration=2,r=>r.installation_modes=['update'],r=>r.parts[3].offset=0x690000,r=>r.archive.path='../release.zip']){
     const bad=structuredClone(release);change(bad);assert.throws(()=>validateMosaicoRelease(bad));
   }

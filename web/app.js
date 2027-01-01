@@ -2,7 +2,7 @@ import {resourceSetup} from "./sd-resources.js?v=0.14.18";
 import {startRadarBackground} from './radar-background.js?v=0.14.18&ui=studio1';
 import {completeInstallSession,syncInstalledClock} from './install-clock.js?v=0.14.18';
 import {checkRelease,usbErrorText,installDiagnostics} from './install-checks.js?v=0.14.18';
-import {firmwareBase} from './release-source.js?v=0.14.18';
+import {firmwareBase,sitePackageVersion} from './release-source.js?v=0.14.18';
 import {startupInstallBoard,installerDestination} from './installer-routing.js?v=0.14.18';
 import {createInstallCounter} from './install-counter.js?v=0.14.18';
 import {syncVerifiedClock,clockResultText} from './clock-verification.js?v=0.14.18';
@@ -103,6 +103,7 @@ async function chooseBoard(next) {
       const installation=mode==='factory'?'Fresh installation is for the factory demo, another firmware or recovery. Back up saved files first: internal settings, artwork and files are erased; microSD files are kept. Hold BOOT while powering on to enter download mode, then release it, and select the P4 flashing port (CH343 is the UART orientation). Restart with BOOT released after flashing.':'Update needs Dragon Detector already running on native USB. Exit USB Disk first. If only a CH343 serial bridge appears, reverse the USB-C plug at the knob. The running app slot is checked before writing; settings and saved files are kept.';
       $('board-status').textContent=data.version+' · Hardware beta for ESP32-P4 revision 3.x. Earlier betas were tested on one board for Wi-Fi, Bluetooth LE and alternating reception; this version has not been tested on hardware yet. Before writing, the installer checks the chip revision, the 32 MB flash and every file against its published checksum. '+installation;
     }
+    if(data.version===sitePackageVersion&&board!=='waveshare_p4_knob')$('board-status').textContent+=' This updated application still needs physical hardware checks; successful board checks described above refer to earlier firmware.';
     $('download').href = `${base}SHA256SUMS.txt`; $('download').textContent='Firmware file checksums'; $('download').hidden=false;
     $('install-message').textContent='Confirm your board, then connect its USB port.';
   } catch(error) {

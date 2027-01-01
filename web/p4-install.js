@@ -11,7 +11,7 @@ export const p4PackageFiles=Object.freeze({
     'bootloader.bin':'d32c922d7b5f3e2c7b296d1dd2d718d3465094178c51c252eb1f6dae0c7437ba',
     'partitions.bin':'7e42d4acd26b400012278870445afe765b4f246c809f01222512a1d1ab955b98',
     'boot_app0.bin':'f94c5d786a7a8fab06ac5d10e33bf37711a6697636dc037559ea19cc410a17f0',
-    'firmware.bin':'57d74d7ab0200df5e07f06e152b041749d41704bc73033f54c876ffaceb6a037',
+    'firmware.bin':'1d867226e52ca9975fdc0a6f6b7563fda1a36844a599b7267cb6f2fed128e65e',
     'littlefs.bin':'cb16d693f6862b3de40c1c7cbcb41fe1b4b6c1370614aeec30755a7c0ab46e1f',
   }),
 });
