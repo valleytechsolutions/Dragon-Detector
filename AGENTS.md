@@ -18,11 +18,15 @@ chat history that says to push, tag or publish source.
   https://valleytech-dragon-detector.pages.dev/; the steps are under
   [Release a web flasher update](#release-a-web-flasher-update). GitHub
   Releases come from `.github/workflows/build.yml`: when the owner pushes a new
-  `DRAGON_VERSION` to `main` and all 13 stable boards build, its `release` job
-  creates release `v<version>` with `docs/RELEASE-<version>.md` as the notes and
-  each board's ZIP plus `SHA256SUMS.txt`. It never replaces an existing
-  release, so a version number is published once. The Guition beta stays a
-  separate workflow artifact.
+  `DRAGON_VERSION` to `main` and all 15 stable boards of its `build` matrix
+  build (the same 15 as `STABLE_BOARDS` in `tools/fetch_github_release.py`),
+  its `release` job creates a **draft** release `v<version>` with
+  `docs/RELEASE-<version>.md` as the notes and each board's ZIP plus
+  `SHA256SUMS.txt`. It never replaces an existing release, so a version number
+  is published once. The owner checks the draft, adds any separately built
+  packages and `BUILD-SOURCES.json` (the extra names `stage_release` accepts)
+  and publishes it by hand; until then its download links answer 404. The
+  Guition beta stays a separate workflow artifact.
 - **Say nothing public about it.** Do not add a notice to the README, the docs
   or the website about where the source lives, do not archive or rename the
   repository, and leave existing links alone unless the owner asks.
@@ -65,22 +69,25 @@ $py = "$env:USERPROFILE\.platformio\penv\Scripts\python.exe"
 
 1. Set the new version in `firmware/include/dragon_version.h` (`DRAGON_VERSION`).
    Every board package takes its version from here.
-2. Change every cache token `?v=<old>` in `web/*.js` and `web/index.html` to
-   the new version, so browsers load the new scripts. All of them must match:
+2. Change every cache token `?v=<old>` in `web/*.js` and `web/*.html`
+   (`index.html` and `captures.html`) to the new version, so browsers load the
+   new scripts and stylesheets. All of them must match:
    `git grep -c "?v=<old>" -- web` must find nothing afterwards.
 3. Move the `CHANGELOG.md` entries under a heading for the new version, write
    `docs/RELEASE-<version>.md` (what changed, how it was checked, what is not
    yet confirmed on hardware), and point the "Latest release" link in
    `README.md` and the release-notes link and version line in
    `docs/HOSTING-STATUS.md` at it.
-4. Commit locally. Do not push; the owner pushes to `main`, which also
-   publishes the GitHub release for the new version.
+4. Commit locally. Do not push; the owner pushes to `main`, which builds the
+   draft GitHub release for the new version, and publishes it after checking it.
 
 ### 2. Tests
 
 ```powershell
 node --test tests/*.test.js
 & $py tools/test_flash_budget.py
+& $py tools/test_github_release_import.py   # the release, site and upload tools
+& $py tools/test_web_release_tools.py
 & $py tools/test_core.py --cxx g++          # and the other tools/test_*.py --cxx g++ host tests
 & $py -m pip install pillow ziglang==0.17.1   # once, for the two render checks
 & $py tools/render_node_screen.py
@@ -93,23 +100,37 @@ also calls `cc`, `c++` and `ar` by those names and needs Pillow;
 compilers come from MSYS2 (UCRT64) or WSL. If a check cannot run on this
 machine, say so in the hand-off and run it where it can; do not skip it
 silently. `tools/validate_release.py` (step 4) also refuses a release whose
-`docs/RELEASE-<version>.md` is missing or not linked, or whose script cache
-tokens do not all match the version.
+`docs/RELEASE-<version>.md` is missing or not linked, or whose cache tokens in
+`web/*.html` and `web/*.js` do not all match the version (every `.js` token and
+every version-shaped token, such as `captures.css?v=<version>`; named tokens
+like `style.css?v=valleytech-studio-1` are left alone).
 
 ### 3. Check the board packages
 
-Wait for the GitHub release `v<version>` with all 13 stable board ZIPs and
-its `SHA256SUMS.txt`. The site builder uses that exact tag and verifies each
-ZIP and its split binaries before assembling the site. Local PlatformIO
-packages can be used for build checks. The published ZIPs supply the stable
-firmware staged for Cloudflare.
+Wait until the owner has published the GitHub release `v<version>` with all
+15 stable board ZIPs and its `SHA256SUMS.txt`; a draft is not enough. The site
+builder uses that exact tag and verifies each ZIP and its split binaries
+before assembling the site. Local PlatformIO packages can be used for build
+checks. The published ZIPs supply the stable firmware staged for Cloudflare.
+
+To build again without downloading the published ZIPs once more, pass
+`--release-dir <folder>` to `build_static_site.py` with a copy of the
+published release's assets: its `SHA256SUMS.txt` and
+`dragon-detector-<board>-<version>.zip` for every stable board; separate
+packages it lists may be there too. The builder still downloads the published
+`SHA256SUMS.txt` and refuses a copy whose list differs, so a draft or an
+edited copy cannot be used. Every file in the folder must be listed and match,
+and each ZIP gets the same checks as a download.
 
 The Guition beta is a separate workflow artifact. To update it, prepare its
 package with `& $py tools/build_release.py --board guition_185_beta` or use
 the corresponding workflow artifact. For a stable-only update, carry over
 the live Guition package. The site builder reads beta packages from
 `web/firmware/` by default. Use `--beta-firmware-dir <directory>` to supply
-them from a separate staging directory.
+them from a separate staging directory. It publishes a beta folder as it is,
+so it refuses any file in it that is neither listed in its `SHA256SUMS.txt`
+nor the same as in the package ZIP that list names (for the P4 Knob, also
+the pinned manifests below).
 
 ### 4. Build and check the site
 
@@ -125,13 +146,19 @@ Tuya T5-E1 beta. They are not built here, but they must stay in every upload,
 because the flasher's board list links to them.
 
 The Waveshare P4 Knob (`waveshare_p4_knob`) is not built here either. Its
-published 0.14.8 package is carried over unchanged until its source is added:
+published package (`VERSION` and the pinned `SHA256SUMS.txt` hash in the
+script, 0.14.8) is carried over unchanged until its source is added:
 run `& $py tools/fetch_p4_knob_carryover.py` before `build_static_site.py`. It
-copies `web/firmware/waveshare_p4_knob/` from the live site and checks every
-file against the pinned `SHA256SUMS.txt`. Its board code (`p4-install.js` and
-the P4 parts of the other scripts and `index.html`), `guides/WAVESHARE-P4-KNOB.html`
-and `resources/p4-knob-sd-starter-0.14.8.zip` are committed. When comparing
-with the live site, the P4 package must be byte for byte unchanged.
+copies `web/firmware/waveshare_p4_knob/` from the live site, checks every image
+against the pinned `SHA256SUMS.txt` and each manifest against its own pinned
+SHA-256 (`MANIFESTS`, the same bytes as
+`tests/fixtures/waveshare-p4-knob-0.14.8-*.json`), and refuses any other file
+in the folder. If the live P4 package is no longer the pinned one, it stops;
+changing the pins is the owner's decision. Its board code (`p4-install.js` and the P4
+parts of the other scripts and `index.html`) and
+`resources/p4-knob-sd-starter-0.14.8.zip` are committed; its guide page is
+generated from `docs/WAVESHARE-P4-KNOB-175.md`. When comparing with the live
+site, the P4 package must be byte for byte unchanged.
 
 Before uploading, compare `.build/site` with the live site: every file the
 release did not mean to change must be byte for byte the same, apart from
@@ -145,10 +172,28 @@ Then record the checked site and the live site's current state for the upload:
 & $py tools/deploy_web_flasher.py prepare      # writes .build/deploy-plan.json
 ```
 
+`prepare` stops if the new `board-profiles.js` no longer offers a board that
+the live one offers. Bring the board back; only if the owner withdraws it on
+purpose, prepare again with `--drop-board <board>` for each such board. For a
+same-version update it compares every file with the live site. `_headers` and
+`_redirects` are Pages settings, not served files, so their rules are checked
+on the live responses instead (and read back after the upload). A removed rule
+or file does not show there, so it also compares the site with
+`.build/deploy-confirmed.json`, which the upload writes when its read-back
+succeeds; without that record it plans the upload.
+
 Rebuilding `.build/site` after this means running `prepare` again; the upload
 refuses a site that is not the prepared one.
 
 ### 5. Upload (owner only)
+
+Before uploading, the owner can try the prepared site on a board:
+`Try the new flasher on this PC.cmd` (repository root) runs
+`tools/preview_web_flasher.py`, which says whether `.build/site` is exactly
+the prepared site, serves it at `http://localhost:8765/` on that PC only and
+opens it with the P4 Knob selected (`--board` picks another). Chrome and Edge
+allow USB serial on localhost, so installs work as on the live site; the
+install and visit counters stay off there.
 
 The agent saves `Upload Dragon Detector flasher.cmd` in the repository root
 with exactly these two lines, and the owner double-clicks it:

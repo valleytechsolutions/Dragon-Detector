@@ -32,6 +32,7 @@ jobs:
       - run: node --test tests/*.test.js
       - run: python tools/test_waveshare216_release.py
       - run: python tools/test_github_release_import.py
+      - run: python tools/test_web_release_tools.py
       - run: python tools/test_flash_budget.py
       - run: python tools/test_amoled175.py --cxx g++
       - run: python tools/test_amoled175c_controls.py --cxx g++
@@ -57,6 +58,7 @@ jobs:
       - run: python tools/test_sd_ui_gates.py --cxx g++
       - run: python tools/test_core.py --cxx g++
       - run: python tools/test_core.py --cxx g++ --sanitize
+      - run: python tools/test_node_radio.py --cxx g++
       - run: python tools/test_recon_lifecycle.py --cxx g++
       - run: python tools/test_ble_rate_history.py --cxx g++
       - run: python tools/test_ble_scan_policy.py --cxx g++
@@ -72,12 +74,16 @@ jobs:
       - run: python tools/test_alert_policy.py
       - run: python tools/test_theme_assets.py --cxx g++
       - run: python tools/test_theme_retirement.py --cxx g++
+      - run: python tools/test_watch_faces.py --cxx g++
       - run: python tools/test_vlad_art.py
       - run: python tools/test_audio_levels.py --cxx g++
       - run: python tools/test_sd_resources.py
       - run: python tools/test_sd_resource_loader.py
       - run: python tools/test_wav.py --cxx g++
+      - run: python tools/test_ui_notices.py --cxx g++
       - run: python tools/test_watcher_input_lifecycle.py --cxx g++
+      - run: python tools/test_watcher_power.py --cxx g++
+      - run: python tools/test_crowpanel_display.py --cxx g++
       - run: python tools/test_watcher_touch.py --cc gcc
       - run: python tools/test_watcher_rotary_ui.py
       - run: python tools/test_waveshare185b_flush.py --cxx g++

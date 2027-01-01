@@ -19,9 +19,15 @@ for md in [ROOT/'README.md',ROOT/'CREDITS.md',*ROOT.glob('docs/*.md')]:
 assert (ROOT/f'docs/RELEASE-{VERSION}.md').is_file(),f'Missing release notes docs/RELEASE-{VERSION}.md'
 for page in ('README.md','docs/HOSTING-STATUS.md'):
     assert f'RELEASE-{VERSION}.md' in (ROOT/page).read_text(encoding='utf-8'),f'{page} does not link docs/RELEASE-{VERSION}.md'
-for page in [ROOT/'web/index.html',*sorted(ROOT.glob('web/*.js'))]:
-    for token in re.findall(r'\.js\?v=([^"\'&#\s)]+)',page.read_text(encoding='utf-8')):
-        assert token==VERSION,f'web/{page.name}: script cache token ?v={token}, expected ?v={VERSION}'
+# Every page (captures.html too) and script: each .js token, and each version-shaped token on any
+# other file such as a .css, is this version. Named tokens like style.css?v=valleytech-studio-1 stay.
+for page in [*sorted(ROOT.glob('web/*.html')),*sorted(ROOT.glob('web/*.js'))]:
+    for name,token in re.findall(r'([\w.-]+)\?v=([^"\'&#\s)]+)',page.read_text(encoding='utf-8')):
+        if name.endswith('.js') or re.fullmatch(r'\d+\.\d+\.\d+.*',token):
+            assert token==VERSION,f'web/{page.name}: {name} cache token ?v={token}, expected ?v={VERSION}'
+# The flasher serves its own stable packages while the official release catalog is not newer.
+site_packages=re.search(r"export const sitePackageVersion='([^']+)'",(ROOT/'web/release-source.js').read_text(encoding='utf-8'))
+assert site_packages and site_packages.group(1)==VERSION,f'web/release-source.js sitePackageVersion must be {VERSION}'
 boards=list(STABLE_BOARDS)
 # The separately requested beta is not part of the default stable build set.
 if (firmware/'guition_185_beta').exists():boards.append('guition_185_beta')

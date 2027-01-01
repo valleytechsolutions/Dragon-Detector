@@ -24,6 +24,7 @@ wdgwarsApiKey=
 
 - `homeSsid` / `homePsk`: Wi-Fi used for uploads. A blank password is for an open
   network. Supported names are 1–32 printable ASCII bytes; passwords are 8–63.
+  Both are used exactly as written after `=`, including any spaces.
 - `uploadNetworkProfile`: optionally choose a previously saved network slot
   **0–7**, which takes precedence over the two fields above.
 - `wigleBasicToken`: copy **Encoded for Use** from your [WiGLE API account](https://wigle.net/account).
@@ -48,7 +49,8 @@ is enabled and HTTP redirects are disabled.
 skipped. Captures remain on SD regardless of upload result. **CANCEL UPLOAD**
 stops between bounded network operations; a TLS operation may take up to its
 eight-second timeout before cancellation finishes. A Wi-Fi join has a 25-second
-deadline. The normal radio state resumes after the operation.
+deadline. The batch then runs until it finishes, is cancelled or loses Wi-Fi.
+The normal radio state resumes after the operation.
 
 | Display result | Meaning |
 |---|---|
@@ -59,15 +61,18 @@ deadline. The normal radio state resumes after the operation.
 
 **CHECK JOBS** asks WDGoWars about previously saved job IDs. A queued file is
 never reposted just because its import is unfinished. Authentication rejection
-(401/403) or rate limiting (429) stops the batch. Correct configuration or wait
-before trying again.
+(401/403), rate limiting (429) or a connection failure stops the batch. Correct
+the configuration, Internet access or clock, or wait, before trying again.
 
 Each destination has its own receipt under `/dragon/wardrive-uploads`. Receipts
 include file size, CRC, state and any job ID. Receipt writes use staging and a
 recoverable previous file. A receipt is marked uncertain **before** starting a
 POST, so power loss or a lost reply cannot trigger an automatic duplicate POST.
-Corrupted receipts are also treated as uncertain. Do not delete receipts to
-force a retry unless you have checked the destination's upload history.
+If the connection fails or the upload is cancelled before the whole file is sent,
+the file is marked failed instead and the next upload sends it again; a file
+that was already uncertain stays uncertain. Corrupted receipts are also treated
+as uncertain. Do not delete receipts to force a retry unless you have checked
+the destination's upload history.
 
 **RETRY UNCLEAR** requires confirmation and a destination selection. Use it only
 after checking that the earlier file did not arrive: the server can receive a

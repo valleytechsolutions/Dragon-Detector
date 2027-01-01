@@ -23,5 +23,5 @@ static void watchContainment(lv_draw_ctx_t* ctx,const dragon::Calendar& d,bool v
   int gap=2+int(5*sinf((watchFrameAt%1000)*.00314159f));
   for(int side:{-1,1}){int x=180+side*(gap+27);watchLine(ctx,x,303,x-side*47,303,0x71757a,5);for(int i=0;i<5;++i)watchLine(ctx,x-side*i*9,301,x-side*(i*9+4),305,i%2?0xff4b48:0xd9dbdd,2);}
  }
- for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?p.accent:p.muted);
+ watchDots(ctx,p.accent,p.muted);
 }

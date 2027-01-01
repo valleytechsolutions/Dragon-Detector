@@ -188,3 +188,44 @@ assert 'sdMutex' in recorder and 'cardLock(' in recorder
 ui = (root / 'firmware/src/voice_ui.inc').read_text(encoding='utf-8')
 assert ui.index('#if BOARD_HAS_MIC') < ui.index('static ') and ui.rstrip().endswith('#endif')
 print('PASS recorder wiring')
+
+# Playback refuses what nothing could play: with no speaker task (a failed codec)
+# the ring would never drain, and the player would sit at 0:00 with the file open.
+def recorder_line(start):
+    at = recorder.index(start)
+    return recorder[at:recorder.index('\n', at)] + '\n'
+play = recorder[recorder.index('bool voicePlay('):recorder.index('void voicePause(')]
+cpp = work / 'voice_play.cpp'
+cpp.write_text(r'''
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+inline size_t testStrlcpy(char* out,const char* in,size_t size){size_t n=strlen(in);if(size){memcpy(out,in,std::min(n,size-1));out[std::min(n,size-1)]=0;}return n;}
+#define strlcpy testStrlcpy
+#define portENTER_CRITICAL(lock)
+#define portEXIT_CRITICAL(lock)
+enum class VoicePlay:uint8_t {Idle,Playing,Paused,Error};
+struct VoiceStatus {VoicePlay play=VoicePlay::Idle;uint32_t playMs=7,playTotalMs=9;char playFile[128]{},playWhy[96]{};};
+enum Op:uint8_t {OpRefresh,OpDelete,OpRecStart,OpRecStop,OpPlay,OpPlayStop};
+struct Command {Op op=OpRefresh;char path[128]{};};
+int lock=0;VoiceStatus status;bool recActive=false,sdReady=true,speaker=true,memory=true;uint8_t volume=0;unsigned sent=0,stops=0;
+bool audioReady(){return speaker;}bool ready(){return memory;}uint8_t audioVolumePercent(){return 70;}void audioStop(){++stops;}
+bool send(const Command& c){assert(c.op==OpPlay&&!strcmp(c.path,"/music/a.wav"));++sent;return true;}
+''' + recorder_line('template<size_t N> void textCopy(') + recorder_line('void setPlay(') + play + r'''
+int main(){
+ char why[96]="";
+ assert(voicePlay("/music/a.wav",why,sizeof(why))&&sent==1&&stops==1&&volume==70&&status.play==VoicePlay::Playing);
+ status={};speaker=false;
+ assert(!voicePlay("/music/a.wav",why,sizeof(why))&&!strcmp(why,"Speaker unavailable"));
+ assert(sent==1&&stops==1&&status.play==VoicePlay::Error&&!strcmp(status.playWhy,"Speaker unavailable")&&!strcmp(status.playFile,"/music/a.wav")&&!status.playMs);
+ sdReady=false;assert(!voicePlay("/music/a.wav",why,sizeof(why))&&!strcmp(why,"Insert a card")&&sent==1);
+ sdReady=speaker=true;memory=false;assert(!voicePlay("/music/a.wav",why,sizeof(why))&&!strcmp(why,"Not enough memory for the player")&&sent==1);
+ memory=true;assert(voicePlay("/music/a.wav",why,sizeof(why))&&sent==2&&status.play==VoicePlay::Playing);
+ puts("PASS voicePlay: a failed speaker is refused with a reason, before any file is opened");
+}
+''', encoding='utf-8')
+exe = work / ('voice_play.exe' if sys.platform == 'win32' else 'voice_play')
+subprocess.run(compiler + ['-std=c++17', '-O1', '-UNDEBUG', str(cpp), '-o', str(exe)], check=True)
+subprocess.run([str(exe)], check=True)

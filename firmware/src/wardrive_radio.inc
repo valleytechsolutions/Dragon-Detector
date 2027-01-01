@@ -23,6 +23,9 @@ const char* driveAuth(wifi_auth_mode_t auth){
     case WIFI_AUTH_WPA2_ENTERPRISE:return "[WPA2-EAP][ESS]";
     case WIFI_AUTH_WPA3_PSK:return "[WPA3-SAE][ESS]";
     case WIFI_AUTH_WPA2_WPA3_PSK:return "[WPA2-PSK][WPA3-SAE][ESS]";
+    // Same labels as the passive formatter; it marks undecoded RSN suites [RSN].
+    case WIFI_AUTH_OWE:return "[OWE][ESS]";case WIFI_AUTH_WPA3_ENT_192:return "[RSN][ESS]";
+    case WIFI_AUTH_WAPI_PSK:return "[WAPI-PSK][ESS]";
     default:return "[UNKNOWN][ESS]";
   }
 }

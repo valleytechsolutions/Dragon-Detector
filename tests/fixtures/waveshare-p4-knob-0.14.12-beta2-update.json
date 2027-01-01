@@ -1,0 +1,20 @@
+{
+  "name": "Dragon Detector \u2014 Waveshare ESP32-P4-Knob-Touch-AMOLED-1.75 (update)",
+  "version": "0.14.12",
+  "new_install_prompt_erase": false,
+  "new_install_improv_wait_time": 0,
+  "builds": [
+    {
+      "chipFamily": "ESP32-P4",
+      "parts": [
+        {
+          "path": "firmware.bin",
+          "offset": 65536
+        }
+      ]
+    }
+  ],
+  "release_channel": "beta",
+  "beta_iteration": 2,
+  "application_sha256": "a236b79f82e38800809738c8f2a0342c128773089403d4ef0ed1be46fd7fe66b"
+}

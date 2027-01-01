@@ -12,7 +12,7 @@ test('0.10 contracts enable supported hardware and keep unknown protocols closed
 });
 function fake(lines){let cb,removed=false;return {get removed(){return removed;},onLine(fn){cb=fn;return()=>removed=true;},async write(c){assert.equal(c,'recon get wifi-0123abcd.pcap');for(const line of lines)cb(line);}};}
 test('Capture USB checks offsets, lengths and CRC; ignores health output',async()=>{const data=Uint8Array.from({length:2000},(_,i)=>i%256),lines=[`RECON_FILE ${data.length}`,'HEALTH unrelated'];for(let i=0;i<data.length;i+=128)lines.push(`RECON_DATA ${i} ${Buffer.from(data.slice(i,i+128)).toString('hex')}`);lines.push(`RECON_END ${data.length} ${crc32(data).toString(16).padStart(8,'0')}`);const link=fake(lines);assert.deepEqual(await exportCapture(link,'wifi-0123abcd.pcap'),data);assert.ok(link.removed);});
-test('Capture export rejects corruption, gaps, huge files, disconnect and write failure',async()=>{for(const lines of [[null],['RECON_FILE 67108865'],['RECON_FILE 1','RECON_DATA 1 00'],['RECON_FILE 1','RECON_DATA 0 0001'],['RECON_FILE 1','RECON_DATA 0 00','RECON_END 1 00000000'],['RECON_ERROR unavailable']]){const link=fake(lines);await assert.rejects(exportCapture(link,'wifi-0123abcd.pcap'));assert.ok(link.removed);}let removed=false;await assert.rejects(exportCapture({onLine(){return()=>removed=true;},async write(){throw Error('write failed');}},'wifi-0123abcd.pcap'),/write failed/);assert.ok(removed);});
+test('Capture export rejects corruption, gaps, huge files, disconnect and write failure',async()=>{for(const lines of [[null],['RECON_FILE 67108865'],['RECON_FILE 1','RECON_DATA 1 00'],['RECON_FILE 1','RECON_DATA 0 0001'],['RECON_FILE 1','RECON_DATA 0 00','RECON_END 1 00000000'],['RECON_ERROR unavailable']]){const link=fake(lines);await assert.rejects(exportCapture(link,'wifi-0123abcd.pcap',undefined,{idleMs:20}));assert.ok(link.removed);}let removed=false;await assert.rejects(exportCapture({onLine(){return()=>removed=true;},async write(){throw Error('write failed');}},'wifi-0123abcd.pcap'),/write failed/);assert.ok(removed);});
 test('Only bounded generated capture filenames can be downloaded or removed',()=>{assert.equal(captureName('ble-0123abcd.csv'),'ble-0123abcd.csv');for(const name of ['../profiles/a.ddg','/captures/a.pcap','wifi-test.pcap','wifi-0123abcd.pcap\nmode set 0','ble-0123abcd.csv.part'])assert.throws(()=>captureName(name));});
 test('SD segment and WiGLE names are accepted; partial/path-injected names are rejected',()=>{
  for(const name of ['wifi-0123abcd-0000.pcap','ble-0123abcd-0123.csv','wigle-0123abcd-0000.csv'])assert.equal(captureName(name),name);
@@ -28,6 +28,32 @@ test('SD downloads exceed the old 2 MiB limit and still verify every chunk and C
  assert.deepEqual(await exportCapture(link,'wifi-0123abcd-0000.pcap'),data);assert.ok(closed);
  const busy=fake(['WARDRIVE_BUSY stop wardriving first']);
  await assert.rejects(exportCapture(busy,'wifi-0123abcd.pcap'),/WARDRIVE_BUSY/);assert.ok(busy.removed);
+});
+
+// R5: a 32 MiB Watcher segment takes about 100 minutes at 115200 baud, so only silence ends a download.
+// The board cannot be cancelled mid-file, so a failed download keeps listening until its stream ends.
+test('capture downloads give up only after silence and never while the board is still sending',async()=>{
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms)),data=Uint8Array.from({length:1280},(_,i)=>(i*7)%256),hex=at=>Buffer.from(data.subarray(at,at+128)).toString('hex');
+ const end=`RECON_END ${data.length} ${crc32(data).toString(16).padStart(8,'0')}`;
+ const stream=(script)=>{let cb,removed=false;return {get removed(){return removed;},emit:line=>cb(line),onLine(fn){cb=fn;return()=>removed=true;},async write(){void script(line=>cb(line));}};};
+ // Ten chunks 25 ms apart: 250 ms in all, five times the 50 ms inactivity limit.
+ const slow=stream(async emit=>{emit(`RECON_FILE ${data.length}`);for(let at=0;at<data.length;at+=128){await sleep(25);emit(`RECON_DATA ${at} ${hex(at)}`);}await sleep(25);emit(end);});
+ const progress=[];const started=Date.now();
+ assert.deepEqual(await exportCapture(slow,'wifi-0123abcd-0000.pcap',p=>progress.push(p),{idleMs:50}),data);
+ assert.ok(Date.now()-started>=200);assert.equal(progress.at(-1),100);assert.ok(slow.removed);
+ // A board that goes quiet mid-file is given up on, and the listener is released.
+ const stalled=stream(async emit=>{emit(`RECON_FILE ${data.length}`);emit(`RECON_DATA 0 ${hex(0)}`);});
+ await assert.rejects(exportCapture(stalled,'wifi-0123abcd-0000.pcap',undefined,{idleMs:30}),/stopped sending the file: nothing arrived/);assert.ok(stalled.removed);
+ // A bad chunk is reported only once the board has finished sending; the rest of its stream must not reach the next command.
+ let settled=false;const waits=[];
+ const broken=stream(async emit=>{emit(`RECON_FILE ${data.length}`);emit(`RECON_DATA 0 ${hex(0)}`);emit(`RECON_DATA 256 ${hex(256)}`);for(let at=384;at<data.length;at+=128){await sleep(10);emit(`RECON_DATA ${at} ${hex(at)}`);}});
+ const failed=exportCapture(broken,'wifi-0123abcd-0000.pcap',undefined,{idleMs:40,onWait:error=>waits.push(error.message)}).finally(()=>settled=true);
+ await sleep(60);assert.equal(settled,false);assert.equal(broken.removed,false);
+ // The page is told once, at the bad chunk, so it can say the download failed while the board finishes sending.
+ assert.deepEqual(waits,['Capture chunk is missing or malformed.']);
+ broken.emit(end);await assert.rejects(failed,/Capture chunk is missing or malformed/);assert.ok(broken.removed);
+ // Errors before the board starts a file still end the download at once.
+ for(const reply of ['RECON_ERROR cannot export',null]){const quick=stream(async emit=>emit(reply));await assert.rejects(exportCapture(quick,'wifi-0123abcd.pcap',undefined,{idleMs:60000}));assert.ok(quick.removed);}
 });
 
 import {normalizeHex,probeRows,probeCsv} from '../web/recon-analysis.js';

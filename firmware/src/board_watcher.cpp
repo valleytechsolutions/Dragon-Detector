@@ -182,7 +182,13 @@ void touchTask(void*){
 void readTouch(lv_indev_drv_t*,lv_indev_data_t* data){
  InputEdge point;
  portENTER_CRITICAL(&encoderMux);point=physicalTouch;bool cancel=touchCancelPending;touchCancelPending=false;portEXIT_CRITICAL(&encoderMux);
- if(cancel){if(touchInput)lv_indev_reset(touchInput,nullptr);uiTouch(false,lastX,lastY);rotaryUiTouch(false);}
+ // A cancelled gesture ends with PRESS_LOST, so the pressed control drops its
+ // pressed style and selection without a click. Edges queued after the
+ // cancel follow at once, in the next read.
+ if(cancel){
+  if(touchInput)lv_indev_wait_release(touchInput);uiTouch(false,lastX,lastY);rotaryUiTouch(false);
+  data->point.x=lastX;data->point.y=lastY;data->state=LV_INDEV_STATE_REL;data->continue_reading=uxQueueMessagesWaiting(touchQueue)>0;return;
+ }
  InputEdge queued;while(xQueueReceive(touchQueue,&queued,0)==pdTRUE){if(uint32_t(millis()-queued.at)<=500){point=queued;break;}}
  if(injected){point={injectedPress,uint16_t(injectedX),uint16_t(injectedY),millis()};if(!injectedPress)injected=false;}
  rotaryUiTouch(point.down);
@@ -231,15 +237,17 @@ bool watcherPowerOff(){
 bool watcherSleep(unsigned seconds){
  if(reconRecording()||reconStorageBusy()||wardriveBusy()||nodeBusy())return false;
  extern bool watcherCloseStorage();
+ // Closing storage turns SD event logging off; a refused sleep turns it back on.
+ bool wasLogging=loggingEnabled;
  if(!watcherCloseStorage())return false;
  audioStop();
  // Stop the polling task outside its shared I2C transaction, then retain SYS.
- if(xSemaphoreTake(busMutex,pdMS_TO_TICKS(100))!=pdTRUE)return false;
+ if(xSemaphoreTake(busMutex,pdMS_TO_TICKS(100))!=pdTRUE){loggingEnabled=wasLogging;return false;}
  if(inputTaskHandle)vTaskSuspend(inputTaskHandle);
  xSemaphoreGive(busMutex);
  if(touchTaskHandle)vTaskSuspend(touchTaskHandle);
  constexpr uint16_t peripheralPower=(1u<<8)|(1u<<9)|(1u<<11)|(1u<<12)|(1u<<14)|(1u<<15);
- if(!writeWord(2,outputs&~peripheralPower)){if(inputTaskHandle)vTaskResume(inputTaskHandle);if(touchTaskHandle)vTaskResume(touchTaskHandle);return false;}
+ if(!writeWord(2,outputs&~peripheralPower)){if(inputTaskHandle)vTaskResume(inputTaskHandle);if(touchTaskHandle)vTaskResume(touchTaskHandle);loggingEnabled=wasLogging;return false;}
  ledcWrite(8,0);sampleInputs();
  esp_sleep_enable_ext0_wakeup(GPIO_NUM_2,0);rtc_gpio_pullup_en(GPIO_NUM_2);rtc_gpio_pulldown_dis(GPIO_NUM_2);
  if(seconds)esp_sleep_enable_timer_wakeup(uint64_t(seconds)*1000000);

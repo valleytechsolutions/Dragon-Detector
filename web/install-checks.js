@@ -1,4 +1,4 @@
-import {validateManifest} from './board-profiles.js?v=0.14.17';
+import {validateManifest} from './board-profiles.js?v=0.14.18';
 
 // Check availability before asking for USB access. The installer downloads the
 // binaries itself before erasing; these HEAD requests do not verify their hash.
@@ -49,7 +49,7 @@ export function usbErrorText(error){
     case 'NotFoundError': return 'No USB port selected. Nothing was installed. If the list is empty, check the data cable, ESP32 drivers and BOOT/RESET instructions below.';
     case 'SecurityError': case 'NotAllowedError': return 'USB access was blocked. Open the direct flasher in a desktop browser, allow serial access, and try again.';
     case 'NetworkError': case 'InvalidStateError': return 'Could not open the USB port. Close other flashers, Badge Studio and serial monitors, reconnect the board, then select its port again.';
-    default: return `Unable to start the installer: ${error?.message||'USB connection failed'}. Check the connection help below.`;
+    default: return `Unable to start the installer: ${String(error?.message||'USB connection failed').replace(/[.\s]+$/,'')}. Check the connection help below.`;
   }
 }
 

@@ -137,7 +137,7 @@ void audioLoop(){
 #if BOARD_HAS_MIC
  // While a file plays, alerts wait in the queue (10 s) and hunt pulses pause.
  // While recording, the speaker stays silent and nothing queues.
- if(voiceBusy()){if(voiceRecording())queue.clear();hadSignal=false;lastTarget=-1;if(playing){playing=preview=false;toneOutput(0,0,0);}return;}
+ if(voiceBusy()){if(voiceRecording())queue.clear();hadSignal=false;lastTarget=-1;if(playing){playing=preview=false;status.mode=AudioMode::Idle;toneOutput(0,0,0);}return;}
 #endif
  uint32_t now=millis();bool enabled=ready&&alertSound&&!detector.quiet&&radioEnabled&&status.volume;
  if(!enabled){queue.clear();hadSignal=false;lastTarget=-1;if(!preview)audioStop();}

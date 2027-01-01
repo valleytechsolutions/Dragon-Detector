@@ -84,7 +84,7 @@ static lv_obj_t* text(const char* value,int y,int width,const lv_font_t* font,ui
 #include "lite_node.inc"
 #ifdef BOARD_M5DIAL
 #include "lite_button.h"
-static void dialButton(dragon::LitePress);
+static void dialButton(dragon::LitePress,uint64_t at=0);
 static void dialSignalUpdate();
 static void refreshLiteTheme();
 static void dialPageChanged();

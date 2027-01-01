@@ -6,6 +6,8 @@ import worker,{InstallCounter} from '../services/install-counter/worker.js';
 import {createInstallCounter,isProductionOrigin} from '../web/install-counter.js';
 
 const origin='https://valleytechsolutions.github.io';
+// The daily limits stated in docs/INSTALL-COUNTER.md.
+const SENDER_DAILY_LIMIT=10,TOTAL_DAILY_LIMIT=1000;
 function fixture(previous){
   const db=new DatabaseSync(':memory:');
   if(previous){
@@ -13,11 +15,14 @@ function fixture(previous){
     db.prepare('INSERT INTO installs (id,count) VALUES (1,?)').run(previous.count);
     db.prepare('INSERT INTO install_events (id,created_at) VALUES (?,?)').run(previous.id,Date.now());
   }
-  const ctx={storage:{sql:{exec(query,...args){const rows=db.prepare(query).all(...args);return {one:()=>rows[0]};}}}};
+  // Like Cloudflare's SqlStorageCursor: one() and toArray().
+  const ctx={storage:{sql:{exec(query,...args){const rows=db.prepare(query).all(...args);return {one:()=>rows[0],toArray:()=>rows};}}}};
   let counter=new InstallCounter(ctx);
   return {db,env:{INSTALLS:{idFromName:x=>x,get:()=>counter}},restart(){counter=new InstallCounter(ctx);}};
 }
-const req=(method='GET',id=randomUUID(),site=origin,path='/installs')=>new Request('https://counter'+path,{method,headers:{Origin:site,'Content-Type':'application/json'},...(method==='POST'?{body:JSON.stringify({id})}:{})});
+// Each request comes from its own IPv6 /64 unless a test names the sender's address.
+let senders=0;
+const req=(method='GET',id=randomUUID(),site=origin,path='/installs',ip=`2001:db8:${(++senders).toString(16)}::1`,extra={})=>new Request('https://counter'+path,{method,headers:{Origin:site,'Content-Type':'application/json','CF-Connecting-IP':ip,...extra},...(method==='POST'?{body:JSON.stringify({id})}:{})});
 const count=async(f,path='/installs')=>(await (await worker.fetch(req('GET',undefined,origin,path),f.env)).json()).count;
 test('requested 2156 baseline persists independently of historical visit storage',async()=>{
   const f=fixture();try{
@@ -93,4 +98,47 @@ test('slow GET cannot replace a newer success count; counter outages never escap
   for(const fetcher of [async()=>{throw new Error('offline')},async()=>Response.json({count:-1}),async()=>Response.json({count:'9000'}),async()=>new Response('',{status:503})]){
     const element={textContent:'',closest:()=>null};const c=createInstallCounter(element,{production:true,fetcher});await c.refresh();await c.recordInstall();assert.equal(element.textContent,'—');
   }
+});
+test('pruning expired retry IDs uses the created_at index instead of scanning the table',async()=>{
+  const f=fixture({count:3,id:randomUUID()});try{
+    await worker.fetch(req('POST'),f.env);
+    const plan=f.db.prepare('EXPLAIN QUERY PLAN DELETE FROM install_events WHERE created_at < ?').all(0).map(row=>row.detail).join(' ');
+    assert.match(plan,/USING (COVERING )?INDEX install_events_created/);assert.doesNotMatch(plan,/^SCAN install_events$/);
+  }finally{f.db.close();}
+});
+test('one sender adds at most the daily limit; forged sender headers and IPv6 address rotation do not help',async()=>{
+  const f=fixture();try{
+    const post=(ip,extra)=>worker.fetch(req('POST',randomUUID(),origin,'/installs',ip,extra),f.env).then(r=>r.status);
+    const statuses=[];
+    for(let i=0;i<SENDER_DAILY_LIMIT+3;i++)statuses.push(await post('203.0.113.9',{'X-Install-Sender':'spoof-'+i}));
+    assert.deepEqual(statuses,[...Array(SENDER_DAILY_LIMIT).fill(200),429,429,429]);
+    // Every address of one IPv6 /64 is one sender, however it is written; the next /64 is another.
+    const block=Array.from({length:SENDER_DAILY_LIMIT},(_,i)=>i%2?`2001:DB8:0:7::${(i+1).toString(16)}`:`2001:db8:0:7:${i+1}:ffff:1:2`);
+    for(const ip of block)assert.equal(await post(ip),200);
+    assert.equal(await post('2001:db8::7:abcd:0:0:1'),429);assert.equal(await post('2001:db8:0:8::1'),200);
+    assert.equal(await post('198.51.100.9'),200);
+    assert.equal(await count(f),2156+2*SENDER_DAILY_LIMIT+2);
+  }finally{f.db.close();}
+});
+test('a counted retry is still answered at the limit, and the daily total is capped for all senders',async()=>{
+  const f=fixture();try{
+    const ids=Array.from({length:SENDER_DAILY_LIMIT},randomUUID);
+    for(const id of ids)await worker.fetch(req('POST',id,origin,'/installs','198.51.100.4'),f.env);
+    const retry=await worker.fetch(req('POST',ids[0],origin,'/installs','198.51.100.4'),f.env);
+    assert.equal(retry.status,200);assert.equal((await retry.json()).count,2156+SENDER_DAILY_LIMIT);
+    f.db.prepare("UPDATE install_limits SET count=? WHERE sender='*'").run(TOTAL_DAILY_LIMIT);
+    const late=await worker.fetch(req('POST'),f.env);assert.equal(late.status,429);assert.equal(await count(f),2156+SENDER_DAILY_LIMIT);
+  }finally{f.db.close();}
+});
+test('limits keep only a salted hash for the current day, never the address',async()=>{
+  const f=fixture();try{
+    await worker.fetch(req('POST',randomUUID(),origin,'/installs','192.0.2.55'),f.env);
+    const rows=f.db.prepare('SELECT day,sender FROM install_limits').all();
+    assert.equal(rows.length,2);assert.ok(rows.every(row=>row.sender==='*'||/^[0-9a-f]{32}$/.test(row.sender)));
+    assert.doesNotMatch(JSON.stringify([rows,f.db.prepare('SELECT * FROM install_salt').all(),f.db.prepare('SELECT * FROM install_events').all()]),/192\.0\.2\.55/);
+    f.db.prepare('UPDATE install_limits SET day=day-1').run();f.db.prepare('UPDATE install_salt SET day=day-1').run();
+    await worker.fetch(req('POST'),f.env);
+    const today=Math.floor(Date.now()/86400000);
+    assert.ok(f.db.prepare('SELECT day FROM install_limits UNION ALL SELECT day FROM install_salt').all().every(row=>row.day===today));
+  }finally{f.db.close();}
 });

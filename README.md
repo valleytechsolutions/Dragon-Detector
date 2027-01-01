@@ -20,7 +20,7 @@ forwards installation links to this release flasher and keeps editor and guide
 links working. P4 and separate beta installers remain on the
 [companion site](https://valleytech-dragon-detector.pages.dev/#install). [Hosting details](docs/HOSTING-STATUS.md).
 
-[**Install firmware**](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/) · [Latest release](docs/RELEASE-0.14.17.md) · [User guides](docs/GUI.md) · [Clock setup](docs/CLOCK-SETUP.md)
+[**Install firmware**](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/) · [Latest release](docs/RELEASE-0.14.18.md) · [User guides](docs/GUI.md) · [Clock setup](docs/CLOCK-SETUP.md)
 
 **0.14.13 · Waveshare AMOLED 2.06:** Native rectangular radar and full-screen clocks retain themed sweeps, artwork and hands. Menus, timers and node screens adapt to portrait and landscape. The full application retains the existing Wi-Fi, Bluetooth, node and USB HID features. [Release notes](docs/RELEASE-0.14.13.md).
 
@@ -94,7 +94,7 @@ Some store links are affiliate links. Purchases through them may earn Valleytech
 |---|---|---|---|
 | **Waveshare ESP32-S3-Touch-LCD-1.85B** | 360 × 360 LCD | Touch, BOOT/PWR, RTC, speaker, microSD; optional external UART GPS, off by default · [setup](docs/WAVESHARE-LCD-185B.md) | [Waveshare](https://www.waveshare.com/esp32-s3-touch-lcd-1.85b.htm?&aff_id=122099) |
 | **Waveshare ESP32-S3-Touch-AMOLED-1.75C** | 466 × 466 AMOLED | Touch, BOOT/PWR, 32 MB flash; choose the **C** model | [Waveshare](https://www.waveshare.com/esp32-s3-touch-amoled-1.75c.htm?&aff_id=122099) |
-| **Waveshare ESP32-P4 Knob AMOLED 1.75X · Beta** | 466 × 466 AMOLED | Rotary launcher, touch, 32 MB flash, microSD, audio, Biscuit/JCMK node modes | [Board guide](docs/WAVESHARE-P4-KNOB-175.md) · [P4 flasher](https://valleytechsolutions.github.io/Dragon-Detector-Flasher/?board=waveshare_p4_knob) |
+| **Waveshare ESP32-P4 Knob AMOLED 1.75X · Beta** | 466 × 466 AMOLED | Rotary launcher, touch, 32 MB flash, microSD, audio, Biscuit/JCMK node modes | [Board guide](docs/WAVESHARE-P4-KNOB-175.md) · [P4 installer](https://valleytech-dragon-detector.pages.dev/?board=waveshare_p4_knob#install) |
 | **Waveshare ESP32-S3-Touch-AMOLED-1.43C** | 466 × 466 AMOLED | Touch, BOOT navigation, speaker connector, battery estimate, 8 MB flash; choose the **C** model · [setup](docs/WAVESHARE-AMOLED-143C.md) | [Waveshare](https://www.waveshare.com/esp32-s3-touch-amoled-1.43c.htm?&aff_id=122099) |
 | **Waveshare ESP32-S3-Touch-AMOLED-1.75 · SD beta** | 466 × 466 AMOLED | Touch, BOOT/PWR, RTC, microSD, 16 MB flash; select **Standard version** | [Waveshare](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm?&aff_id=122099) |
 | **Waveshare ESP32-S3-Touch-AMOLED-1.75-G · GPS beta** | 466 × 466 AMOLED | RTC, microSD, onboard LC76G GPS; select **GPS version** | [Waveshare · choose GPS](https://www.waveshare.com/esp32-s3-touch-amoled-1.75.htm?&aff_id=122099) |

@@ -7,13 +7,15 @@ import {uploadBadge,BADGE_CHUNK_SIZE} from '../web/badge-transfer.js';
 import {readHistory} from '../web/detector-transfer.js';
 import {parseBadgeInfo,hasDetectorTools,hasActivityTools,hasRadarTools,hasBrandedThemes,hasCommunityThemes,hasRunnerThemes,hasCapsuleSparrowsThemes,hasLplTheme} from '../web/firmware-compat.js';
 import {readRadarSettings,saveRadarSettings} from '../web/radar-transfer.js';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync,existsSync} from 'node:fs';
 import {boardProfiles,connectedProfile,validateManifest,supportsBadge} from '../web/board-profiles.js';
 import {badgeTransform,fitBadgeZoom,panFromPointer,rescalePan,badgeTextLayout,drawBadgeText} from '../web/badge-editor.js';
 import {deviceQuery} from '../web/device-query.js';
 import {exportLog} from '../web/ble-lab.js';
 import {exportCapture} from '../web/recon-transfer.js';
 import {readNotebook} from '../web/notebook.js';
+import {firmwareBase,sitePackageVersion} from '../web/release-source.js';
+import {installerDestination} from '../web/installer-routing.js';
 
 test('stalled settings query retries safely and recovers the studio connection',async()=>{
   const writes=[];let attempts=0;
@@ -62,7 +64,9 @@ test('badge text is drawn into the exported canvas with a readable outline',()=>
 
 test('firmware release updates preserve the independently pinned installer dependency',()=>{
   const html=readFileSync(new URL('../web/index.html',import.meta.url),'utf8');
-  assert.match(html,/vendor\/esp-web-tools-10\.4\.0\/install-dialog-im156JnI\.js/);
+  // The hardware-check copy of the pinned installer: a new path, because /vendor/* is cached as immutable.
+  assert.match(html,/<script src="vendor\/esp-web-tools-10\.4\.0-hwcheck\/install-dialog-im156JnI\.js" type="module"><\/script>/);
+  assert.doesNotMatch(html,/vendor\/esp-web-tools-10\.4\.0\//);
   assert.doesNotMatch(html,/<script[^>]+src="https:\/\//);
 });
 
@@ -70,15 +74,55 @@ test('every board is installable; only full boards have badge preview controls',
   const html=readFileSync(new URL('../web/index.html',import.meta.url),'utf8');
   const options=html.match(/<select id="badge-board">([\s\S]*?)<\/select>/)[1];
   for(const id of Object.keys(boardProfiles)){
-    assert.ok(html.includes(`data-board="${id}"`),`installer ${id}`);
+    assert.ok(html.includes(boardProfiles[id].dedicatedInstaller?`href="${boardProfiles[id].dedicatedInstaller}"`:`data-board="${id}"`),`installer ${id}`);
     assert.equal(options.includes(`value="${id}"`),supportsBadge(id),`badge preview ${id}`);
+  }
+});
+
+// Boards the published 0.14.17 flasher offers. A site rebuilt from this source
+// must not silently drop one; remove a board here only on purpose.
+test('every board the published flasher offers stays selectable',()=>{
+  for(const id of ['waveshare_216','esp_mosaico','chain_captain','waveshare_c5_169','waveshare_206','waveshare_p4_knob','waveshare_143c','guition_185_beta','waveshare_185b','watcher','m5dial','lilygo_175','elecrow_21','spotpear','waveshare_175','waveshare_175_gps','waveshare','stopwatch','waveshare_lite','xiao_round'])
+    assert.ok(Object.hasOwn(boardProfiles,id),id);
+});
+
+// Where each published board installs from. Boards that use this site's own
+// firmware/<board>/ folder, and the Mosaico package under betas/, are not in the
+// GitHub release: the site build has to carry them over, or a rebuilt site loses
+// them. Change this list only together with the build's staging.
+test('every published board keeps a known firmware source',async()=>{
+  const [a,b,c]=sitePackageVersion.split('.').map(Number),newer=`${a}.${b}.${c+1}`;
+  const catalogAt=version=>async()=>({ok:true,json:async()=>({tag:`v${version}`,boards:Object.keys(boardProfiles).map(id=>({id,version,path:`firmware/v${version}/${id}`}))})});
+  const local=[],external={};
+  for(const id of Object.keys(boardProfiles)){
+    const page=installerDestination(id);
+    if(page){external[id]=page;continue;}
+    // Every installable board has this site's own package while the release catalog is not newer.
+    assert.equal(await firmwareBase(id,{fetchImpl:catalogAt(sitePackageVersion)}),`firmware/${id}/`,id);
+    const base=await firmwareBase(id,{fetchImpl:catalogAt(newer)});
+    if(base===`firmware/${id}/`)local.push(id);else assert.equal(base,`https://valleytechsolutions.github.io/Dragon-Detector-Flasher/firmware/v${newer}/${id}/`,id);
+  }
+  assert.deepEqual(local.sort(),['chain_captain','guition_185_beta','waveshare_c5_169','waveshare_p4_knob']);
+  assert.deepEqual(external,{esp_mosaico:'mosaico.html'});
+  assert.match(readFileSync(new URL('../web/mosaico-install.js',import.meta.url),'utf8'),/new URL\('https:\/\/valleytech-dragon-detector\.pages\.dev\/betas\/esp-mosaico-v1\.2\/release\.json'\)/);
+});
+
+// tools/build_static_site.py makes guides/<stem>.html from README, CREDITS,
+// SECURITY and docs/**/*.md, and copies other pages from web/ as they are.
+// web/guides/ is ignored by git, so a local copy there does not count.
+test('every board guide link names a page the site build produces',()=>{
+  const generated=new Set(['README','CREDITS','SECURITY',...readdirSync(new URL('../docs/',import.meta.url),{recursive:true}).filter(f=>f.endsWith('.md')).map(f=>f.replace(/\\/g,'/').split('/').pop().slice(0,-3))]);
+  for(const [id,p] of Object.entries(boardProfiles)){
+    if(!p.guide)continue;
+    const stem=p.guide.match(/^guides\/([^/]+)\.html$/)?.[1];
+    assert.ok(stem?generated.has(stem):existsSync(new URL('../web/'+p.guide,import.meta.url)),`${id} guide ${p.guide}`);
   }
 });
 
 test('firmware CI keeps an independent artifact for every selectable board',()=>{
   const workflow=readFileSync(new URL('../.github/workflows/build.yml',import.meta.url),'utf8');
   const boards=workflow.match(/board: \[([^\]]+)\]/)[1].split(',').map(x=>x.trim());
-  assert.deepEqual(boards.sort(),Object.keys(boardProfiles).filter(id=>boardProfiles[id].releaseChannel!=='beta').sort());
+  assert.deepEqual(boards.sort(),Object.keys(builtProfiles).filter(id=>boardProfiles[id].releaseChannel!=='beta').sort());
   assert.ok(workflow.includes('name: dragon-detector-${{ matrix.board }}'));
   assert.ok(workflow.includes('path: web/firmware/${{ matrix.board }}'));
 });

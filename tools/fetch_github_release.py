@@ -125,8 +125,29 @@ def stage_board(data, digest, asset, board, version, destination):
         output.write(f'{digest}  {bundle_name}\n'.encode('ascii'))
 
 
-def stage_release(version: str, destination: Path):
-    """Fill an empty staging directory with verified ZIPs and their board files."""
+def read_local(path, limit):
+    if path.is_symlink() or not path.is_file():
+        raise ValueError(f'Missing release file: {path}')
+    with path.open('rb') as handle:
+        data = handle.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f'Release asset exceeds its size limit: {path}')
+    return data
+
+
+def stage_release(version: str, destination: Path, release_dir=None, unpublished=False):
+    """Fill an empty staging directory with verified ZIPs and their board files.
+
+    The packages come from the GitHub release v<version>, or with release_dir from
+    a local copy of its assets (SHA256SUMS.txt and dragon-detector-<board>-<version>.zip).
+    Only the published SHA256SUMS.txt is downloaded then, and the local one must be
+    the same, so a draft or an edited copy is refused.
+
+    With unpublished=True (release_dir required) the folder holds packages built
+    locally for a web-flasher-only release that has no GitHub release: nothing is
+    downloaded, and every ZIP still gets the same checks against the folder's list."""
+    if unpublished and release_dir is None:
+        raise ValueError('An unpublished release needs a local release folder')
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', version):
         raise ValueError(f'Invalid release version: {version}')
     destination.mkdir(parents=True, exist_ok=True)
@@ -135,8 +156,20 @@ def stage_release(version: str, destination: Path):
 
     base = f'{RELEASES}/v{version}'
     tls_contexts = contexts()
+    if release_dir is None:
+        source = f'GitHub release v{version}'
+        get = lambda name, limit: fetch(f'{base}/{name}', limit, tls_contexts)
+    else:
+        release_dir = Path(release_dir)
+        source = (f'unpublished local release v{version} in {release_dir}' if unpublished
+                  else f'local copy of GitHub release v{version} in {release_dir}')
+        get = lambda name, limit: read_local(release_dir / name, limit)
     assets = {f'dragon-detector-{board}-{version}.zip': board for board in STABLE_BOARDS}
-    checksums = read_checksums(fetch(f'{base}/SHA256SUMS.txt', 16 * 1024, tls_contexts), f'v{version}/SHA256SUMS.txt')
+    sums = get('SHA256SUMS.txt', 16 * 1024)
+    # Each ZIP is checked against this list, so a local copy must have the published release's own list.
+    if release_dir is not None and not unpublished and sums != fetch(f'{base}/SHA256SUMS.txt', 16 * 1024, tls_contexts):
+        raise ValueError(f'{release_dir / "SHA256SUMS.txt"} differs from the SHA256SUMS.txt of the published GitHub release v{version}')
+    checksums = read_checksums(sums, f'v{version}/SHA256SUMS.txt')
     separate_assets = {
         f'dragon-detector-{board}-{version}-beta.1.zip'
         for board in ('guition_185_beta', 'waveshare_c5_169', 'esp_mosaico')
@@ -146,8 +179,23 @@ def stage_release(version: str, destination: Path):
         missing = sorted(assets.keys() - checksums.keys())
         unexpected = sorted(checksums.keys() - assets.keys() - separate_assets)
         raise ValueError(f'Wrong asset list in v{version}/SHA256SUMS.txt (missing: {missing}; unexpected: {unexpected})')
+    if release_dir is not None:
+        # Every file in the folder is one SHA256SUMS.txt lists, and a separate
+        # package that is present must match it too, although it is not staged.
+        names = {path.name for path in release_dir.iterdir()} - {'SHA256SUMS.txt'}
+        if names - checksums.keys():
+            raise ValueError(f'Files not listed in {release_dir / "SHA256SUMS.txt"}: {sorted(names - checksums.keys())}')
+        for name in sorted(names - assets.keys()):
+            path, digest = release_dir / name, hashlib.sha256()
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f'Not a release file: {path}')
+            with path.open('rb') as handle:
+                for block in iter(lambda: handle.read(1 << 20), b''):
+                    digest.update(block)
+            if digest.hexdigest() != checksums[name]:
+                raise ValueError(f'SHA-256 mismatch for {name}')
 
     for asset, board in assets.items():
-        data = fetch(f'{base}/{asset}', MAX_ASSET_BYTES, tls_contexts)
+        data = get(asset, MAX_ASSET_BYTES)
         stage_board(data, checksums[asset], asset, board, version, destination)
-        print(f'Verified GitHub release v{version}: {board}')
+        print(f'Verified {source}: {board}')

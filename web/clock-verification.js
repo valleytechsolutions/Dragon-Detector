@@ -1,6 +1,6 @@
-import {readWearable,syncComputerClock} from './wearable-transfer.js?v=0.14.17';
-import {hasHardwareClockCheck} from './firmware-compat.js?v=0.14.17';
-import {deviceQuery} from './device-query.js?v=0.14.17';
+import {readWearable,syncComputerClock} from './wearable-transfer.js?v=0.14.18';
+import {hasHardwareClockCheck,NoStorageMessage} from './firmware-compat.js?v=0.14.18';
+import {deviceQuery} from './device-query.js?v=0.14.18';
 
 export async function readHardwareClock(link){
   const line=await deviceQuery(link,'clock hardware',s=>s.startsWith('CLOCK_HARDWARE '));
@@ -16,7 +16,7 @@ export async function verifyClock(link,board,version,{
   const clock=await readWearable(link),current=now();
   if(!clock.valid||clock.offset!==-current.getTimezoneOffset()||Math.abs(clock.epoch-current.getTime()/1000)>10)
     throw new Error('Clock readback did not match this computer.');
-  const expected=['waveshare_216','waveshare_206','waveshare_p4_knob','waveshare_185b','watcher','m5dial','lilygo_175','stopwatch','xiao_round','waveshare_175','waveshare_175_gps'].includes(board);
+  const expected=['waveshare_216','waveshare_c5_169','waveshare_206','waveshare_p4_knob','waveshare_185b','watcher','m5dial','lilygo_175','stopwatch','xiao_round','waveshare_175','waveshare_175_gps'].includes(board);
   if(expected&&!clock.rtc)throw new Error('This board requires an RTC, but it was not detected. Clock setup is incomplete.');
   let rtcVerified=false;
   if(hasHardwareClockCheck(version)){
@@ -39,7 +39,8 @@ export async function syncVerifiedClock(link,board,version,options={}){
 }
 export function clockResultText(result){
   if(result.skipped)return 'Installer closed. Automatic clock setup was not requested.';
-  if(result.rtcVerified)return 'Local date, time and timezone set. Hardware RTC readback and ticking verified.';
-  if(result.rtc)return 'Local time set. Update to 0.13.10+ to verify the hardware RTC directly.';
-  return 'Local date, time and timezone set. This device has no detected external RTC: after full shutdown, use saved Wi-Fi time recovery or reconnect here to sync. Keeping it powered preserves time.';
+  const storage=result.storage===false?' '+NoStorageMessage:'';
+  if(result.rtcVerified)return 'Local date, time and timezone set. Hardware RTC readback and ticking verified.'+storage;
+  if(result.rtc)return 'Local time set. Update to 0.13.10+ to verify the hardware RTC directly.'+storage;
+  return 'Local date, time and timezone set. This device has no detected external RTC: after full shutdown, use saved Wi-Fi time recovery or reconnect here to sync. Keeping it powered preserves time.'+storage;
 }

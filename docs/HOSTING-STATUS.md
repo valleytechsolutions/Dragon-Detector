@@ -1,6 +1,10 @@
 # Installation and hosting status
 
-Current firmware release: **0.14.16**. See the [release notes](RELEASE-0.14.16.md).
+Updated December 31, 2026. Current firmware release: **0.14.18**. See the
+[release notes](RELEASE-0.14.18.md). Firmware 0.14.18 installs from the
+[companion site](https://valleytech-dragon-detector.pages.dev/#install). The
+release flasher below offers the newest firmware published in GitHub Releases,
+currently 0.14.17.
 
 ## Official release flasher
 
@@ -12,10 +16,12 @@ It offers the released hardware profiles, USB installation and verified local
 date, time and timezone setup. Firmware is copied from the release packages
 without rebuilding or changing it.
 
-When a stable board is selected on the companion site, its installer checks the
-same official release catalog and loads that board's published manifest and
-binary files. The P4 Knob and Guition beta continue to use their separate
-companion-site packages.
+When a stable board is selected on the companion site, its installer uses the
+companion site's own package for that board, whose checksums were checked when
+the site was built. Only when the official release catalog offers a newer
+release for that board does it load that release's manifest and binary files
+instead. The Guition beta, M5Stack Chain Captain and Waveshare C5 1.69 use
+their separate companion-site packages.
 
 The [website flasher](https://valleytechsolutions.tech/pages/dragon-detector)
 embeds this same installer, so its board list and release files match. The
@@ -31,9 +37,10 @@ installer connection, then connect the editor to upload your design.
 The release flasher does not automatically upload badge or theme artwork.
 Customization support depends on the board.
 
-The P4 Knob, [Guition / Surenoo beta](GUITION-SURENOO-BETA.md) and Tuya T5-E1
-keep their separate installers or downloads on the
-[companion site](https://valleytech-dragon-detector.pages.dev/#install). They are not
+The [Guition / Surenoo beta](GUITION-SURENOO-BETA.md) and Tuya T5-E1 keep their
+separate installers or downloads on the
+[companion site](https://valleytech-dragon-detector.pages.dev/#install), which also
+installs the P4 Knob 0.14.18 beta. They are not
 substituted with another board's GitHub release package. Existing guides, hardware
 purchase links, SD resources and screenshots remain there. Old editor bookmarks
 and guide paths continue to forward to that site.
@@ -48,7 +55,7 @@ The installer checks physical flash capacity before writing. A capacity match
 does not identify the display or wiring: boards with equal flash sizes still
 need the correct selection.
 
-[Installation and recovery](FLASHING.md) · [Clock setup](CLOCK-SETUP.md) · [Custom theme guide](CUSTOM-THEME.md) · [Release notes](RELEASE-0.14.16.md)
+[Installation and recovery](FLASHING.md) · [Clock setup](CLOCK-SETUP.md) · [Custom theme guide](CUSTOM-THEME.md) · [Release notes](RELEASE-0.14.18.md)
 
 ## Release updates
 

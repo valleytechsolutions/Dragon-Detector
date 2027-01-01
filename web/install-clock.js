@@ -1,8 +1,8 @@
-import {BadgeSerial} from './serial.js?v=0.14.17';
-import {deviceQuery} from './device-query.js';
-import {parseBadgeInfo,hasWearableTools,hasClockTools} from './firmware-compat.js?v=0.14.17';
-import {connectedProfile,boardProfiles} from './board-profiles.js?v=0.14.17';
-import {syncVerifiedClock} from './clock-verification.js?v=0.14.17';
+import {BadgeSerial} from './serial.js?v=0.14.18';
+import {deviceQuery} from './device-query.js?v=0.14.18';
+import {parseBadgeIdentity,hasWearableTools,hasClockTools} from './firmware-compat.js?v=0.14.18';
+import {connectedProfile,boardProfiles} from './board-profiles.js?v=0.14.18';
+import {syncVerifiedClock} from './clock-verification.js?v=0.14.18';
 
 // Called only after the installer has relinquished this exact granted port.
 // Never guess among getPorts(): another attached detector could be changed.
@@ -16,14 +16,15 @@ export async function syncInstalledClock(port,board,{
     const link=makeLink(port);
     try{
       await link.open();
-      const info=parseBadgeInfo(await deviceQuery(link,'badge info',s=>s.startsWith('BADGE_INFO ')));
+      // The clock needs no files: a board whose storage did not mount is still this board.
+      const info=parseBadgeIdentity(await deviceQuery(link,'badge info',s=>s.startsWith('BADGE_INFO ')));
       if(connectedProfile(info)!==board||!hasWearableTools(info?.version)){
         const error=new Error('Board identity does not match, or its clock protocol is too old. No clock settings were changed.');
         error.identity=true;throw error;
       }
       if(!hasClockTools(board,info.version))return {skipped:true,reason:'This older Lite firmware has no clock.'};
       const clock=await syncVerifiedClock(link,board,info.version,{now,delay});
-      return {...clock,board,version:info.version};
+      return {...clock,board,version:info.version,...(info.storage===false&&{storage:false})};
     }catch(error){failure=error;if(error.identity)throw error;}
     finally{await link.close();}
   }

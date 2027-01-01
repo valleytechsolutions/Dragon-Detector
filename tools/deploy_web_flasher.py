@@ -6,7 +6,14 @@ Two steps, both run from the repository root with PlatformIO's Python
   python tools/deploy_web_flasher.py prepare
       Run by whoever built and checked the site. Reads the live site and writes
       .build/deploy-plan.json: every site file with its SHA-256, the live files
-      the upload replaces (as they are now) and the files to read back after it.
+      the upload replaces (as they are now) and the files and settings to read
+      back after it. It stops if the new site no longer offers a board the live
+      site offers (--drop-board BOARD, once per board, when that is intended).
+      For the same version again it compares every file and what the _headers
+      and _redirects rules do on the live site. A removed rule or file does not
+      show there, so it also compares the site with the last upload confirmed
+      from this folder (.build/deploy-confirmed.json); without that record it
+      plans the upload.
 
   python tools/deploy_web_flasher.py upload [--sign-in-again]
       Run by the owner (production). It stops at the first problem and says why:
@@ -17,7 +24,8 @@ Two steps, both run from the repository root with PlatformIO's Python
        4. gets Wrangler and signs in to Cloudflare in the browser if needed
        5. finds the Cloudflare account that owns the valleytech-dragon-detector project
        6. uploads to the production branch (main) and checks it became production
-       7. reads the planned files back from the live site
+       7. reads the planned files and settings back from the live site, and on
+          success records the site in .build/deploy-confirmed.json
       Everything also goes to .build/deploy-log.txt, with e-mail addresses left out.
       The last line starts with DEPLOY OK, DEPLOY UPLOADED or DEPLOY STOPPED.
 
@@ -42,12 +50,15 @@ import threading
 import time
 import traceback
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = os.path.join(ROOT, ".build")
 SITE = os.path.join(BUILD, "site")
 PLAN = os.path.join(BUILD, "deploy-plan.json")
+# The files of the last upload whose read-back succeeded: what the live site cannot show (settings, removed files).
+CONFIRMED = os.path.join(BUILD, "deploy-confirmed.json")
 LOG = os.path.join(BUILD, "deploy-log.txt")
 PROJECT = "valleytech-dragon-detector"
 PAGES_DOMAIN = PROJECT + ".pages.dev"
@@ -59,6 +70,10 @@ NPX_FOLDER = hashlib.sha512(WRANGLER.encode("utf-8")).hexdigest()[:16]
 NODE_MAJOR = 22
 # Site paths ("" is the front page) whose live copy tells which version is live.
 WATCHED = ("", "app.js", "board-profiles.js")
+# Wrangler never uploads these as files (its ignore list): Pages applies _headers and _redirects as settings and
+# _routes.json, _worker.js and functions as code, so the live site answers 404 for them.
+NOT_SERVED = ("_headers", "_redirects", "_routes.json", "_worker.js", "functions")
+NOT_UPLOADED = (".DS_Store", "node_modules", ".git")
 EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
 ANSI = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 AGAIN = "tools/deploy_web_flasher.py upload --sign-in-again"
@@ -151,6 +166,22 @@ def site_path(path):
     return path or "index.html"
 
 
+def uploaded(path):
+    """False for a site file that Wrangler leaves out of the upload altogether."""
+    return not set(path.split("/")) & set(NOT_UPLOADED)
+
+
+def served(path):
+    """False for a site file that Pages never serves as a file."""
+    return path.split("/")[0] not in NOT_SERVED and uploaded(path)
+
+
+def board_ids(script):
+    """The board IDs a board-profiles.js offers: the keys of its boardProfiles object, one board per line."""
+    block = re.search(r"boardProfiles\s*=\s*Object\.freeze\(\{(.*?)\n\}\);", script, re.S)
+    return set(re.findall(r"(?m)^\s*([A-Za-z0-9_]+)\s*:\s*\{", block.group(1))) if block else set()
+
+
 # ---------------------------------------------------------------- reading the live site
 
 CONTEXTS = []
@@ -174,31 +205,61 @@ def certificate_problem(error):
     return isinstance(error, ssl.SSLCertVerificationError) or isinstance(getattr(error, "reason", None), ssl.SSLCertVerificationError)
 
 
-def fetch_hash(base, path):
-    """SHA-256 of the live file, or None if the site answers 404."""
+class Stay(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None  # answer with the redirect itself
+
+
+def fetch_live(base, path, follow=True):
+    """(content, response headers, status) of a live address; the content is None if the site answers 404.
+    With follow=False a redirect is returned as it is (Pages sends name.html on to name with 308)."""
     url = base + path + "?check=%d" % time.time_ns()
     request = urllib.request.Request(url, headers={"Cache-Control": "no-cache", "User-Agent": "dragon-detector-deploy-check"})
     contexts = tls_contexts()
     for number, context in enumerate(contexts):
         try:
-            with urllib.request.urlopen(request, timeout=30, context=context) as response:
-                return hashlib.sha256(response.read()).hexdigest()
+            opener = urllib.request.build_opener(urllib.request.HTTPSHandler(context=context), *([] if follow else [Stay()]))
+            with opener.open(request, timeout=30) as response:
+                return response.read(), response.headers, response.status
         except urllib.error.HTTPError as error:
-            if error.code == 404:
-                return None
+            if error.code == 404 or not follow and 300 <= error.code < 400:
+                return (None if error.code == 404 else error.read()), error.headers, error.code
             raise
         except (urllib.error.URLError, ssl.SSLError) as error:
             if number == len(contexts) - 1 or not certificate_problem(error):
                 raise
 
 
-def fetch_all(log, base, paths):
+def fetch_hash(base, path):
+    """SHA-256 of the live file, or None if the site answers 404."""
+    data = fetch_live(base, path)[0]
+    return None if data is None else hashlib.sha256(data).hexdigest()
+
+
+def setting_problem(base, check):
+    """None if the live site does what this _headers or _redirects check (from settings_checks) expects, else why not."""
+    kind, path, first, second = check
+    if kind == "header":
+        data, received, _ = fetch_live(base, path, follow=False)
+        tokens = {token.strip().lower() for line in (received.get_all(first) or []) for token in line.split(",")}
+        if data is not None and {token.strip().lower() for token in second.split(",")} <= tokens:
+            return None
+        return "_headers: %s: %s is not live yet on /%s" % (first, second, path)
+    data, received, status = fetch_live(base, path, follow=first == 200)
+    if first == 200:
+        live = data is not None and hashlib.sha256(data).hexdigest() == second
+    else:
+        live = status == first and urllib.parse.urljoin(base + path, received.get("Location", "")) == urllib.parse.urljoin(base, second)
+    return None if live else "_redirects: /%s %s %d is not live yet" % (path, "(rewrite)" if first == 200 else second, first)
+
+
+def fetch_all(log, base, paths, get=None):
     seen = {}
     for attempt in range(3):
         try:
             for path in paths:
                 if path not in seen:
-                    seen[path] = fetch_hash(base, path)
+                    seen[path] = (get or fetch_hash)(base, path)
             return seen
         except Exception as error:
             if attempt == 2:
@@ -221,12 +282,117 @@ def git(*args):
         return ""
 
 
+def check_boards(log, base, dropping):
+    """Stop if the new site no longer offers a board that the live site offers, unless that is intended."""
+    script = fetch_all(log, base, ["board-profiles.js"], get=fetch_live)["board-profiles.js"][0]
+    if script is None:
+        log("The live site has no board-profiles.js, so there is no board list to keep.")
+        return
+    offered = board_ids(script.decode("utf-8", "replace"))
+    if not offered:
+        stop(log, "could not read the board list in the live board-profiles.js.")
+    local, new = os.path.join(SITE, "board-profiles.js"), set()
+    if os.path.isfile(local):
+        with open(local, encoding="utf-8") as handle:
+            new = board_ids(handle.read())
+    dropped = sorted(offered - new - set(dropping))
+    if dropped:
+        stop(log, "the new site no longer offers %s, which the live site offers. Bring %s back, or if a board is "
+                  "withdrawn on purpose, prepare again with --drop-board for it." % (", ".join(dropped), "it" if len(dropped) == 1 else "them"))
+    for board in sorted(offered - new):
+        log("   Withdrawn on purpose: %s" % board)
+    log("The new site offers every board the live site offers%s." % (", apart from those withdrawn" if offered - new else ""))
+
+
+def addresses(files):
+    """The addresses Pages serves the site files at: the front page, then each file (name.html as name first)."""
+    found = ["", "index.html"]
+    for path in sorted(files):
+        if served(path) and path != "index.html":
+            pretty = path[:-10] if path.endswith("/index.html") else path[:-5] if path.endswith(".html") else path
+            found += [pretty] if pretty == path else [pretty, path]
+    return found
+
+
+def settings_checks(files):
+    """What the site's _headers and _redirects rules do that a response shows (Pages never serves them as files):
+    ["header", address, name, value] on the first address the rule matches, read without following a redirect,
+    and ["redirect", source, status, target] for each fixed redirect, or for a rewrite (200) the SHA-256 of the
+    file it serves. Rules with placeholders, detached headers and removed rules do not show; the comparison with
+    the last confirmed upload covers those."""
+    checks = []
+    if "_headers" in files:
+        places, sample = addresses(files), None
+        with open(os.path.join(SITE, "_headers"), encoding="utf-8") as handle:
+            for line in handle:
+                text = line.strip()
+                if not text or text.startswith("#"):
+                    continue
+                if not line[0].isspace():  # a URL pattern; placeholders and other hosts are not checked
+                    rule = None if ":" in text else re.compile(re.escape(text).replace(r"\*", ".*"))
+                    sample = next((place for place in places if rule.fullmatch("/" + place)), None) if rule else None
+                elif sample is not None and ":" in text and not text.startswith("!"):
+                    name, value = (part.strip() for part in text.split(":", 1))
+                    checks.append(["header", sample, name, value])
+    if "_redirects" in files:
+        with open(os.path.join(SITE, "_redirects"), encoding="utf-8") as handle:
+            for line in handle:
+                words = line.split()
+                if len(words) < 2 or not words[0].startswith("/") or re.search(r"[*?#]|/:", words[0]) or re.search(r"\*|/:", words[1]):
+                    continue
+                status = 302 if len(words) == 2 else int(words[2]) if words[2].isdigit() else None
+                if status in (301, 302, 303, 307, 308):
+                    checks.append(["redirect", words[0].lstrip("/"), status, words[1]])
+                elif status == 200:
+                    target = words[1].lstrip("/")
+                    target = next((name for name in (target + "index.html" if target == "" or target.endswith("/") else target,
+                                                     target + ".html") if name in files and served(name)), None)
+                    if target:
+                        checks.append(["redirect", words[0].lstrip("/"), 200, files[target][1]])
+    return checks
+
+
+def check_name(key):
+    if not isinstance(key, tuple):
+        return key or "(front page)"
+    return "_headers %s on /%s" % (key[2], key[1]) if key[0] == "header" else "_redirects /%s" % key[1]
+
+
+def unconfirmed(log, base, files, seen):
+    """What the live site cannot show is up to date, judged by the last upload confirmed from this folder: the
+    settings files that differ from it, and the served files it had that the new site leaves out but the live site
+    still serves. seen holds the live SHA-256 of the new site's served files. Without a record that matches what
+    the live site serves, every settings file counts as different."""
+    try:
+        with open(CONFIRMED, encoding="utf-8") as handle:
+            last = json.load(handle)
+    except (OSError, ValueError):
+        last = {}
+    previous = last.get("files", {}) if isinstance(last, dict) and last.get("site_url") == base else {}
+    hidden = [path for path in sorted(files) if uploaded(path) and not served(path)]
+    if not previous or any((previous.get(path) or [None, None])[1] != digest for path, digest in seen.items()):
+        log("   No upload confirmed from this folder matches the live site, so a removed file or settings rule "
+            "would not show; planning the upload.")
+        return hidden or ["(files the new site leaves out)"], []
+    differ = [path for path in sorted(set(files) | set(previous)) if uploaded(path) and not served(path)
+              and files.get(path) != previous.get(path)]
+    for path in differ:
+        log("   %s differs from the last confirmed upload (a removed rule does not show on the live site)." % path)
+    gone = [path for path in sorted(previous) if path not in files and served(path)]
+    live = fetch_all(log, base, gone)
+    removed = [path for path in gone if live[path] == previous[path][1]]
+    for path in removed:
+        log("   %s is still live, but the new site leaves it out." % path)
+    return differ, removed
+
+
 def prepare(args):
     log = Log(LOG)
     log("=== Preparing the web flasher upload, %s ===" % datetime.datetime.now().strftime("%Y-%m-%d %H:%M"))
     if not os.path.isfile(os.path.join(SITE, "index.html")):
         stop(log, "%s has no index.html. Build it first: python tools/build_static_site.py --output .build/site" % SITE)
     files = site_files(SITE)
+    check_boards(log, args.site_url, args.drop_board)
     boards = sorted(path.split("/")[1] for path in files if re.fullmatch(r"firmware/[^/]+/factory\.json", path))
     checks = [path for path in WATCHED if site_path(path) in files]
     checks += ["firmware/%s/%s" % (board, name) for board in boards for name in ("factory.json", "update.json")]
@@ -234,17 +400,25 @@ def prepare(args):
     live = fetch_all(log, args.site_url, checks)
     after = {path: files[site_path(path)][1] for path in checks}
     changed = [path or "(front page)" for path in checks if live[path] != after[path]]
+    settings = settings_checks(files)
     if not changed:
         # The same version again (a rebuilt image, a corrected guide): compare every file.
         log("Those match the live site; comparing all %d files ..." % len(files))
-        everything = fetch_all(log, args.site_url, [path for path in sorted(files) if path != "index.html"])
+        # Files Pages never serves as files answer 404 and cannot be read back; their settings are checked instead.
+        everything = fetch_all(log, args.site_url, [path for path in sorted(files) if path != "index.html" and served(path)])
         differ = [path for path in sorted(everything) if everything[path] != files[path][1]]
-        if not differ:
+        problems = [problem for problem in fetch_all(log, args.site_url, [tuple(check) for check in settings], get=setting_problem).values() if problem]
+        for problem in problems:
+            log("   " + problem)
+        hidden, removed = unconfirmed(log, args.site_url, files, dict(everything, **{"index.html": live[""]}))
+        if not differ and not problems and not hidden and not removed:
             stop(log, "the live site already serves this build; there is nothing to upload.")
-        changed = differ
+        changed = list(dict.fromkeys(differ + [problem.split(":")[0] for problem in problems] + hidden + removed))
         for path in differ[:40]:
             checks.append(path)
             after[path] = files[path][1]
+        for path in removed[:40] if "404.html" in files else []:  # without a 404 page Pages serves the front page instead
+            after[path] = None
     plan = {
         "version": version(),
         "commit": git("rev-parse", "HEAD"),
@@ -254,12 +428,13 @@ def prepare(args):
         "files": files,
         "live_before": {path: live[path] for path in WATCHED if path in live},
         "checks": after,
+        "settings": settings,
     }
     with open(PLAN, "w", encoding="utf-8", newline="\n") as handle:
         json.dump(plan, handle, indent=1, sort_keys=True)
         handle.write("\n")
     log("Wrote %s: version %s, %d files, %d bytes." % (PLAN, plan["version"], len(files), sum(size for size, _ in files.values())))
-    log("These planned read-back files differ from the live site: %s" % ", ".join(changed))
+    log("These differ from the live site: %s" % ", ".join(changed))
     log("PREPARED: the owner can now run  python tools/deploy_web_flasher.py upload")
 
 
@@ -614,23 +789,35 @@ def deploy(log, npx, plan, account):
 
 
 def read_back(log, plan, base):
-    log("7. Reading files back from %s ..." % base)
+    log("7. Reading files and settings back from %s ..." % base)
+    # A file expected as None is one the new site leaves out (404); a settings check expects no problem.
     pending = dict(plan["checks"])
+    pending.update({tuple(check): None for check in plan.get("settings", [])})
     for attempt in range(12):
-        for path, expected in list(pending.items()):
+        for key, expected in list(pending.items()):
             try:
-                if fetch_hash(base, path) == expected:
-                    log("   ok   %s" % (path or "(front page)"))
-                    del pending[path]
+                if (setting_problem(base, key) if isinstance(key, tuple) else fetch_hash(base, key)) == expected:
+                    log("   ok   %s" % check_name(key))
+                    del pending[key]
             except Exception as error:
                 if attempt == 11:
-                    log("   %s: %s" % (path or "(front page)", error))
+                    log("   %s: %s" % (check_name(key), error))
         if not pending:
             return True
         time.sleep(10)
-    for path in pending:
-        log("   NOT YET %s" % (path or "(front page)"))
+    for key in pending:
+        log("   NOT YET %s" % check_name(key))
     return False
+
+
+def confirm(log, plan, base):
+    """Record the site that is now live, for the next prepare: what the live site itself cannot show."""
+    record = {"site_url": base, "version": plan["version"], "commit": plan["commit"], "files": plan["files"],
+              "confirmed": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    with open(CONFIRMED, "w", encoding="utf-8", newline="\n") as handle:
+        json.dump(record, handle, indent=1, sort_keys=True)
+        handle.write("\n")
+    log("   Recorded the live site in %s." % CONFIRMED)
 
 
 def upload(args):
@@ -649,11 +836,12 @@ def upload(args):
             verify_site(log, plan)  # once more, right before the upload
             deploy(log, npx, plan, account)
         if read_back(log, plan, base):
+            confirm(log, plan, base)
             log("")
             log("DEPLOY OK: the web flasher now serves Dragon Detector %s." % plan["version"])
         else:
             log("")
-            log("DEPLOY UPLOADED, but the live site has not shown every new file yet. Check again in a few minutes.")
+            log("DEPLOY UPLOADED, but the live site has not shown every new file and setting yet. Check again in a few minutes.")
     except KeyboardInterrupt:
         log("")
         log("DEPLOY STOPPED: interrupted from the keyboard. Check what is live before running it again.")
@@ -670,6 +858,8 @@ def main():
     sub = parser.add_subparsers(dest="step", required=True)
     first = sub.add_parser("prepare", help="record the built site and the live site's current state")
     first.add_argument("--site-url", default=SITE_URL, help=argparse.SUPPRESS)
+    first.add_argument("--drop-board", action="append", default=[], metavar="BOARD",
+                       help="let the new site stop offering this board, which the live site offers")
     second = sub.add_parser("upload", help="upload the prepared site (production)")
     second.add_argument("--sign-in-again", action="store_true", help="sign out of Cloudflare first")
     second.add_argument("--site-url", default=None, help=argparse.SUPPRESS)

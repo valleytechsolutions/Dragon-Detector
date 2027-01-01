@@ -4,7 +4,7 @@ Detection needs a recognizable transmission that reaches the detector during its
 
 ## Flipper Zero
 
-Enable Bluetooth and leave the Flipper advertising. A connection, firmware configuration or disabled Bluetooth may change its advertising behavior. Detection uses service IDs 3080–3083, company 0E29 and appearance 8600 as applicable; it does not require the visible name to contain “Flipper.” A name-only match is a weak clue. The owner confirmed a live Flipper on the attached Waveshare; this is not a test of every Flipper firmware or connection state.
+Enable Bluetooth and leave the Flipper advertising. A connection, firmware configuration or disabled Bluetooth may change its advertising behavior. Detection uses service IDs 3080–3083, raised to medium confidence by appearance 8600; company ID 0E29 is not used, because other Flipper Devices products such as BUSY Bar share it. It does not require the visible name to contain “Flipper.” A name-only match is a weak clue. The owner confirmed a live Flipper on the attached Waveshare; this is not a test of every Flipper firmware or connection state.
 
 Open TARGETS, choose the Flipper, and select Hunt signal. Compare signal trend while changing position; body shielding and antenna orientation also change RSSI. Quiet mode keeps reception active but mutes hunt feedback. The speaker button toggles it.
 

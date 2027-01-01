@@ -24,9 +24,44 @@ test('capture list accepts generated names, bounds downloads and rejects ambiguo
   ]);
   for(const rows of [
     ['RECON_SAVED ../profiles/key 1'],['RECON_SAVED wifi-1234abcd.pcap -1'],['RECON_SAVED wifi-1234abcd.pcap 9007199254740992'],
-    ['RECON_SAVED wifi-1234abcd.pcap 1','RECON_SAVED wifi-1234abcd.pcap 1'],['RECON_ERROR busy'],
+    Array(3).fill('RECON_SAVED wifi-1234abcd.pcap 1'),['RECON_ERROR busy'],
     Array.from({length:33},(_,i)=>`RECON_SAVED ble-${i.toString(16).padStart(8,'0')}.csv 10`)
   ])assert.throws(()=>parseCaptureList(rows));
+});
+
+// R6: the board lists every .csv/.pcap in its capture folders, so one foreign file must not hide the rest.
+test('capture list skips files the detector did not make and keeps its own captures downloadable',()=>{
+  const own=['RECON_SAVED wifi-1234abcd-0000.pcap 4096','RECON_SAVED wigle-1234abcd-0001.csv 812'];
+  for(const foreign of ['notes.csv','._wifi-1234abcd-0000.pcap','WIFI-1234ABCD.pcap','my notes.csv','wifi-1234abcd-0000 (1).pcap','wigle-1234abcd-0000.csv.bak.csv','field-survey-export-from-another-tool-2026-12-3'])
+    assert.deepEqual(parseCaptureList([own[0],`RECON_SAVED ${foreign} 12`,own[1],'RECON_OK']),[
+      {name:'wifi-1234abcd-0000.pcap',bytes:4096,downloadable:true},{name:'wigle-1234abcd-0001.csv',bytes:812,downloadable:true}
+    ]);
+  assert.deepEqual(parseCaptureList(['RECON_SAVED notes.csv 12','RECON_OK']),[]);
+  // Foreign files still count toward the board's 32-entry listing.
+  assert.throws(()=>parseCaptureList([...Array.from({length:32},(_,i)=>`RECON_SAVED notes-${i}.csv 1`),own[0]]),/Invalid saved-file list/);
+  // A path or a malformed size is still a broken response, not a foreign file.
+  for(const row of ['RECON_SAVED ../captures/notes.csv 1','RECON_SAVED captures\\notes.csv 1','RECON_SAVED notes.csv -1','RECON_SAVED notes.csv 9007199254740992'])
+    assert.throws(()=>parseCaptureList([own[0],row]));
+});
+
+// R6: a name copied into the other folder is listed twice (/wardrive first, then /captures). The board
+// serves wigle- names from /wardrive and the rest from /captures, so keep that copy instead of failing the list.
+test('a capture name in both folders keeps the copy the board downloads',()=>{
+  assert.deepEqual(parseCaptureList(['RECON_SAVED wigle-1234abcd-0000.csv 812','RECON_SAVED ble-1234abcd.csv 5','RECON_SAVED wigle-1234abcd-0000.csv 900','RECON_SAVED ble-1234abcd.csv 70','RECON_OK']),[
+    {name:'wigle-1234abcd-0000.csv',bytes:812,downloadable:true},{name:'ble-1234abcd.csv',bytes:70,downloadable:true}
+  ]);
+  assert.deepEqual(parseCaptureList(['RECON_SAVED wifi-1234abcd-0000.pcap 0','RECON_SAVED wifi-1234abcd-0000.pcap 4096']),[{name:'wifi-1234abcd-0000.pcap',bytes:4096,downloadable:true}]);
+  // Two folders allow two copies at most.
+  assert.throws(()=>parseCaptureList(Array(3).fill('RECON_SAVED wigle-1234abcd-0000.csv 812')),/Invalid saved-file list/);
+});
+
+// M27: captures live on the SD card or the recon partition where a board has one, not in the badge storage.
+test('capture connection accepts a full board whose badge storage did not mount',async()=>{
+  const link=line=>({async write(){},async wait(){return line;}});
+  assert.deepEqual(await connectCaptureDevice(link('BADGE_INFO 0.14.17 412 NO_STORAGE Seeed SenseCAP Watcher')),{version:'0.14.17',size:412,board:'Seeed SenseCAP Watcher',storage:false,profile:'watcher'});
+  assert.equal((await connectCaptureDevice(link('BADGE_INFO 0.14.17 412 READY Seeed SenseCAP Watcher'))).storage,undefined);
+  for(const line of ['BADGE_INFO 0.14.17 240 NO_STORAGE Waveshare ESP32-S3-LCD-1.28 Lite','BADGE_INFO 0.14.17 360 NO_STORAGE Unrecognized board','BADGE_INFO 0.9.0 466 NO_STORAGE Waveshare ESP32-S3-Touch-AMOLED-1.75'])
+    await assert.rejects(connectCaptureDevice(link(line)),/does not provide/,line);
 });
 
 test('listing and downloading issue only the read-only capture commands',async()=>{
@@ -45,6 +80,16 @@ test('listing and downloading issue only the read-only capture commands',async()
   for(const bytes of [0,-1,67108865,NaN])await assert.rejects(downloadCapture(link,{name,bytes}));
   await assert.rejects(downloadCapture(link,{name:'../wifi-1234abcd.pcap',bytes:3}));
   assert.equal(writes.length,before);
+});
+
+// R5: the page hears at once that a download failed while the board keeps sending the rest of the file.
+test('capture download passes the failed-transfer notice to the page',async()=>{
+  const listeners=new Set(),emit=line=>listeners.forEach(fn=>fn(line)),waits=[];
+  const link={onLine(fn){listeners.add(fn);return()=>listeners.delete(fn);},async write(){emit('RECON_FILE 2');emit('RECON_DATA 1 00');emit('RECON_DATA 1 00');emit('RECON_END 2 00000000');}};
+  await assert.rejects(downloadCapture(link,{name:'wifi-1234abcd.pcap',bytes:2},()=>{},{onWait:error=>waits.push(error.message)}),/Capture chunk is missing/);
+  assert.deepEqual(waits,['Capture chunk is missing or malformed.']);assert.equal(listeners.size,0);
+  const page=readFileSync(new URL('../web/capture-page.js',import.meta.url),'utf8');
+  assert.match(page,/downloadCapture\(current,file,[^\n]*onWait:error=>/);
 });
 
 test('capture downloads have a reachable page and leave the recording controls on the device',()=>{

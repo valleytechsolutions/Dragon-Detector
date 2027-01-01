@@ -1,5 +1,30 @@
 # Changes
 
+## 0.14.18
+
+- Stop wardriving, the radar and BLE Lab from freezing when Bluetooth fails to start or restart. Wardriving refuses to start and says why, and the radar keeps scanning Wi-Fi and says Bluetooth is unavailable.
+- Check a saved BLE Lab profile before it replaces the workspace, let Stop and Home end a long GATT read, and remove bonds by address with `lab forget`.
+- Keep BLE active survey working after a node mode ends, and keep a node searching for its core when its link key is lost during a report.
+- Stop hidden networks from raising evil-twin alerts, and correct the Flipper signatures listed in the detection guide.
+- Wardrive uploads: a failed connection no longer marks every CSV as uncertain, an upload does not start while a recipe or mission is running, Cancel is kept, upload batches are not cut off by the network-tool time limit, and home network names and passwords keep their spaces. OWE and WAPI networks are logged with their encryption, and WPA3-192 networks as RSN instead of unknown.
+- Automatic Wi-Fi clock recovery waits for running recipes, missions and radar capture.
+- Recipes stop only the sessions they started and say when the previous mode could not be restored. Opening Survey / select network or selecting the current mode again no longer stops or unlocks a RAM capture, mission observations made while a capture saves are kept, a retried mission write no longer duplicates records, and the portal's 30-second start keeps the timed-test duration.
+- A refused sleep or power-off on the Watcher turns SD event logging back on.
+- Show notices raised away from the radar, register quick taps on the AMOLED 1.75C, 1.75, 2.16 and 2.06, LilyGo 1.75 and CrowPanel, keep brightness at 100% or below, and run page-leave steps when USB changes the clock face.
+- Radar and watch faces: re-entering the radar no longer shows old dots, static faces stop repainting, dial artwork is reused between tiles instead of decoded for every tile, page dots stay inside round screens, and the 2.06 retries clock artwork after a memory shortage.
+- Display drivers: the CrowPanel redraws a frame after a timeout and the Watcher cancels a touch cleanly.
+- Audio: a tone cut off by voice playback and a voice clip on a failed speaker no longer leave the player showing Playing.
+- CSI capture recalibrates instead of dropping beacons when its first frame had a different layout.
+- Lite, Dial and Chain Captain: the stopwatch records the time of the button press, the Chain Captain no longer misses a quick key press, the Dial brightness preview closes when USB switches menus, and a two-finger touch is no longer counted as a touch-bus failure.
+- An interrupted USB `put` no longer blocks later uploads to the same path.
+- Web flasher: large capture downloads time out only when the link stops responding, an unexpected file name no longer hides the capture list, clock sync works on a board whose storage is missing or unformatted, the chosen personal theme is still installed when the clock step fails, Theme Studio notices an unplugged board, the badge preview crosshair is centred, and the update text names the right layouts.
+- Release tooling: stricter checks of packages, cache tokens and carried-over files. The install counter Worker limits how many installs one sender can add per day; this takes effect when the Worker is deployed again.
+- These fixes passed host tests and builds; they have not yet been confirmed on hardware.
+- Waveshare P4 Knob 0.14.18 Beta 2: a later `node stop` cancels a pending node resume, the radar resumes after a node started in standby or during a recipe restore, a refused sleep or power-off turns SD event logging back on, a tone cut off by file playback leaves the player idle, and a detector profile chosen during a recipe ends the recipe and is kept.
+- The P4 Knob installs from the web flasher again. When an installation starts, every P4 file is checked against its SHA-256 and the installer writes exactly those checked files; it confirms an ESP32-P4 revision 3.x chip with 32 MB flash before it erases or writes anything.
+- After a failed installation, the installer's Back button reopens the USB port once the loader releases it, instead of leaving a window that cannot be closed.
+- Prepared for the next ESP-Mosaico beta: a remembered node resumes at boot. The current ESP-Mosaico beta package is unchanged.
+
 ## 0.14.17
 
 - Keep interactive Wi-Fi and BLE test sessions running until Stop, Back, Home, or leaving the session. Recipe and USB commands retain their explicit durations.

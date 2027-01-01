@@ -1,7 +1,8 @@
-import {BadgeSerial} from './serial.js?v=0.14.17';
-import {connectCaptureDevice,listCaptures,downloadCapture} from './capture-downloads.js?v=0.14.17';
+import {BadgeSerial} from './serial.js?v=0.14.18';
+import {connectCaptureDevice,listCaptures,downloadCapture} from './capture-downloads.js?v=0.14.18';
+import {NoStorageMessage} from './firmware-compat.js?v=0.14.18';
 const $=id=>document.getElementById(id);
-let link=null,busy=false,files=[],removeDisconnect=()=>{};
+let link=null,busy=false,files=[],noStorage=false,removeDisconnect=()=>{};
 const supported=!!navigator.serial&&window.isSecureContext;
 function status(text){$('capture-status').textContent=text;}
 function controls(){
@@ -12,7 +13,7 @@ function controls(){
 }
 function clearFiles(){files=[];$('capture-files').replaceChildren();$('capture-list').hidden=true;}
 async function disconnect(){
-  const old=link;link=null;removeDisconnect();removeDisconnect=()=>{};clearFiles();
+  const old=link;link=null;noStorage=false;removeDisconnect();removeDisconnect=()=>{};clearFiles();
   $('capture-device').textContent='';$('capture-progress').hidden=true;controls();
   if(old)await old.close();
 }
@@ -30,7 +31,7 @@ function showFiles(){
 async function refresh(){
   if(!link||busy)return;
   const current=link;busy=true;controls();status('Reading saved files…');
-  try{const result=await listCaptures(current);if(link!==current)return;files=result;showFiles();status(files.length?`${files.length} saved file${files.length===1?'':'s'} available.`:'No saved captures were reported. Save a recording on the device, then refresh.');}
+  try{const result=await listCaptures(current);if(link!==current)return;files=result;showFiles();status(files.length?`${files.length} saved file${files.length===1?'':'s'} available.`:'No saved captures were reported. '+(noStorage?NoStorageMessage:'Save a recording on the device, then refresh.'));}
   catch(error){clearFiles();status(error.message);}
   finally{busy=false;controls();}
 }
@@ -39,7 +40,7 @@ async function download(file){
   const current=link;busy=true;controls();$('capture-progress').value=0;$('capture-progress').hidden=false;
   status(`Downloading ${file.name}… Keep USB connected.`);
   try{
-    const bytes=await downloadCapture(current,file,value=>{$('capture-progress').value=value;});
+    const bytes=await downloadCapture(current,file,value=>{$('capture-progress').value=value;},{onWait:error=>{if(link===current)status(`${error.message} The board is still sending the rest of ${file.name}; keep USB connected until it finishes, then download it again.`);}});
     if(link!==current)return;
     const url=URL.createObjectURL(new Blob([bytes],{type:file.name.endsWith('.pcap')?'application/vnd.tcpdump.pcap':'text/csv'}));
     const anchor=document.createElement('a');anchor.href=url;anchor.download=file.name;anchor.hidden=true;document.body.append(anchor);anchor.click();anchor.remove();
@@ -55,7 +56,7 @@ $('capture-connect').addEventListener('click',async()=>{
     const port=await navigator.serial.requestPort(),current=new BadgeSerial(port);link=current;
     await current.open();const info=await connectCaptureDevice(current);
     if(link!==current)return;
-    $('capture-device').textContent=`${info.board} · ${info.version}`;
+    $('capture-device').textContent=`${info.board} · ${info.version}`;noStorage=info.storage===false;
     removeDisconnect=current.onLine(line=>{if(line===null&&link===current){void disconnect();status('USB disconnected. Reconnect to continue.');}});
   }catch(error){await disconnect();status(error.name==='NotFoundError'?'USB selection cancelled.':error.message);}
   finally{busy=false;controls();}

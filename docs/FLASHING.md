@@ -12,11 +12,11 @@
 
 | Exact board | Existing Dragon Detector layout accepted for Update |
 |---|---|
-| Spotpear JC3636W518 | This profile's 0.3.x–0.13.x layout |
-| M5Stack StopWatch C152 | This profile's 0.3.x–0.13.x layout |
+| Spotpear JC3636W518 | This profile's 0.3.x or newer layout |
+| M5Stack StopWatch C152 | This profile's 0.3.x or newer layout |
 | Waveshare LCD **1.85B** | Exact `waveshare_185b` profile, **0.14.1 or newer**; Fresh installation for the factory demo |
 | Waveshare AMOLED **1.43C** | Exact `waveshare_143c` profile, **0.14.7 or newer**; Fresh installation for the factory demo |
-| Waveshare AMOLED **1.75C** | This profile's 0.3.x–0.13.x layout; older 16 MB builds need the one-time recon initialization below |
+| Waveshare AMOLED **1.75C** | This profile's 0.3.x or newer layout; older 16 MB builds need the one-time recon initialization below |
 | XIAO ESP32-S3 + Round Display | This profile's **0.9.2 or newer**, 8 MB layout |
 | Waveshare non-touch LCD 1.28 Lite | This profile's **0.9.4 or newer** layout; unrelated/older ports are not assumed compatible |
 | Waveshare AMOLED **1.75**, non-C | This profile's **0.13.19 or newer**, 16 MB layout |
@@ -64,7 +64,7 @@ Native ESP32-S3 USB normally uses the operating system's built-in driver. See th
 
 Cancelling the installer skips automatic clock setup. If firmware installation finishes but clock setup fails, start the device normally and use **Connect and sync clock**. This does not require another installation.
 
-The release flasher validates the selected files against their SHA-256 checksums before allowing installation. If validation fails, reload the page and select the exact board again. If writing was interrupted, re-enter download mode and retry the same board and installation type. Include the printed board model and the exact installer error when reporting a failure.
+The release flasher downloads the selected files and checks each one against its published SHA-256 checksum before allowing installation. The installer on the companion site uses its own packages, whose SHA-256 checksums were checked when the site was built. Only when the release flasher offers a newer release for a board does it use the release flasher's files instead. In the browser it checks the board's manifest and that every file is available, but does not recalculate the SHA-256 checksums; use its **Firmware file checksums** link to compare the files yourself. The Waveshare P4 Knob and ESP-Mosaico installers check SHA-256 in the browser before writing; the P4 Knob installer then writes exactly the files it checked. If a check fails, reload the page and select the exact board again. If writing was interrupted, re-enter download mode and retry the same board and installation type. Include the printed board model and the exact installer error when reporting a failure.
 
 ### Entering download mode
 
@@ -80,7 +80,7 @@ The [official release flasher](https://valleytechsolutions.github.io/Dragon-Dete
 
 The installer checks physical flash capacity before writing. This does not identify connected display wiring; select the printed model carefully. Matching flash capacity alone is not proof of a matching board.
 
-Badge Studio, Theme Creator, guides and separate P4/beta installers remain on the [companion site](https://valleytech-dragon-detector.pages.dev/). ESP Web Tools 10.4.0 and its license are hosted with the release flasher.
+Badge Studio, Theme Creator, guides and the separate installers for the M5Stack Chain Captain, Waveshare C5 1.69, Waveshare P4 Knob, ESP-Mosaico and the Guition and T5-E1 betas remain on the [companion site](https://valleytech-dragon-detector.pages.dev/). Before writing the P4 Knob, both flashers check its chip revision, flash capacity and file checksums. ESP Web Tools 10.4.0 and its license are hosted with both flashers.
 
 ## Automatic local time (0.13.7)
 

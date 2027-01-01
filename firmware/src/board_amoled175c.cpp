@@ -1,6 +1,7 @@
 // Shared CO5300/CST9217/AXP2101 adapter; variant wiring comes from board_pins.h.
 #include "app.h"
 #include "board_pins.h"
+#include "touch_latch.h"
 #ifdef BOARD_AMOLED_175C
 #include "amoled175c_button.h"
 #include <esp_sleep.h>
@@ -52,36 +53,59 @@ static void flush(lv_disp_drv_t* disp,const lv_area_t* area,lv_color_t* color_p)
   // The completion callback releases LVGL's buffer only after DMA is finished.
   if(esp_lcd_panel_draw_bitmap(panel,area->x1,area->y1,area->x2+1,area->y2+1,color_p)!=ESP_OK)lv_disp_flush_ready(disp);
 }
+// LVGL reads touch once per UI pass, up to about 0.1 s apart on the radar, so
+// the controller is also read while each display transfer is in flight
+// (flushWait), and touchLatch queues what happened in between for LVGL.
+static dragon::TouchLatch touchLatch;
 #ifdef BOARD_WAVESHARE_206
+static bool touchOk=true;
 // FT3168 uses the FT5x06 register layout. A complete report includes the
 // contact count and the event bits, so releases do not depend on interrupts.
-static void touchRead(lv_indev_drv_t*,lv_indev_data_t* data){
-  static lv_point_t last{};static bool wasPressed=false;const uint32_t started=micros();
+// Polled at most every 10 ms.
+static void touchPoll(){
+  static uint32_t polledAt=0;static bool wasPressed=false;const uint32_t started=micros(),now=millis();
+  if(touchReads&&now-polledAt<10)return;polledAt=now;
   uint8_t reg=0x02, packet[5]{};size_t count=0;
-  bool ok=i2cWriteReadNonStop(0,TP_I2C_ADDR,&reg,1,packet,sizeof(packet),20,&count)==ESP_OK&&count==sizeof(packet);
-  int x=last.x,y=last.y;
-  bool pressed=ok&&dragon::ft3168Point(packet,sizeof(packet),x,y);
-  ++touchReads;if(!ok)++touchTimeouts;touchMaxReadUs=std::max(touchMaxReadUs,uint32_t(micros()-started));
+  touchOk=i2cWriteReadNonStop(0,TP_I2C_ADDR,&reg,1,packet,sizeof(packet),20,&count)==ESP_OK&&count==sizeof(packet);
+  int x=touchLatch.x,y=touchLatch.y;
+  bool pressed=touchOk&&dragon::ft3168Point(packet,sizeof(packet),x,y);
+  ++touchReads;if(!touchOk)++touchTimeouts;touchMaxReadUs=std::max(touchMaxReadUs,uint32_t(micros()-started));
   if(pressed&&!wasPressed)++touchDowns;if(!pressed&&wasPressed)++touchUps;wasPressed=pressed;
-  if(pressed)last={lv_coord_t(x),lv_coord_t(y)};
-  data->point=last;data->state=pressed?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
-  if(!uiTouch(pressed,last.x,last.y))data->state=LV_INDEV_STATE_RELEASED;
+  touchLatch.sample(pressed,x,y);
+}
+// A controller that stopped answering is retried only by LVGL's own reads.
+static void flushWait(lv_disp_drv_t*){if(touchReady&&touchOk)touchPoll();}
+static void touchRead(lv_indev_drv_t*,lv_indev_data_t* data){
+  touchPoll();
+  const auto step=touchLatch.read();
+  data->point.x=step.x;data->point.y=step.y;data->state=step.pressed?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
+  data->continue_reading=step.more;
+  if(!uiTouch(step.pressed,step.x,step.y))data->state=LV_INDEV_STATE_RELEASED;
 }
 #else
-static void touchRead(lv_indev_drv_t*,lv_indev_data_t* data){
-  static int16_t x[2],y[2];static lv_coord_t lastX=0,lastY=0;static bool was=false,pressed=false;static uint32_t lastReport=0;
-  // The CST9217 sleeps between touches and NACKs polling, so only read after
-  // its interrupt. A missed release report is covered by the report timeout.
+// The CST9217 sleeps between touches and NACKs polling, so only read after
+// its interrupt. A missed release report is covered by the report timeout.
+static void touchPoll(){
+  static int16_t x[2],y[2];static bool pressed=false;static uint32_t lastReport=0;
   if(touchIrq){
     touchIrq=false;
     const uint32_t started=micros();++touchReads;
-    if(touch.getPoint(x,y,1)>0){pressed=true;lastReport=millis();lastX=constrain(x[0],0,SCREEN_RES-1);lastY=constrain(y[0],0,SCREEN_RES-1);}
+    if(touch.getPoint(x,y,1)>0){pressed=true;lastReport=millis();x[0]=constrain(x[0],0,SCREEN_RES-1);y[0]=constrain(y[0],0,SCREEN_RES-1);}
     else pressed=false;
     touchMaxReadUs=std::max(touchMaxReadUs,uint32_t(micros()-started));
   }else if(pressed && millis()-lastReport>200){pressed=false;++touchTimeouts;}
-  if(pressed!=was){was=pressed;if(pressed){++touchDowns;Serial.printf("TOUCH %d %d\n",lastX,lastY);}else ++touchUps;}
-  data->point.x=lastX;data->point.y=lastY;data->state=pressed?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
-  if(!uiTouch(pressed,lastX,lastY))data->state=LV_INDEV_STATE_RELEASED;
+  else return;
+  touchLatch.sample(pressed,x[0],y[0]);
+}
+static void flushWait(lv_disp_drv_t*){touchPoll();}
+static void touchRead(lv_indev_drv_t*,lv_indev_data_t* data){
+  static bool was=false;
+  touchPoll();
+  const auto step=touchLatch.read();
+  if(step.pressed!=was){was=step.pressed;if(was){++touchDowns;Serial.printf("TOUCH %d %d\n",step.x,step.y);}else ++touchUps;}
+  data->point.x=step.x;data->point.y=step.y;data->state=step.pressed?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
+  data->continue_reading=step.more;
+  if(!uiTouch(step.pressed,step.x,step.y))data->state=LV_INDEV_STATE_RELEASED;
 }
 #endif
 void amoledHardwareStatus(){Serial.printf("AMOLED_HARDWARE touch=%u pmu=%u irq=%lu reads=%lu downs=%lu ups=%lu timeouts=%lu read_max_us=%lu bus_hz=%lu flushes=%lu flush_total_us=%lu flush_max_us=%lu\n",touchReady,powerReady,touchIrqs,touchReads,touchDowns,touchUps,touchTimeouts,touchMaxReadUs,Wire.getClock(),flushCount,flushTotalUs,flushMaxUs);}
@@ -168,7 +192,7 @@ void scr_lvgl_init(){
   lv_disp_draw_buf_init(&draw_buf,buffer,NULL,SCREEN_RES*rows);
   lv_disp_drv_init(&disp_drv);
   disp_drv.hor_res=SCREEN_WIDTH;disp_drv.ver_res=SCREEN_HEIGHT;
-  disp_drv.flush_cb=flush;disp_drv.rounder_cb=rounder;disp_drv.draw_buf=&draw_buf;
+  disp_drv.flush_cb=flush;disp_drv.rounder_cb=rounder;disp_drv.wait_cb=flushWait;disp_drv.draw_buf=&draw_buf;
   lv_disp_drv_register(&disp_drv);
 
   static lv_indev_drv_t indev_drv;

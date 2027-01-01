@@ -92,6 +92,8 @@ test('USB denial, empty chooser and busy-port failures have distinct next steps'
   assert.match(usbErrorText({name:'NotFoundError'}),/Nothing was installed/);
   assert.match(usbErrorText({name:'SecurityError'}),/direct flasher/);
   assert.match(usbErrorText({name:'NetworkError'}),/Close other flashers/);
+  assert.equal(usbErrorText(new Error('Connect the running Waveshare P4 knob to update it.')),'Unable to start the installer: Connect the running Waveshare P4 knob to update it. Check the connection help below.');
+  assert.equal(usbErrorText(new Error('Board busy')),'Unable to start the installer: Board busy. Check the connection help below.');
   const report=installDiagnostics({board:'Waveshare Lite',mode:'factory',status:'No port selected',userAgent:'test',installerReady:true});
   assert.match(report,/Board selected: Waveshare Lite/);assert.match(report,/No port selected/);
 });

@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
+import {boardProfiles} from '../web/board-profiles.js';
+import {firmwareBase} from '../web/release-source.js';
+import {installerDestination} from '../web/installer-routing.js';
 
 const html=readFileSync(new URL('../hosting/github-pages/index.html',import.meta.url),'utf8');
 const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
@@ -19,13 +22,30 @@ test('installation entry points use the release flasher and retain board selecti
     for(const hash of ['', '#install', '#clock-sync-panel'])assert.equal(forward(host+path+hash),release);
   }
   assert.equal(forward(host+'/Dragon-Detector/?board=stopwatch#install'),release+'?board=stopwatch');
+  // The companion flasher installs the P4 Knob with the same hardware checks.
+  assert.equal(forward(host+'/Dragon-Detector/?board=waveshare_p4_knob#install'),companion+'?board=waveshare_p4_knob#install');
 });
 test('badge, theme, hardware and separate board links stay on the companion site',()=>{
   for(const hash of ['#studio','#theme-studio','#buy-hardware','#esp32-drivers','#locksport']){
     assert.equal(forward(host+'/Dragon-Detector/?board=stopwatch'+hash),companion+'?board=stopwatch'+hash);
   }
-  for(const board of ['waveshare_p4_knob','guition_185_beta','t5-e1']){
+  for(const board of ['guition_185_beta','chain_captain','waveshare_c5_169','waveshare_p4_knob','esp_mosaico']){
     assert.equal(forward(host+'/Dragon-Detector/?board='+board),companion+'?board='+board+'#install');
+    assert.equal(forward(host+'/Dragon-Detector/?board='+board+'#clock-sync-panel'),companion+'?board='+board+'#clock-sync-panel');
+  }
+  // The companion flasher has no T5-E1 board button; its beta page is the installer.
+  for(const hash of ['','#install'])assert.equal(forward(host+'/Dragon-Detector/?board=t5-e1'+hash),companion+'guides/T5-E1-AMOLED-175.html');
+  assert.equal(forward(host+'/Dragon-Detector/?board=t5-e1#studio'),companion+'?board=t5-e1#studio');
+});
+test('every board link reaches the installer that serves its package',async()=>{
+  for(const id of Object.keys(boardProfiles)){
+    // A board whose package never depends on the release catalog installs on the companion site.
+    let consulted=false;
+    const local=await firmwareBase(id,{fetchImpl:async()=>{consulted=true;throw new Error('catalog');}}).then(()=>!consulted,()=>false);
+    const destination=installerDestination(id),target=forward(host+'/Dragon-Detector/?board='+id);
+    if(destination?.startsWith(release))assert.equal(target,destination,id);
+    else if(local||destination)assert.equal(target,companion+'?board='+id+'#install',id);
+    else assert.equal(target,release+'?board='+id,id);
   }
 });
 test('old guide and file paths keep working without allowing an external redirect',()=>{

@@ -100,7 +100,14 @@ static void ownTests(){
  using namespace dragon::csi;
  assert(diagnose({50,50,0,0,0},5000)==Supply::NoCsi&&diagnose({0,0,0,0,0},5000)==Supply::NotHeard&&diagnose({60,40,20,0,10},5000)==Supply::Sparse&&diagnose({120,40,80,0,60},5000)==Supply::Ok);
  assert(!strcmp(supplyMessage(Supply::NoCsi),"This network's beacons carry no motion data; choose another network"));
+ // Locked to HT20 after its stream stopped while 10 legacy-OFDM beacons/s are
+ // turned away: the session moves to the beacons instead of reporting LOW DATA
+ // forever. It stays put while its own format is usable, while the other one
+ // is sparse too, and before any time has passed.
+ {Traffic t;t.heard=t.ofdm=50;t.other=50;assert(switchFormat(t,5000));t.usable=24;assert(switchFormat(t,5000));
+  t.usable=25;assert(!switchFormat(t,5000));t.usable=0;t.other=24;assert(!switchFormat(t,5000));t.other=50;assert(!switchFormat(t,0));
+  assert(!switchFormat({0,0,0,0,0},5000)&&!switchFormat({120,40,80,0,60,60},5000));}
  for(int v=0;v<16;++v)assert(MotionModel::validTone(v)==(v>=2));for(int v=27;v<38;++v)assert(!MotionModel::validTone(v));assert(MotionModel::validTone(38)&&MotionModel::validTone(63));
 }
 }
-static void csiMotionTests(){csimotiontest::marauderTests();csimotiontest::ownTests();puts("PASS CSI room motion: Marauder model port, subcarrier mask, Hampel spikes, hysteresis/hold, sparse re-entry, clock skew, level shift, calibration floor, moved gate, traffic diagnosis");}
+static void csiMotionTests(){csimotiontest::marauderTests();csimotiontest::ownTests();puts("PASS CSI room motion: Marauder model port, subcarrier mask, Hampel spikes, hysteresis/hold, sparse re-entry, clock skew, level shift, calibration floor, moved gate, traffic diagnosis, format switch");}

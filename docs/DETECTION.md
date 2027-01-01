@@ -18,14 +18,14 @@ See the [SquachWatch category comparison](DETECTION-PARITY.md) for coverage, imp
 | ALPR vendors | Genetec and Motorola Solutions prefixes | Genetec medium; broad Motorola Solutions weak. Product unverified; Sonos 00:0E:58 excluded. |
 | Camera vendors | Wyze/Hikvision/Verkada/Avigilon/Axis/Arlo/Blink assignments | Medium vendor evidence. Shared Amazon/Telink/Murata/Espressif/Realtek weak. A module/vendor is not a confirmed covert camera. |
 | Serial/skimmer-like modules | HC-03/05/06/08, RN42, BT04-A, serial service and module prefix | Weak only; widely used benign modules. ESP32-S3 cannot hear Bluetooth Classic-only devices. |
-| Flipper | Company 0E29, registered 0C:FA:22, services 3080–3083 and appearance 8600 | Company/vendor or corroborated service medium; name/service alone weak. No activity inference. |
+| Flipper | Services 3080–3083, appearance 8600, Flipper name | Service + appearance 8600 medium; service or name alone weak. Company 0E29 (also used by BUSY Bar) and address prefix 0C:FA:22 do not classify a device. No activity inference. |
 | Biscuit / Pro / Ultra | Biscuit-prefixed name with optional 4fafc201-1fb5-459e-8fcc-c5c9c331914b | Name weak; name + service medium. Shared Arduino UUID alone excluded. Models not reliably distinguished. |
 | Pwnagotchi | Peer name and handshake-counter fields, optional DE:AD:BE:EF:DE:AD | Medium payload evidence; fixed peer MAC composite strong, still spoofable. |
 | Pineapple / deauther, Nyanbox, HaleHound | Characteristic advertised names and inherited tool hints | Weak, spoofable; no product/behavior guarantee. |
 | Drone Remote ID | BLE FFFA, code 0D + counter + message; Wi-Fi FA0BBC/0D; NAN service descriptor | Strong decoded protocol; bare FFFA service is weak. Bounds checked before Apache decoder. Coordinates/ID self-reported with separate age. No GPS fix for this detector. |
 | iBeacon | Full Apple 004C 02 15 payload and exact length | Strong format evidence; common benign beacon. Enabled by default; individually configurable. |
 | Wi-Fi disconnect burst | Six deauth/disassociation observations in a rolling three seconds across source addresses | Medium traffic evidence; retries suppressed, source spoofable. |
-| SSID conflict | Three observations per BSSID over at least 400 ms, same raw SSID, open/protected mismatch, concurrent freshness | Medium possible evil twin. Multiple BSSIDs or WPA2/WPA3 suite differences alone do not alert; legitimate configurations can trigger. |
+| SSID conflict | Three observations per BSSID over at least 400 ms, same raw SSID, open/protected mismatch, concurrent freshness; hidden (empty or zero-filled) SSIDs excluded | Medium possible evil twin. Multiple BSSIDs or WPA2/WPA3 suite differences alone do not alert; legitimate configurations can trigger. |
 | BLE advert burst | 12 distinct pairing/tag addresses within five seconds, or 24 distinct pairing payloads in five seconds | Medium aggregate traffic evidence. Crowds/rotating addresses can trigger; not labeled proven fake devices. |
 
 Identifiers in the table are hexadecimal.

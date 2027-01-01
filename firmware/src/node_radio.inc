@@ -236,7 +236,12 @@ bool begin(const Config& requested,const uint8_t* pmk,const uint8_t* linkKey,cha
   }
 #endif
   wardriveTransition=true;
-  previousTracked=trackedContact;previousLock=channelLock;previousRadio=radioEnabled;
+  previousTracked=trackedContact;previousLock=channelLock;
+#ifdef BOARD_WAVESHARE_P4_KNOB
+  previousRadio=p4RadarRequested;   // the radar as asked for: a clock page's standby pauses radioEnabled too, and setRadio applies it again
+#else
+  previousRadio=radioEnabled;
+#endif
   setRadio(false);
   wardriveScanning=true;trackedContact=-1;channelLock=0;
 #ifndef BOARD_WAVESHARE_P4_KNOB
@@ -277,7 +282,7 @@ bool begin(const Config& requested,const uint8_t* pmk,const uint8_t* linkKey,cha
 #ifdef BOARD_WAVESHARE_P4_KNOB
     p4RadarReleaseClockNetwork();
 #else
-    scanCommand(ScanAction::Configure,0,activeBle&&reconMode()==dragon::ReconMode::Radar);
+    scanCommand(ScanAction::Configure,0,dragon::modeUsesActiveBle(reconMode(),activeBle));
 #endif
     setRadio(previousRadio);wardriveTransition=false;release();
     return fail("Wi-Fi could not switch to node mode");
@@ -314,7 +319,7 @@ void end(){
 #ifdef BOARD_WAVESHARE_P4_KNOB
   p4RadarReleaseClockNetwork();
 #else
-  scanCommand(ScanAction::Configure,0,activeBle&&reconMode()==dragon::ReconMode::Radar);
+  scanCommand(ScanAction::Configure,0,dragon::modeUsesActiveBle(reconMode(),activeBle));
 #endif
   setRadio(previousRadio);wardriveTransition=false;
   release();

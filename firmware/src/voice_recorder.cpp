@@ -462,6 +462,7 @@ bool voicePlay(const char* path,char* why,size_t size){
   if(!path||*path!='/'||strlen(path)>=sizeof(Command::path))return fail("Give a full path, such as /music/song.wav");
   if(recActive)return fail("Stop recording first");
   if(!sdReady)return fail("Insert a card");
+  if(!audioReady())return fail("Speaker unavailable"); // nothing would drain the ring (tone_output.cpp)
   if(!ready())return fail("Not enough memory for the player");
   volume=audioVolumePercent();audioStop();
   Command c;c.op=OpPlay;textCopy(c.path,path);

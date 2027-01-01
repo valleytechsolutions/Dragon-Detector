@@ -178,6 +178,44 @@ for name, defines, filename in profiles:
     subprocess.run(compiler+['-std=c++17','-O1','-UNDEBUG','-I'+str(work),'-I'+str(root/'firmware/include'),'-I'+str(root/'lib/opendroneid/src')]+['-D'+d for d in defines]+[str(cpp),'-o',str(exe)],check=True)
     subprocess.run([str(exe)],check=True)
 
+# P4 Knob with its microphone driver (BOARD_HAS_MIC): a file that takes the speaker
+# cuts a running tone off, and the tone's Playing must not outlive it.
+(work / 'voice_recorder.h').write_text(r'''
+#pragma once
+enum class VoiceRec:uint8_t {Idle,Recording,Error};
+enum class VoicePlay:uint8_t {Idle,Playing,Paused,Error};
+struct VoiceStatus {VoiceRec rec=VoiceRec::Idle;VoicePlay play=VoicePlay::Idle;uint32_t recSeconds=0,playMs=0;uint8_t peak=0;char recFile[64]{},playFile[128]{};};
+inline VoiceStatus voice;
+inline VoiceStatus voiceStatus(){return voice;}
+inline bool voiceRecording(){return voice.rec==VoiceRec::Recording;}
+inline bool voicePlaying(){return voice.play==VoicePlay::Playing||voice.play==VoicePlay::Paused;}
+inline bool voiceBusy(){return voiceRecording()||voicePlaying();}
+inline bool voicePlay(const char*,char*,size_t){return false;}
+inline bool voiceRecordStart(char*,size_t){return false;}
+inline bool voiceCommand(const String&){return false;}
+''')
+cpp = work / 'p4_mic.cpp'
+cpp.write_text('#include "app.h"\nbool toneOutputBegin(){return hardwareReady;}void toneOutput(uint16_t hz,uint16_t,uint8_t gain){outputHz=hz;outputGain=gain;if(hz&&gain)++audibleWrites;}\n'
+               '#include "'+(root/'firmware/src/audio.cpp').as_posix()+'"\n'+r'''
+void tick(unsigned step=10){now+=step;audioLoop();}
+int main(){
+ audioBegin();assert(audioReady()&&audioStatus().mode==AudioMode::Idle);
+ trackedContact=0;auto& c=contacts[0];c={};c.used=true;c.seen=now;c.rssi=-45;c.signal.count=1;c.signal.smooth=-45;c.match.family=Family::Axon;
+ tick();tick();assert(outputHz&&audioStatus().mode==AudioMode::Playing);     // a hunt pulse
+ voice.play=VoicePlay::Playing;strcpy(voice.playFile,"/music/a.wav");        // the file opened meanwhile starts
+ tick();assert(!outputHz&&audioStatus().mode==AudioMode::Playing);           // the file plays; the pulse is cut off
+ voice.play=VoicePlay::Idle;trackedContact=-1;c.used=false;                   // the file ends; nothing is tracked
+ for(int i=0;i<5;++i)tick(500);
+ assert(!outputHz&&audioStatus().mode==AudioMode::Idle);
+ voice.rec=VoiceRec::Recording;audioBeep();assert(audioStatus().mode==AudioMode::Recording&&!outputHz);
+ voice.rec=VoiceRec::Idle;tick();assert(audioStatus().mode==AudioMode::Idle);
+ puts("PASS P4 microphone board: a tone cut off by file playback leaves the status Idle");
+}
+''')
+exe = work / 'p4_mic.exe'
+subprocess.run(compiler+['-std=c++17','-O1','-UNDEBUG','-I'+str(work),'-I'+str(root/'firmware/include'),'-I'+str(root/'lib/opendroneid/src'),'-DBOARD_WAVESHARE_P4_KNOB','-DBOARD_HAS_MIC=1',str(cpp),'-o',str(exe)],check=True)
+subprocess.run([str(exe)],check=True)
+
 # Compile the no-audio Lite production stubs without linking unrelated clock support.
 lite = (root/'firmware/src/lite_support.cpp').read_text()
 start = lite.index('bool alertSound=false')

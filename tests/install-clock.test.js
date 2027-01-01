@@ -3,7 +3,9 @@ import {builtProfiles} from './built-boards.js';
 import assert from 'node:assert/strict';
 import {syncInstalledClock,finishInstallSession,completeInstallSession} from '../web/install-clock.js';
 import {boardProfiles} from '../web/board-profiles.js';
-function rig(board='waveshare',{rtc=1,offset=345,valid=1,identity,drift=0,openFails=0,version='0.13.7'}={}){
+import {clockResultText} from '../web/clock-verification.js';
+import {parseBadgeInfo,parseBadgeIdentity} from '../web/firmware-compat.js';
+function rig(board='waveshare',{rtc=1,offset=345,valid=1,identity,drift=0,openFails=0,version='0.13.7',state}={}){
   const events=[],writes=[],now=new Date('2026-10-16T20:10:30Z');now.getTimezoneOffset=()=>-offset;
   const epoch=now.getTime()/1000;let openings=0,hardwareReads=0;
   const options={now:()=>now,delay:async()=>{},makeLink:()=>({
@@ -11,7 +13,7 @@ function rig(board='waveshare',{rtc=1,offset=345,valid=1,identity,drift=0,openFa
     async close(){events.push('close');},
     async write(command){writes.push(command);this.command=command;},
     async wait(match){
-      const reply=this.command==='badge info'?`BADGE_INFO ${version} ${boardProfiles[board].size} ${boardProfiles[board].lite?(version==='0.13.7'?'RADAR_ONLY':'LITE'):'READY'} ${identity||boardProfiles[board].firmwareName}`:
+      const reply=this.command==='badge info'?`BADGE_INFO ${version} ${boardProfiles[board].size} ${state||(boardProfiles[board].lite?(version==='0.13.7'?'RADAR_ONLY':'LITE'):'READY')} ${identity||boardProfiles[board].firmwareName}`:
         this.command.startsWith('time ')?'TIME_OK':this.command.startsWith('clock offset ')?'CLOCK_OK':
         this.command==='clock hardware'?`CLOCK_HARDWARE detected=${['waveshare_216','waveshare_206','waveshare_185b','watcher'].includes(board)?1:0} valid=${['waveshare_216','waveshare_206','waveshare_185b','watcher'].includes(board)?1:0} epoch=${['waveshare_216','waveshare_206','waveshare_185b','watcher'].includes(board)?epoch+hardwareReads++:0}`:
         this.command==='clock status'?`CLOCK_STATUS rtc=${rtc} valid=${valid} epoch=${epoch+drift} offset=${offset}`:'ORIENTATION_STATUS manual=1 degrees=0';
@@ -67,6 +69,23 @@ test('wrong identity is rejected before any clock mutation, with no blind retry'
   const r=rig('waveshare',{identity:'M5Stack StopWatch C152'});
   await assert.rejects(syncInstalledClock({},'waveshare',r.options),/identity/);
   assert.deepEqual(r.writes,['badge info']);assert.deepEqual(r.events,['open','close']);
+});
+// M27: NO_STORAGE means the file system did not mount, not that this is another board. The clock needs no files.
+test('a correctly identified board reporting NO_STORAGE gets its clock set and a storage note, not an identity error',async()=>{
+  const r=rig('waveshare',{state:'NO_STORAGE'});const result=await syncInstalledClock({},'waveshare',r.options);
+  assert.equal(result.board,'waveshare');assert.equal(result.valid,true);assert.equal(result.storage,false);
+  assert.deepEqual(r.writes,['badge info',`time ${r.epoch}`,'clock offset 345','clock status','orientation status']);
+  assert.match(clockResultText(result),/^Local .* file storage did not mount\. Fresh installation recreates it/);
+  const ready=await syncInstalledClock({},'waveshare',rig().options);assert.equal(ready.storage,undefined);assert.doesNotMatch(clockResultText(ready),/storage/);
+  const other=rig('waveshare',{state:'NO_STORAGE',identity:'M5Stack StopWatch C152'});
+  await assert.rejects(syncInstalledClock({},'waveshare',other.options),/identity/);assert.deepEqual(other.writes,['badge info']);
+  // Every other caller keeps the strict parser, which needs READY storage.
+  const line=`BADGE_INFO 0.14.17 466 NO_STORAGE ${boardProfiles.waveshare.firmwareName}`;
+  assert.equal(parseBadgeInfo(line),null);
+  assert.deepEqual(parseBadgeIdentity(line),{version:'0.14.17',size:466,board:boardProfiles.waveshare.firmwareName,storage:false});
+  assert.deepEqual(parseBadgeIdentity(line.replace('NO_STORAGE','READY')),parseBadgeInfo(line.replace('NO_STORAGE','READY')));
+  // Lite firmware has no badge storage and never reports NO_STORAGE.
+  assert.equal(parseBadgeIdentity(`BADGE_INFO 0.14.17 240 NO_STORAGE ${boardProfiles.waveshare_lite.firmwareName}`),null);
 });
 test('USB restart is retried, but failure is bounded and all links are closed',async()=>{
   let r=rig('waveshare',{openFails:1});await syncInstalledClock({},'waveshare',r.options);

@@ -1,4 +1,4 @@
-"""Package the tagged GitHub release, beta firmware and guides for the web flasher."""
+"""Package the tagged GitHub release (or a local copy of its assets), beta firmware and guides for the web flasher."""
 from pathlib import Path
 import argparse
 import hashlib
@@ -7,6 +7,7 @@ import json
 import posixpath
 import re
 import shutil
+import zipfile
 from html.parser import HTMLParser
 from tempfile import TemporaryDirectory
 from urllib.parse import unquote, urlsplit
@@ -14,13 +15,16 @@ from urllib.parse import unquote, urlsplit
 import markdown
 
 from fetch_github_release import stage_release
+from fetch_p4_knob_carryover import BOARD as P4_BOARD, MANIFESTS as P4_MANIFESTS
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = 'https://github.com/valleytechsolutions/Dragon-Detector'
 MAX_FILE_BYTES = 25 * 1024 * 1024
-VERSION = re.search(r'#define DRAGON_VERSION "([0-9.]+)"', (ROOT / 'firmware/include/dragon_version.h').read_text()).group(1)
+VERSION = re.search(r'#define DRAGON_VERSION "([0-9.]+)"', (ROOT / 'firmware/include/dragon_version.h').read_text(encoding='utf-8')).group(1)
 DEFAULT_BETA_FIRMWARE = ROOT / 'web/firmware'
-BETA_BOARDS = ('guition_185_beta', 'waveshare_p4_knob')
+# Packages built apart from the stable release set (betas and hardware branches). The site publishes each
+# folder as it is, from web/firmware/ or --beta-firmware-dir; web/release-source.js serves them locally.
+BETA_BOARDS = ('guition_185_beta', 'waveshare_p4_knob', 'chain_captain', 'waveshare_c5_169')
 
 
 def validate_links(output):
@@ -44,7 +48,7 @@ def validate_links(output):
         parser.feed(source.read_text(encoding='utf-8'))
 
 
-def build(output, beta_firmware_dir=DEFAULT_BETA_FIRMWARE):
+def build(output, beta_firmware_dir=DEFAULT_BETA_FIRMWARE, release_dir=None, unpublished=False):
     output = output.resolve()
     if output.exists() and (not output.is_dir() or any(output.iterdir())):
         raise ValueError('Choose an empty output directory.')
@@ -57,20 +61,37 @@ def build(output, beta_firmware_dir=DEFAULT_BETA_FIRMWARE):
     with TemporaryDirectory(dir=output.parent, prefix='.site-') as work:
         work = Path(work)
         release_firmware = work / 'release'
-        stage_release(VERSION, release_firmware)
+        stage_release(VERSION, release_firmware, release_dir, unpublished) if unpublished else stage_release(VERSION, release_firmware, release_dir)
         site = work / 'site'
         assemble(site, release_firmware, beta_firmware_dir)
         if output.exists():
             output.rmdir()
         site.rename(output)
-    print(f'Prepared the verified v{VERSION} web flasher in {output}')
+    source = (f'the unpublished local release v{VERSION} ({release_dir})' if unpublished else
+              f'a local copy of GitHub release v{VERSION} ({release_dir})' if release_dir else f'GitHub release v{VERSION}')
+    print(f'Prepared the verified v{VERSION} web flasher from {source} in {output}')
+
+
+# Boards whose merged factory-0x0.bin stays on the site: offline tools and guides link to it (M5Burner for the
+# StopWatch and Dial, the LILYGO and Chain Captain guides, the Guition beta's esptool steps).
+MERGED_IMAGE_BOARDS = ('stopwatch', 'lilygo_175', 'm5dial', 'chain_captain', 'guition_185_beta')
+
+
+# The README's downloads link names the releases page; on the site it opens the
+# generated downloads page, as the README's other release links open the notes.
+DOWNLOADS_LINK = re.compile(r'<a href="https://github\.com/valleytechsolutions/Dragon-Detector/releases">(Firmware downloads and checksums)</a>')
+
+
+def link_downloads_page(content, destination):
+    target = posixpath.relpath('guides/DOWNLOADS.html', destination.parent.as_posix())
+    return DOWNLOADS_LINK.sub(lambda match: f'<a href="{target}">{match[1]}</a>', content)
 
 
 def copy_site_files(source_root, destination_root, *, skip_firmware=False):
     for source in source_root.rglob('*'):
         if not source.is_file() or source.is_symlink():
             continue
-        if source.name == 'factory-0x0.bin' and source.parent.name not in ('stopwatch','lilygo_175','m5dial'):
+        if source.name == 'factory-0x0.bin' and source.parent.name not in MERGED_IMAGE_BOARDS:
             continue
         relative = source.relative_to(source_root)
         if (skip_firmware and relative.parts[0] == 'firmware') or any(part.startswith('.') for part in relative.parts):
@@ -80,6 +101,24 @@ def copy_site_files(source_root, destination_root, *, skip_firmware=False):
         shutil.copy2(source, target)
 
 
+def check_beta_package(folder, records):
+    """A beta folder is published as it is, so each file must be listed in its SHA256SUMS.txt (records, already
+    checked), be the same as in a listed package ZIP, or (the carried-over P4 Knob) be a pinned manifest."""
+    archives = [zipfile.ZipFile(folder / name) for name in records if name.endswith('.zip')]
+    pinned = P4_MANIFESTS if folder.name == P4_BOARD else {}
+    try:
+        for file in sorted(path for path in folder.rglob('*') if path.is_file()):
+            name = file.relative_to(folder).as_posix()
+            if name in records or name == 'SHA256SUMS.txt':
+                continue
+            data = file.read_bytes()
+            if pinned.get(name) != hashlib.sha256(data).hexdigest() and not any(name in archive.namelist() and archive.read(name) == data for archive in archives):
+                raise ValueError(f'Unverified beta package file: {folder.name}/{name} is neither in its SHA256SUMS.txt nor in its package ZIP')
+    finally:
+        for archive in archives:
+            archive.close()
+
+
 def assemble(output, release_firmware, beta_firmware_dir):
     firmware = output / 'firmware'
     copy_site_files(ROOT / 'web', output, skip_firmware=True)
@@ -87,12 +126,12 @@ def assemble(output, release_firmware, beta_firmware_dir):
     for board in BETA_BOARDS:
         copy_site_files(beta_firmware_dir / board, firmware / board)
 
-    # USB installation uses split images. Keep combined C152/LILYGO images too.
+    # USB installation uses split images. Keep the combined images of MERGED_IMAGE_BOARDS too.
     for folder in firmware.iterdir():
         sums_file = folder / 'SHA256SUMS.txt'
         records = {}
         removed_combined_image = False
-        for line in sums_file.read_text().splitlines():
+        for line in sums_file.read_text(encoding='utf-8').splitlines():
             digest, name = line.split()
             if name == 'factory-0x0.bin' and not (folder / name).exists():
                 removed_combined_image = True
@@ -103,8 +142,13 @@ def assemble(output, release_firmware, beta_firmware_dir):
             records[name] = digest
         if removed_combined_image:
             sums_file.write_text(''.join(f'{digest}  {name}\n' for name, digest in records.items()), encoding='utf-8', newline='\n')
-        for mode in ('factory', 'update'):
-            manifest = json.loads((folder / f'{mode}.json').read_text())
+        if folder.name in BETA_BOARDS:
+            check_beta_package(folder, records)
+        # update-app1.json is the P4 Knob's second application slot.
+        for mode in ('factory', 'update', 'update-app1'):
+            if mode == 'update-app1' and not (folder / 'update-app1.json').exists():
+                continue
+            manifest = json.loads((folder / f'{mode}.json').read_text(encoding='utf-8'))
             for part in manifest['builds'][0]['parts']:
                 if part['path'] not in records:
                     raise ValueError(f'Unverified firmware part: {part["path"]}')
@@ -159,6 +203,7 @@ def assemble(output, release_firmware, beta_firmware_dir):
         return html.escape(result, quote=True)
 
     def rewrite_links(content, source, destination):
+        content = link_downloads_page(content, destination)
         return re.sub(r'\b(href|src)="([^"]*)"', lambda m: f'{m[1]}="{rewrite_link(m[2], source, destination)}"', content)
 
     css = '''body{margin:0;background:#07120e;color:#d9e8e0;font:16px/1.7 system-ui,sans-serif}main,nav{max-width:1000px;margin:auto;padding:24px}nav{border-bottom:1px solid #345344}a{color:#bde965}h1,h2,h3{color:#f4fff7;line-height:1.2}h1{font-size:2.5rem}h2{margin-top:2.4rem}img{max-width:100%;height:auto}table{display:block;overflow:auto;border-collapse:collapse}th,td{padding:12px;border:1px solid #345344}pre{overflow:auto;background:#11231a;padding:16px}code{font-size:.9em}blockquote{border-left:3px solid #bde965;margin-left:0;padding-left:18px}nav a{margin-right:20px}'''
@@ -174,7 +219,7 @@ def assemble(output, release_firmware, beta_firmware_dir):
     index.write_text(rewrite_links(index.read_text(encoding='utf-8'), ROOT / 'web/index.html', Path('index.html')), encoding='utf-8')
     downloads = ['<h1>Firmware downloads</h1><p>Versions are listed separately for each board; beta and stable packages may differ. Use the web flasher for automatic installation and clock verification. Compare downloaded files with the SHA-256 list for the same board.</p>']
     for folder in sorted(firmware.iterdir()):
-        info = json.loads((folder / 'factory.json').read_text())
+        info = json.loads((folder / 'factory.json').read_text(encoding='utf-8'))
         downloads.append('<h2>' + html.escape(info['name'].removesuffix(' (factory)')) + '</h2>')
         downloads.append('<p>Version ' + html.escape(info['version']) + '</p>')
         # Carried-over packages (the P4 Knob 0.14.8) were published without build-info.json.
@@ -212,6 +257,14 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--beta-firmware-dir', type=Path, default=DEFAULT_BETA_FIRMWARE,
-                        help='directory containing the separate Guition and Waveshare P4 packages (default: web/firmware)')
+                        help='directory containing the separate Guition, Waveshare P4, Chain Captain and C5 1.69 packages (default: web/firmware)')
+    parser.add_argument('--release-dir', type=Path,
+                        help='stage the stable boards from a local copy of the published GitHub release: its SHA256SUMS.txt, '
+                             'which must equal the published one, and dragon-detector-<board>-<version>.zip for every stable board')
+    parser.add_argument('--unpublished', action='store_true',
+                        help='with --release-dir: a web-flasher-only release built from a local commit that has no GitHub '
+                             'release; its SHA256SUMS.txt is not compared with GitHub, every ZIP is still verified')
     args = parser.parse_args()
-    build(args.output, args.beta_firmware_dir)
+    if args.unpublished and not args.release_dir:
+        parser.error('--unpublished needs --release-dir')
+    build(args.output, args.beta_firmware_dir, args.release_dir, args.unpublished)

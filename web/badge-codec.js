@@ -7,7 +7,7 @@ export function crc32(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 export function encodeBadge(rgba, size, height=size) {
-  if (![240, 360, 410, 412, 466, 480].includes(size) || !(height===size || (size===410 && height===502)) || rgba.length !== size * height * 4) throw new Error('Invalid display size');
+  if (![240, 360, 410, 412, 466, 480].includes(size) || !(height===size || (size===410 && height===502) || (size===240 && height===280)) || rgba.length !== size * height * 4) throw new Error('Invalid display size');
   const bytes = new Uint8Array(8 + size * height * 2);
   bytes.set([68, 68, 66, 49, size & 255, size >> 8, height & 255, height >> 8]);
   for (let i = 0; i < size * height; i++) {

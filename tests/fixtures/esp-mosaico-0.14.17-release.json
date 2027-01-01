@@ -1,0 +1,51 @@
+{
+  "archive": {
+    "path": "dragon-detector-esp_mosaico-0.14.17-mosaico-beta.1.zip",
+    "sha256": "47d812d6e06a908cfc8e03dd247ea589a4ee5f9a3d4ddb5c6b21c5b9c33a9d35",
+    "size": 3365898
+  },
+  "beta_iteration": 1,
+  "board": "esp_mosaico",
+  "build_id": "0.14.17-mosaico-beta.1",
+  "flash_size": 16777216,
+  "hardware_revision": "1.2",
+  "installation_modes": [
+    "fresh"
+  ],
+  "parts": [
+    {
+      "offset": 8192,
+      "path": "bootloader.bin",
+      "sha256": "7082d4bec904a2e290d01b1b25351a06513e145e5e8babbb85f2518076571376",
+      "size": 22496
+    },
+    {
+      "offset": 32768,
+      "path": "partitions.bin",
+      "sha256": "0b72b6a9f1ea167441980058b4d51a84cbffcdda2f4facc039c92e0df01eef7f",
+      "size": 3072
+    },
+    {
+      "offset": 57344,
+      "path": "boot_app0.bin",
+      "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f",
+      "size": 8192
+    },
+    {
+      "offset": 65536,
+      "path": "firmware.bin",
+      "sha256": "bc3cddd77b76f36710efd5adfec3d37842f69e2f421ba07863df343a24880517",
+      "size": 4360208
+    },
+    {
+      "offset": 13697024,
+      "path": "littlefs.bin",
+      "sha256": "9d06bde0160acba38f9665bc2f45ce945586214cca1f3975bc6e404a35db6da7",
+      "size": 3080192
+    }
+  ],
+  "physical_validation": false,
+  "release_channel": "beta",
+  "schema": 1,
+  "version": "0.14.17"
+}

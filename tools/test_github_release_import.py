@@ -1,9 +1,12 @@
-"""Check official release imports and opaque board-specific license sources."""
+"""Check official and local release imports and opaque board-specific license sources."""
 from io import BytesIO
 from pathlib import Path
 import hashlib
+import importlib.util
 import json
+import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -116,6 +119,109 @@ class ReleaseImportTests(unittest.TestCase):
                         importer.stage_release('0.14.16',Path(temporary))
                 self.assertEqual(fetched,['SHA256SUMS.txt'])
                 self.assertEqual(list(Path(temporary).iterdir()),[])
+
+    def local_release(self, folder, version='0.14.17', extras=(), unlisted=()):
+        """A folder like the CI release job's release/: every stable ZIP and SHA256SUMS.txt."""
+        assets,_,_ = self.release(version)
+        sums = {name:digest for name,(_,digest) in assets.items()}
+        for name,data in assets.items(): (folder/name).write_bytes(data[0])
+        for name,data in extras:
+            (folder/name).write_bytes(data); sums[name] = hashlib.sha256(data).hexdigest()
+        for name in unlisted: (folder/name).write_bytes(b'not listed')
+        (folder/'SHA256SUMS.txt').write_text(''.join(f'{digest}  {name}\n' for name,digest in sums.items()))
+        return assets
+
+    def stage_local(self, release, version='0.14.17', published=None):
+        """Stage a local copy; only the published SHA256SUMS.txt (by default the copy's own) may be downloaded."""
+        staged = release.parent/'staged'
+        sums = release/'SHA256SUMS.txt'
+        if published is None: published = sums.read_bytes() if sums.is_file() else b''
+        def download(url,limit,contexts):
+            self.assertEqual(url,f'{importer.RELEASES}/v{version}/SHA256SUMS.txt','a local copy downloads only the published list')
+            if isinstance(published,Exception): raise published
+            return published
+        with patch.object(importer,'fetch',side_effect=download),patch.object(importer,'contexts',return_value=[]):
+            importer.stage_release(version,staged,release)
+        return staged
+
+    def test_local_copy_stages_the_same_verified_boards_without_downloading_them(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            release = Path(temporary)/'release'; release.mkdir()
+            build_sources = b'{"fixture": true}'
+            assets = self.local_release(release,extras=[('BUILD-SOURCES.json',build_sources)])
+            staged = self.stage_local(release)
+            self.assertEqual({p.name for p in staged.iterdir()},set(importer.STABLE_BOARDS))
+            for name,(data,digest) in assets.items():
+                board = name.removeprefix('dragon-detector-').removesuffix('-0.14.17.zip')
+                self.assertEqual((staged/board/f'dragon-detector-{board}.zip').read_bytes(),data)
+                self.assertIn(f'{digest}  dragon-detector-{board}.zip',(staged/board/'SHA256SUMS.txt').read_text())
+
+    def test_local_release_refuses_tampered_missing_unlisted_or_wrong_files(self):
+        cases = [
+            ('tampered ZIP', lambda r: (r/'dragon-detector-m5dial-0.14.17.zip').write_bytes(b'changed'), 'SHA-256 mismatch'),
+            ('missing ZIP', lambda r: (r/'dragon-detector-watcher-0.14.17.zip').unlink(), 'Missing release file'),
+            ('unlisted file', lambda r: (r/'notes.txt').write_bytes(b'x'), 'not listed'),
+            ('changed separate package', lambda r: (r/'BUILD-SOURCES.json').write_bytes(b'{}'), 'SHA-256 mismatch for BUILD-SOURCES.json'),
+            ('folder in place of a package', lambda r: ((r/'BUILD-SOURCES.json').unlink(),(r/'BUILD-SOURCES.json').mkdir()), 'Not a release file'),
+            ('board missing from the list', lambda r: (r/'SHA256SUMS.txt').write_text(''.join(
+                line+'\n' for line in (r/'SHA256SUMS.txt').read_text().splitlines() if 'waveshare_216' not in line)), 'Wrong asset list'),
+        ]
+        for label,damage,message in cases:
+            with self.subTest(label),tempfile.TemporaryDirectory() as temporary:
+                release = Path(temporary)/'release'; release.mkdir()
+                self.local_release(release,extras=[('BUILD-SOURCES.json',b'{"fixture": true}')])
+                damage(release)
+                with self.assertRaisesRegex(ValueError,message):
+                    self.stage_local(release)
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.assertRaisesRegex(ValueError,'Missing release file'):
+                self.stage_local(Path(temporary)/'absent')
+
+    def test_local_copy_must_have_the_published_release_list(self):
+        # A draft (404) or a copy whose list was edited would serve ZIPs that differ from the published release.
+        for label,published,message in (('draft or missing release',ValueError('Could not download SHA256SUMS.txt: HTTP Error 404'),'Could not download'),
+                                        ('edited list',b'other list\n','differs from the SHA256SUMS.txt of the published GitHub release v0.14.17')):
+            with self.subTest(label),tempfile.TemporaryDirectory() as temporary:
+                release = Path(temporary)/'release'; release.mkdir()
+                self.local_release(release)
+                with self.assertRaisesRegex(ValueError,message):
+                    self.stage_local(release,published=published)
+                self.assertFalse((release.parent/'staged').exists() and any((release.parent/'staged').iterdir()))
+
+    def test_unpublished_local_release_is_verified_without_any_download(self):
+        # A web-flasher-only release has no GitHub release: nothing may be downloaded, every ZIP is still checked.
+        with tempfile.TemporaryDirectory() as temporary:
+            release = Path(temporary)/'release'; release.mkdir()
+            self.local_release(release)
+            staged = release.parent/'staged'
+            with patch.object(importer,'fetch',side_effect=AssertionError('no download')),patch.object(importer,'contexts',return_value=[]):
+                importer.stage_release('0.14.17',staged,release,unpublished=True)
+            self.assertEqual({p.name for p in staged.iterdir()},set(importer.STABLE_BOARDS))
+            (release/'dragon-detector-m5dial-0.14.17.zip').write_bytes(b'changed')
+            with patch.object(importer,'fetch',side_effect=AssertionError('no download')),patch.object(importer,'contexts',return_value=[]):
+                with self.assertRaisesRegex(ValueError,'SHA-256 mismatch'):
+                    importer.stage_release('0.14.17',release.parent/'staged-2',release,unpublished=True)
+                with self.assertRaisesRegex(ValueError,'needs a local release folder'):
+                    importer.stage_release('0.14.17',release.parent/'staged-3',None,unpublished=True)
+
+    def test_site_builder_passes_the_local_release_folder_on(self):
+        # The site builder renders guides with Markdown; this check never reaches that step.
+        stub = {} if importlib.util.find_spec('markdown') else {'markdown': types.ModuleType('markdown')}
+        with patch.dict(sys.modules,stub):
+            import build_static_site as site
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            for board in site.BETA_BOARDS:
+                (root/'beta'/board).mkdir(parents=True); (root/'beta'/board/'SHA256SUMS.txt').write_text('')
+            calls = []
+            def assemble(output,*_): output.mkdir(); (output/'index.html').write_text('fixture')
+            with patch.object(site,'stage_release',side_effect=lambda *args: calls.append(args)),patch.object(site,'assemble',side_effect=assemble):
+                site.build(root/'site',root/'beta',root/'release')
+                site.build(root/'site-github',root/'beta')
+                site.build(root/'site-unpublished',root/'beta',root/'release',True)
+            self.assertEqual([call[2] for call in calls],[root/'release',None,root/'release'])
+            self.assertEqual([call[3:] for call in calls],[(),(),(True,)])
+            self.assertTrue((root/'site'/'index.html').is_file())
 
 
 if __name__ == '__main__':

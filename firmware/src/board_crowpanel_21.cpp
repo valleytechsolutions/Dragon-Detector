@@ -2,6 +2,7 @@
 #include "app.h"
 #include "rotary_input.h"
 #include "rotary_ui.h"
+#include "touch_latch.h"
 #include <Arduino_GFX_Library.h>
 #include <Wire.h>
 #include <lvgl.h>
@@ -26,11 +27,12 @@ SemaphoreHandle_t frameFinished=nullptr;
 volatile uint32_t frameBoundaries=0;
 uint32_t submittedAt=0,frameWaitTimeouts=0;
 unsigned drawIndex=1;
-bool framePending=false;
+bool framePending=false,redrawOwed=false;
 lv_disp_draw_buf_t drawBuffer;
 lv_disp_drv_t displayDriver;
 uint8_t expander=0xff;
-bool touchReady=false,expanderReady=false;
+bool touchReady=false,expanderReady=false,touchTaskReady=false;
+SemaphoreHandle_t busMutex=nullptr; // Wire, once the touch task runs
 dragon::RotaryButton push;
 portMUX_TYPE encoderMux=portMUX_INITIALIZER_UNLOCKED;
 dragon::RotaryDecoder rotary;
@@ -40,6 +42,8 @@ uint32_t clicks=0,holds=0,touchPresses=0,touchSamples=0,i2cErrors=0;
 int lastX=0,lastY=0,position=0;
 bool injected=false,injectedPress=false;
 int injectedX=0,injectedY=0;
+dragon::TouchLatch touchLatch;
+portMUX_TYPE touchMux=portMUX_INITIALIZER_UNLOCKED;
 
 bool IRAM_ATTR frameComplete(esp_lcd_panel_handle_t,const esp_lcd_rgb_panel_event_data_t*,void*){
   ++frameBoundaries;
@@ -53,7 +57,8 @@ bool drawingBufferAvailable(){
   // IDF selects the bounce buffer source just before its frame-finish callback.
   // Two boundaries also cover a callback racing with draw_bitmap().
   while(uint32_t(frameBoundaries-submittedAt)<2){
-    if(millis()-started>=150){++frameWaitTimeouts;esp_lcd_rgb_panel_restart(panel);return false;}
+    // The frame is dropped; boardLoop() has LVGL draw it again.
+    if(millis()-started>=150){++frameWaitTimeouts;esp_lcd_rgb_panel_restart(panel);redrawOwed=true;return false;}
     xSemaphoreTake(frameFinished,pdMS_TO_TICKS(15));
   }
   framePending=false;return true;
@@ -112,15 +117,30 @@ void ARDUINO_ISR_ATTR encoderChanged(){
   if((step>0&&detents<48)||(step<0&&detents>-48))detents+=step;
   portEXIT_CRITICAL_ISR(&encoderMux);
 }
+// LVGL reads touch once per UI pass, and a pass renders all 480x480 pixels
+// before the frame is copied out, so a 10 ms task samples the CST826 and
+// touchLatch queues what happened between two LVGL reads. A contact survives
+// 60 ms of failed reads.
+void touchPoll(){
+  static uint32_t goodAt=0;uint8_t point[5]{};
+  if(xSemaphoreTake(busMutex,pdMS_TO_TICKS(5))!=pdTRUE)return;
+  const bool ok=readTouchRegs(0x02,point,sizeof(point));xSemaphoreGive(busMutex);
+  const uint32_t now=millis();if(ok)goodAt=now;else if(now-goodAt<60)return;
+  const int x=((point[1]&15)<<8)|point[2],y=((point[3]&15)<<8)|point[4];
+  const bool pressed=ok&&point[0]==1&&x<480&&y<480;
+  portENTER_CRITICAL(&touchMux);touchLatch.sample(pressed,x,y);portEXIT_CRITICAL(&touchMux);
+}
+void touchTask(void*){
+  TickType_t wake=xTaskGetTickCount();const TickType_t period=pdMS_TO_TICKS(10);
+  for(;;){touchPoll();vTaskDelayUntil(&wake,period);if(xTaskGetTickCount()-wake>period)wake=xTaskGetTickCount();}
+}
 void readTouch(lv_indev_drv_t*,lv_indev_data_t* data){
   bool pressed=false;int x=lastX,y=lastY;
   if(injected){pressed=injectedPress;x=injectedX;y=injectedY;if(!pressed)injected=false;}
   else if(touchReady){
-    uint8_t point[5]{};
-    if(readTouchRegs(0x02,point,sizeof(point))&&point[0]==1){
-      x=((point[1]&15)<<8)|point[2];y=((point[3]&15)<<8)|point[4];
-      pressed=x<480&&y<480;
-    }
+    if(!touchTaskReady)touchPoll();
+    portENTER_CRITICAL(&touchMux);const auto step=touchLatch.read();portEXIT_CRITICAL(&touchMux);
+    if((pressed=step.pressed)){x=step.x;y=step.y;}data->continue_reading=step.more;
   }
   static bool was=false;
   if(pressed){++touchSamples;if(!was)++touchPresses;lastX=x;lastY=y;}was=pressed;
@@ -134,6 +154,7 @@ void boardBegin(){
   // SDK logs share USB with binary screenshots and capture downloads.
   esp_log_level_set("*",ESP_LOG_NONE);
   pinMode(CROW_BACKLIGHT,OUTPUT);digitalWrite(CROW_BACKLIGHT,LOW);
+  busMutex=xSemaphoreCreateMutex();if(!busMutex){Serial.println("FATAL CrowPanel I2C mutex");abort();}
   Wire.begin(CROW_SDA,CROW_SCL,400000);Wire.setTimeOut(20);
   expanderReady=writeExpander(0xff);
   if(!expanderReady){Serial.println("FATAL CrowPanel expander 0x21 missing");while(true)delay(100);}
@@ -179,19 +200,24 @@ void scr_lvgl_init(){
   };
   lv_disp_drv_register(&displayDriver);
   static lv_indev_drv_t touch;lv_indev_drv_init(&touch);touch.type=LV_INDEV_TYPE_POINTER;touch.read_cb=readTouch;lv_indev_drv_register(&touch);
+  if(touchReady)touchTaskReady=xTaskCreatePinnedToCore(touchTask,"crow-touch",3072,nullptr,2,nullptr,ARDUINO_RUNNING_CORE)==pdPASS;
   rotaryUiBegin();
 }
 void boardLoop(){
+  // Outside rendering: LVGL ignores invalidation while it draws.
+  if(redrawOwed){redrawOwed=false;lv_obj_invalidate(lv_scr_act());}
   portENTER_CRITICAL(&encoderMux);int steps=detents;detents=0;portEXIT_CRITICAL(&encoderMux);
   position+=steps;bool click=false,back=false;
   static uint32_t polled=0;
-  if(millis()-polled>=10){
+  if(millis()-polled>=10&&xSemaphoreTake(busMutex,pdMS_TO_TICKS(5))==pdTRUE){
     polled=millis();
-    if(Wire.requestFrom(uint8_t(CROW_EXPANDER_ADDR),size_t(1))==1){
-      auto event=push.update(!(Wire.read()&(1u<<5)),polled);
+    const bool ok=Wire.requestFrom(uint8_t(CROW_EXPANDER_ADDR),size_t(1))==1;const int pins=ok?Wire.read():0xff;
+    if(!ok)++i2cErrors;xSemaphoreGive(busMutex);
+    if(ok){
+      auto event=push.update(!(pins&(1u<<5)),polled);
       click=event==dragon::RotaryPress::Click;back=event==dragon::RotaryPress::Back;
       if(click)++clicks;if(back)++holds;
-    }else ++i2cErrors;
+    }
   }
   rotaryUiInput(steps,click,back);
 }

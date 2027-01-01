@@ -32,9 +32,14 @@
     try { bookmark = decodeURIComponent(location.hash.slice(1)); } catch {}
     const captures = root && bookmark === 'radio-tools';
     const params = new URLSearchParams(location.search);
-    const separate = ['waveshare_p4_knob', 'guition_185_beta', 't5-e1'].includes(params.get('board'));
+    // The release flasher installs the stable boards. These boards install only
+    // from the companion flasher, which selects ?board= itself; the T5-E1 beta
+    // has its own page.
+    const board = params.get('board');
+    const separate = ['guition_185_beta', 'chain_captain', 'waveshare_c5_169', 'waveshare_p4_knob', 'esp_mosaico', 't5-e1'].includes(board);
     const install = ['', '#install', '#clock-sync-panel'].includes(location.hash);
     const release = root && install && !separate;
+    const t5 = root && install && board === 't5-e1';
     const destination = new URL(release
       ? 'https://valleytechsolutions.github.io/Dragon-Detector-Flasher/'
       : 'https://valleytech-dragon-detector.pages.dev/');
@@ -42,8 +47,9 @@
       destination.pathname = path.slice(prefix.length);
     }
     if (captures) destination.pathname = '/captures.html';
-    destination.search = location.search;
-    destination.hash = release || captures ? '' : location.hash || (root ? '#install' : '');
+    if (t5) destination.pathname = '/guides/T5-E1-AMOLED-175.html';
+    destination.search = t5 ? '' : location.search;
+    destination.hash = release || captures || t5 ? '' : location.hash || (root ? '#install' : '');
     document.getElementById('flasher').href = destination.href;
     location.replace(destination.href);
   </script>
