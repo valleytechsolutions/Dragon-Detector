@@ -65,6 +65,7 @@ jobs:
       - run: python tools/test_ble_schedule.py --cxx g++
       - run: python tools/test_ble_catalogs.py --cxx g++
       - run: python tools/test_ble_browsing.py --cxx g++
+      - run: python tools/test_radio_ble_recovery.py --cxx g++
       - run: python tools/test_usb_drive.py --cxx g++
       - run: python tools/test_upload_policy.py
       - run: python tools/test_wardrive_upload.py
@@ -90,6 +91,7 @@ jobs:
       - run: python tools/test_waveshare185b_pointer.py
       - run: python tools/test_m5dial_menu.py
       - run: python tools/render_node_screen.py
+      - run: python tools/render_m5dial_ui.py
       - run: python tools/render_waveshare206.py
       - run: python tools/test_clock_navigation.py --native .work/node-render/native
       - run: python tools/test_recon_pointer.py --native .work/node-render/native
@@ -104,7 +106,7 @@ jobs:
         include:
           - board: waveshare_206
             # Preserve the validated full-panel 2.06 port.
-            source_ref: 7c8c7668b35d53f871d315edd5122fd58a2ba680
+            source_ref: 0e17ddbabf2e4776811fb6ad632597099038f52b
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -143,12 +145,32 @@ jobs:
           name: dragon-detector-${{ matrix.board }}
           path: web/firmware/${{ matrix.board }}
           if-no-files-found: error
+  # The shipped 2.06 and P4 packages use their native ports. Also compile the
+  # environments retained here, so shared-source regressions cannot hide.
+  build-source-profiles:
+    needs: [test, secrets]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        board: [waveshare_206, waveshare_p4_knob]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: '3.12'
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: ~/.platformio
+          key: pio-source-${{ runner.os }}-${{ matrix.board }}-${{ hashFiles('platformio.ini') }}
+      - run: pip install platformio==6.2.0
+      - run: python -m platformio run -e ${{ matrix.board }}
   # Prepares a draft release. Native board assets and their provenance are
   # verified before the complete release is published.
   # Runs only after every board built and passed; an existing release is never
   # replaced, so re-runs and later commits on the same version do nothing.
   release:
-    needs: build
+    needs: [build, build-source-profiles]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
@@ -195,7 +217,7 @@ jobs:
               board = folder.name.removeprefix('dragon-detector-')
               info = json.loads((folder / 'build-info.json').read_text())
               assert info.get('version') == version, f'{board}: package version {info.get("version")}, expected {version}'
-              expected_commit = '7c8c7668b35d53f871d315edd5122fd58a2ba680' if board == 'waveshare_206' else os.environ['GITHUB_SHA']
+              expected_commit = '0e17ddbabf2e4776811fb6ad632597099038f52b' if board == 'waveshare_206' else os.environ['GITHUB_SHA']
               assert info.get('source_dirty') is False, f'{board}: package was built from a dirty source checkout'
               assert info.get('source_commit') == expected_commit, f'{board}: unexpected source commit {info.get("source_commit")}, expected {expected_commit}'
               package = folder / f'dragon-detector-{board}.zip'
