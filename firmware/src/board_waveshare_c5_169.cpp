@@ -161,12 +161,13 @@ void scr_lvgl_init(){
   Serial.println("DISPLAY ST7789V2 240x280 SPI=40000000");
 }
 void boardLoop(){
-  static bool raw=false,stable=false;static uint32_t changed=0,pressedAt=0,gaugeAt=0;
+  static bool raw=false,stable=false;static uint32_t changed=0,pressedAt=0,gaugeAt=0;static uint64_t changedUs=0,pressedUs=0;
   uint32_t now=millis();bool pressed=digitalRead(BTN_PIN)==LOW;
-  if(pressed!=raw){raw=pressed;changed=now;}
-  if(raw!=stable&&now-changed>=25){stable=raw;if(stable)pressedAt=now;
+  if(pressed!=raw){raw=pressed;changed=now;changedUs=stopwatchNow();}
+  if(raw!=stable&&now-changed>=25){stable=raw;if(stable){pressedAt=now;pressedUs=changedUs;}
     else if(now-pressedAt>=800)uiShow("radar");
-    else if(!uiStopwatchKey(true,stopwatchNow()))uiShow("menu");
+    // A tap is known only at release (a hold opens the radar); the stopwatch takes the press time.
+    else if(!uiStopwatchKey(true,pressedUs))uiShow("menu");
   }
   if(now-gaugeAt>=2000){gaugeAt=now;uint8_t soc[2]{},current[2]{},voltage[2]{};
     if(readRegisters(Gauge,0x2c,soc,2)&&readRegisters(Gauge,8,voltage,2)){

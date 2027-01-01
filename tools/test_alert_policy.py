@@ -50,7 +50,7 @@ assert 'reportSsidConflict(c,f.ssid,f.ssidLength,f.security!=0,peer,o.at)' in ra
 # Only listening time counts as away, with the same gates as process().
 loop=radio[radio.index('void radioLoop()'):]
 visits=radio[radio.index('static void maintainVisits('):radio.index('void radioLoop()')]
-assert 'maintainVisits(on&&reconRadio()!=2,on&&reconRadio()!=1,now)' in loop
+assert 'maintainVisits(on&&reconRadio()!=2,on&&scanner&&reconRadio()!=1,now)' in loop
 assert visits.index('visitListen(wifi,ble,now)')<visits.index('visitExpire(now)')
 assert '!surveyListen&&!wardriveBusy()&&!reconOwnsRadio()&&!bleLabOwnsRadio()' in loop
 # Visits survive deep sleep: saved periodically and right before sleeping.

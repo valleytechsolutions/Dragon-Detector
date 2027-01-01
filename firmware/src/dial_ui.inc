@@ -75,13 +75,13 @@ static void dialUiBegin(){
 }
 // The ring does nothing on the node screen.
 void dialRotate(int step){if(!root||liteNodeHost||nodeBusy())return;if(dialMenuVisible()){dialMenuRotate(step);return;}if(litePage==LitePage::Radar&&radarHasSelection){dialTargetChoice=(dialTargetChoice+3+(step>0?1:-1))%3;dialTargetUpdate();return;}dialClearSelection();setLitePage(LitePage((int(litePage)+5+(step>0?1:-1))%5));}
-static void dialButton(dragon::LitePress event){
+static void dialButton(dragon::LitePress event,uint64_t at){
   if(dialMenuVisible()){if(event==dragon::LitePress::Hold)dialMenuBack();else dialMenuSelect();return;}
   if(event==dragon::LitePress::Hold){dialClearSelection();setLitePage(LitePage::Radar);trackContact(-1);audioStop();return;}
   if(litePage==LitePage::Radar&&radarHasSelection){auto* action=lv_obj_get_child(dialTargetPanel,dialTargetChoice+1);if(!lv_obj_has_state(action,LV_STATE_DISABLED))lv_event_send(action,LV_EVENT_SHORT_CLICKED,nullptr);return;}
-  if(litePage==LitePage::Timer){
-    if(event==dragon::LitePress::Tap)stopwatch.toggle(stopwatchNow());
-    else if(event==dragon::LitePress::Double){if(stopwatch.running){if(liteLocksport())stopwatch.finish(stopwatchNow());else stopwatch.lap(stopwatchNow());}else stopwatch.reset();}
+  if(litePage==LitePage::Timer){if(!at)at=stopwatchNow();
+    if(event==dragon::LitePress::Tap)stopwatch.toggle(at);
+    else if(event==dragon::LitePress::Double){if(stopwatch.running){if(liteLocksport())stopwatch.finish(at);else stopwatch.lap(at);}else stopwatch.reset();}
   }else if(litePage==LitePage::Signals){if(event==dragon::LitePress::Double)dialHunt();else dialNextSignal();}
   else dialMenuOpen(DialMenu::Main);
 }

@@ -72,7 +72,9 @@ bool inputIdle(){for(auto* input=lv_indev_get_next(nullptr);input;input=lv_indev
 // "Survey / select network" switches to Wi-Fi survey (every Wi-Fi contact on
 // the radar) only while its Networks and Stations views are open; leaving
 // returns the mode that was set before, unless something else changed it.
-// A paused radar stays paused: the lists come from the alert-free survey listen.
+// A recording capture keeps its mode and keeps recording; the lists then come
+// from what it hears. A paused radar stays paused: the lists come from the
+// alert-free survey listen.
 bool surveyModeOwned=false,surveyRadio=true,surveyListenOwned=false;ReconMode surveyPrevious=ReconMode::Radar;
 void surveyRestore(){if(surveyListenOwned){surveyListenOwned=false;radioSurveyListen(false);}if(!surveyModeOwned)return;if(reconMode()==ReconMode::Wifi){if(!reconSetMode(surveyPrevious))return;if(!surveyRadio)setRadio(false);}surveyModeOwned=false;}
 void change(View v){if(view==Running&&v!=Running)stop();if(view==Csi&&v!=Csi)csiSurvey(false);if(v!=Networks&&v!=Stations)surveyRestore();view=v;redraw=true;}
@@ -322,7 +324,8 @@ void action(lv_event_t* e){int id=(intptr_t)lv_event_get_user_data(e);
  if(bluejayBusy()&&view==Bluejay&&id!=90&&id!=91&&id!=92&&id!=1&&id!=2)return;
 if(id==1){recipeStop();reconStop();bluejayClose();uiShow("radar");return;}
  if(id==2){if(view==Bluejay){bluejayClose();uiShow("menu");return;}if(view==Modes)change(Tools);else if(view==Running){stop();change(Tools);}else if(view==Confirm)change(attackDefinitions[unsigned(chosen)].ble?BleTools:WifiTools);else if(view==WifiTools||view==BleTools)change(Attacks);else if(view==Attacks)uiShow("menu");else if(view==Capture||view==Library||view==Statistics||view==Probes||view==Filters||view==Portal||view==Csi||view==Network)change(Tools);else if(view==NetworkProfiles)change(Network);else if(view==Networks)change(networkReturn);else if(view==Stations)change(Confirm);else if(view==FileDetail)change(Library);else change(Modes);return;}
- if(id>=100&&id<100+unsigned(ReconMode::Count)){if(reconSetMode(ReconMode(id-100)))uiShow("radar");return;}
+ // A mode picked here ends a running recipe without its restore replacing the pick.
+ if(id>=100&&id<100+unsigned(ReconMode::Count)){const uint32_t was=reconModeChanges();if(reconSetMode(ReconMode(id-100))){if(reconModeChanges()!=was)recipeModeChosen();uiShow("radar");}return;}
  if(id>=200&&id<200+unsigned(AttackMode::Count)){chosen=AttackMode(id-200);change(Confirm);return;}
  if(id>=1000&&id<1000+int(apRows)){for(unsigned i=0;aps&&i<ApCapacity;++i)if(aps[i].used&&!memcmp(aps[i].mac,apKeys[id-1000],6)){if(selectAp(i))change(networkReturn);break;}return;}
  if(id>=2000&&id<2000+int(clientRows)){for(unsigned i=0;clients&&i<ClientCapacity;++i)if(clients[i].used&&!memcmp(clients[i].mac,clientKeys[id-2000],6)&&!memcmp(clients[i].ap,target.bssid,6)){if(selectClient(i))change(Confirm);break;}return;}
@@ -374,7 +377,7 @@ if(id==1){recipeStop();reconStop();bluejayClose();uiShow("radar");return;}
  case 80:{static const char* buttons[]={"WiGLE","WDGoWars","Cancel",""};auto* box=uiMessageBox(root,"Retry uncertain upload?","Check the service first. A previous upload may have arrived even when its reply was lost.",buttons,true);dragon::labui::width(box,330);lv_obj_center(box);lv_obj_add_event_cb(box,[](lv_event_t* ev){auto* box=lv_event_get_current_target(ev);unsigned choice=lv_msgbox_get_active_btn(box);if(choice<2)wardriveUploadStart(choice==1,false,true);lv_msgbox_close(box);redraw=true;},LV_EVENT_VALUE_CHANGED,nullptr);break;}
 #endif
  case 69:reconStop();uiShow("findmy-beeper");break;
- case 20:change(WifiTools);break;case 21:change(BleTools);break;case 22:if(!reconOwnsRadio()&&!bleLabOwnsRadio()){if(view!=Networks&&view!=Stations)networkReturn=view==Confirm?Confirm:WifiTools;const ReconMode before=reconMode();const bool listening=radioEnabled;if(reconSetMode(ReconMode::Wifi)&&!surveyModeOwned&&before!=ReconMode::Wifi){surveyPrevious=before;surveyRadio=listening;surveyModeOwned=true;}change(Networks);if(!listening&&radioEnabled){setRadio(false);surveyListenOwned=radioSurveyListen(true);}}break;
+ case 20:change(WifiTools);break;case 21:change(BleTools);break;case 22:if(!reconOwnsRadio()&&!bleLabOwnsRadio()){if(view!=Networks&&view!=Stations)networkReturn=view==Confirm?Confirm:WifiTools;const ReconMode before=reconMode();const bool listening=radioEnabled;if(!status.recording&&reconSetMode(ReconMode::Wifi)&&!surveyModeOwned&&before!=ReconMode::Wifi){surveyPrevious=before;surveyRadio=listening;surveyModeOwned=true;}change(Networks);if(!listening&&radioEnabled){setRadio(false);surveyListenOwned=radioSurveyListen(true);}}break;
  case 23:change(Capture);break;case 24:change(Library);break;case 25:uiShow("channels");break;
  case 26:target.hasClient=false;change(Confirm);break;case 27:change(Stations);break;
  case 29:if(attackDefinitions[unsigned(chosen)].ble){if(!bleFixedTiming(chosen))bleRate=bleRate<2?2:bleRate<5?5:bleRate<10?10:1;redraw=true;break;}rate=rate<10?10:rate<25?25:rate<50?50:rate<100?100:1;redraw=true;break;
@@ -386,7 +389,8 @@ if(id==1){recipeStop();reconStop();bluejayClose();uiShow("radar");return;}
  case 62:networkCommand("net clear");break;case 55:change(Network);break;case 56:change(NetworkProfiles);break;case 57:networkPingGateway();break;case 58:networkScanLocal();break;case 59:networkCommand("net scan stop");break;case 60:networkSaveResults();break;case 61:networkStop();break;
  case 51:change(Csi);break;case 52:csiStartAuto();redraw=true;break;case 53:csiCommand("csi calibrate");break;case 54:csiStop();redraw=true;break;
  case 87:csiStop();redraw=true;break;case 88:csiStartNext();redraw=true;break;case 89:for(unsigned i=0;i<csiCount;++i)if(csiRows[i].last){csiStartNetwork(csiRows[i].mac);break;}redraw=true;break;
- case 47:change(Portal);break;case 48:seconds=30;portalStart();break;case 49:portalStop();break;case 50:portalCommand("portal save");break;
+ // The portal snapshots a 30 s run; the USB/recipe timed-test duration stays as set.
+ case 47:change(Portal);break;case 48:{const uint16_t timed=seconds;seconds=30;portalStart();seconds=timed;break;}case 49:portalStop();break;case 50:portalCommand("portal save");break;
  case 40:change(Statistics);break;case 41:change(Probes);break;case 42:change(Filters);break;
  case 43:setCaptureFilter((unsigned(captureFilter)+1)%unsigned(analysis::Filter::Count),captureSelected);redraw=true;break;
  case 44:setCaptureFilter(unsigned(captureFilter),!captureSelected);redraw=true;break;

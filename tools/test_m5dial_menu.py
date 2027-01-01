@@ -121,11 +121,14 @@ int main(int argc,char** argv){
  dialMenuOpen(DialMenu::Date);dialEditDate={2028,1,31,1,1,1};dialChoice=1;dialMenuSelect();dialMenuRotate(1);assert(dialEditDate.month==2&&dialEditDate.day==29);dialMenuSelect();render(argv[1],"05-date");dialChoice=3;dialMenuSelect();assert(savedEpoch==dragon::dateEpoch({2028,2,29,15,45,12})+240*60);
  dialMenuOpen(DialMenu::Date);dialChoice=3;rtcWrite=false;dialMenuSelect();assert(dialMenu==DialMenu::Date&&strstr(lv_label_get_text(dialMenuNote),"failed"));rtcWrite=true;
  dialMenuOpen(DialMenu::Brightness);dialMenuRotate(-1);assert(outputBrightness==95);dialMenuBack();assert(outputBrightness==100&&savedBrightness==100);dialMenuOpen(DialMenu::Brightness);dialMenuRotate(-1);dialMenuSelect();assert(savedBrightness==95&&outputBrightness==95);
+ // Leaving Brightness another way (USB 'screen settings' or 'screen menu') also ends the preview.
+ dialMenuOpen(DialMenu::Brightness);dialMenuRotate(-1);dialMenuRotate(-1);assert(outputBrightness==85);dialMenuOpen(DialMenu::Settings);assert(outputBrightness==95&&dialBrightness==95&&savedBrightness==95);
+ dialMenuOpen(DialMenu::Brightness);dialMenuRotate(1);dialMenuOpen(DialMenu::Main);assert(outputBrightness==95);dialMenuOpen(DialMenu::Brightness);dialMenuBack();assert(dialMenu==DialMenu::Settings&&outputBrightness==95&&dialBrightness==95);
  dialMenuOpen(DialMenu::Themes);std::vector<unsigned> activeIds;for(unsigned id=0;id<RadarThemeCount;++id)if(id!=34&&id!=40)activeIds.push_back(id);assert(dialMenuCount()==int(activeIds.size()));for(int i=0;i<dialMenuCount();++i){unsigned id=dialThemeAt(i);assert(id==activeIds[i]&&dialThemeLabel(id)[0]);dialMenuRotate(1);}assert(dialThemeAt(-1)==0&&dialThemeAt(dialMenuCount())==0);assert(!dialThemeLabel(40)[0]&&!dialThemeLabel(999)[0]);assert(radarTheme==theme&&themeChanges==0);dialChoice=9;dialMenuRefresh();render(argv[1],"06-themes");dialMenuSelect();assert(themeChanges==1&&!dialMenuVisible());
  radarTheme=23;dialMenuOpen(DialMenu::Settings);render(argv[1],"07-light-settings");dialChoice=3;dialMenuSelect();assert(audioLevel()==dragon::AudioLevel::Silent);dialMenuSelect();assert(audioLevel()==dragon::AudioLevel::Medium);dialMenuSelect();assert(audioLevel()==dragon::AudioLevel::High);
  lv_obj_update_layout(root);for(auto* row:dialMenuRows){lv_area_t a;lv_obj_get_coords(row,&a);for(int x:{a.x1,a.x2})for(int y:{a.y1,a.y2})assert((x-120)*(x-120)+(y-120)*(y-120)<=120*120);}
  dialMenuBack();assert(dialMenu==DialMenu::Main);dialMenuBack();assert(!dialMenuVisible());
- puts("PASS Dial menu routes, Tools > Modes node starts and refusals, Tools > BadUSB beside Modes, explicit theme selection, time/date saves, RTC failures, leap dates, brightness save/cancel and round-screen bounds");
+ puts("PASS Dial menu routes, Tools > Modes node starts and refusals, Tools > BadUSB beside Modes, explicit theme selection, time/date saves, RTC failures, leap dates, brightness save/cancel/leave and round-screen bounds");
 }
 '''.replace('NAMES', names).replace('COUNT', count).replace('ACTIVE', active).replace('NODES', nodes).replace('MENU_SOURCE', (root/'firmware/src/dial_menu.inc').as_posix())
 cpp = work/'menus.cpp'

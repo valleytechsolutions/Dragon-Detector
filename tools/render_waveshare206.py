@@ -121,7 +121,14 @@ int main(int argc,char** argv){
    assert(lv_img_buf_get_px_alpha(decoded,1,0)==128);
    const auto calls=heapCalls;assert(rectangularScalableArt(&indexed,0)==decoded&&heapCalls==calls);
    releaseRectangularClockArt();assert(liveHeapCalls==0);
-   failHeap=true;assert(!rectangularScalableArt(&indexed,0));failHeap=false;releaseRectangularClockArt();
+   // A failed PSRAM allocation is tried again by a later draw (at most twice a second), not
+   // only after the page changes; the tiles of the same pass do not retry it.
+   failHeap=true;assert(!rectangularScalableArt(&indexed,0));failHeap=false;auto tries=heapTries;
+   assert(!rectangularScalableArt(&indexed,0));lv_tick_inc(499);assert(!rectangularScalableArt(&indexed,0)&&heapTries==tries);
+   lv_tick_inc(1);decoded=rectangularScalableArt(&indexed,0);assert(decoded&&lv_img_buf_get_px_alpha(decoded,1,0)==128&&heapTries==tries+1&&liveHeapCalls==1);
+   assert(rectangularScalableArt(&indexed,0)==decoded&&heapTries==tries+1);
+   failHeap=true;assert(!rectangularScalableArt(&indexed,1));lv_tick_inc(500);assert(!rectangularScalableArt(&indexed,1)&&heapTries==tries+3);failHeap=false;
+   releaseRectangularClockArt();assert(liveHeapCalls==0);
  }
  const bool logosReady=prepareThemeLogos();assert(logosReady);width=std::atoi(argv[2]);height=std::atoi(argv[3]);pixels.resize(width*height*3);
  static std::vector<uint8_t> logoPixels(123*123*3);for(int y=0;y<123;++y)for(int x=0;x<123;++x){auto c=lv_color_hex((x/12+y/12)%2?0x68e2c1:0x72aaff);auto* p=&logoPixels[(y*123+x)*3];memcpy(p,&c,2);p[2]=(x>8&&x<114&&y>8&&y<114)?255:0;}
@@ -171,7 +178,7 @@ if args.board=='waveshare_c5_169':
     source=source.replace('#define F12 (&lv_font_montserrat_16)','#define F12 (&lv_font_montserrat_12)').replace('#define F16 (&lv_font_montserrat_20)','#define F16 (&lv_font_montserrat_16)').replace('#define F20 (&lv_font_montserrat_26)','#define F20 (&lv_font_montserrat_18)')
 (work/'render.cpp').write_text(source, encoding='utf-8')
 zig = [sys.executable, '-m', 'ziglang']
-(work/'esp_heap_caps.h').write_text('#pragma once\n#include <cstdlib>\ninline size_t heapCalls=0,liveHeapCalls=0;inline bool failHeap=false;\n#define MALLOC_CAP_SPIRAM 0\n#define MALLOC_CAP_8BIT 0\ninline void* heap_caps_malloc(size_t n,int){if(failHeap)return nullptr;auto* p=malloc(n);if(p){++heapCalls;++liveHeapCalls;}return p;}\ninline void heap_caps_free(void* p){if(p){--liveHeapCalls;free(p);}}\n')
+(work/'esp_heap_caps.h').write_text('#pragma once\n#include <cstdlib>\ninline size_t heapCalls=0,liveHeapCalls=0,heapTries=0;inline bool failHeap=false;\n#define MALLOC_CAP_SPIRAM 0\n#define MALLOC_CAP_8BIT 0\ninline void* heap_caps_malloc(size_t n,int){++heapTries;if(failHeap)return nullptr;auto* p=malloc(n);if(p){++heapCalls;++liveHeapCalls;}return p;}\ninline void heap_caps_free(void* p){if(p){--liveHeapCalls;free(p);}}\n')
 (work/'Arduino.h').write_text('#pragma once\nclass String;\n')
 includes = ['-I'+str(p) for p in (work, native, lv, root/'firmware/include', root/'firmware/src')]
 font = work/'watch-font.o'

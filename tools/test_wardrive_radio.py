@@ -16,7 +16,8 @@ source=r'''
 #define BOARD_GPS_LC76G
 using esp_event_handler_instance_t=void*;using esp_event_base_t=int;using wifi_mode_t=int;using wifi_ps_type_t=int;
 constexpr int ESP_OK=0,WIFI_MODE_NULL=0,WIFI_MODE_STA=1,WIFI_PS_MIN_MODEM=1,WIFI_PS_NONE=0,WIFI_EVENT=0,WIFI_EVENT_SCAN_DONE=1,WIFI_SCAN_TYPE_ACTIVE=0;
-enum wifi_auth_mode_t {WIFI_AUTH_OPEN,WIFI_AUTH_WEP,WIFI_AUTH_WPA_PSK,WIFI_AUTH_WPA2_PSK,WIFI_AUTH_WPA_WPA2_PSK,WIFI_AUTH_WPA2_ENTERPRISE,WIFI_AUTH_WPA3_PSK,WIFI_AUTH_WPA2_WPA3_PSK};
+// Same order as the IDF 5.1 enum these boards build with.
+enum wifi_auth_mode_t {WIFI_AUTH_OPEN,WIFI_AUTH_WEP,WIFI_AUTH_WPA_PSK,WIFI_AUTH_WPA2_PSK,WIFI_AUTH_WPA_WPA2_PSK,WIFI_AUTH_WPA2_ENTERPRISE,WIFI_AUTH_WPA3_PSK,WIFI_AUTH_WPA2_WPA3_PSK,WIFI_AUTH_WAPI_PSK,WIFI_AUTH_OWE,WIFI_AUTH_WPA3_ENT_192,WIFI_AUTH_MAX};
 struct wifi_event_sta_scan_done_t {int status;};
 struct wifi_ap_record_t {uint8_t bssid[6]{},ssid[33]{};wifi_auth_mode_t authmode=WIFI_AUTH_OPEN;int rssi=-42;uint8_t primary=6;};
 struct wifi_scan_config_t {bool show_hidden=false;int scan_type=-1;struct {struct {unsigned min,max;}active;}scan_time;};
@@ -40,6 +41,10 @@ void wardriveWifiResult(const uint8_t*,const uint8_t*,size_t,const char* auth,in
 void step(uint32_t ms){now+=ms;driveRadioLoop(now,ms);}
 void complete(unsigned count){aps.assign(count,wifi_ap_record_t{});wifi_event_sta_scan_done_t event{0};driveScanDone(nullptr,0,0,&event);inScan=false;}
 int main(){
+ // Every security mode the driver reports gets a WiGLE label; OWE/192-bit match the passive formatter.
+ assert(!strcmp(driveAuth(WIFI_AUTH_OWE),"[OWE][ESS]")&&!strcmp(driveAuth(WIFI_AUTH_WPA3_ENT_192),"[RSN][ESS]")&&!strcmp(driveAuth(WIFI_AUTH_WAPI_PSK),"[WAPI-PSK][ESS]"));
+ for(int a=WIFI_AUTH_OPEN;a<WIFI_AUTH_MAX;++a)assert(!strstr(driveAuth(wifi_auth_mode_t(a)),"UNKNOWN"));
+ assert(!strcmp(driveAuth(WIFI_AUTH_MAX),"[UNKNOWN][ESS]"));
  assert(driveRadioBegin()&&registered==1&&mode==WIFI_MODE_STA&&power==WIFI_PS_NONE);
  assert(starts==1&&!bleOn);step(1000);assert(results==0&&driveScans==0);
  complete(10);step(100);assert(results==4&&aps.size()==6&&bleOn&&driveScans==1);
@@ -61,4 +66,4 @@ for board in ('BOARD_AMOLED_175','BOARD_WAVESHARE_185B'):
     exe=work/(board+'.exe')
     subprocess.run(compiler+['-UNDEBUG','-std=c++17','-O1','-D'+board,str(path),'-o',str(exe)],cwd=root,check=True)
     subprocess.run([str(exe)],check=True)
-    print('PASS production wardrive radio profile',board)
+    print('PASS production wardrive radio profile and security labels',board)

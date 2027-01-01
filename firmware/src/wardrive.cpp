@@ -17,6 +17,7 @@
 #include <Preferences.h>
 #include <atomic>
 #endif
+bool radioDriversUp();
 namespace {
 dragon::wardrive::Nmea gps;
 SdRecords driveLog;
@@ -242,6 +243,7 @@ bool wardriveStart(){
      dragon::toolkit::status.recording||missionActive()||recipeActive()||captureEnabled||foxTransmit()){
     strlcpy(notice,"Stop other sessions / capture / fox before wardriving",sizeof(notice));return false;
   }
+  if(!radioDriversUp()){strlcpy(notice,"Bluetooth unavailable; restart before wardriving",sizeof(notice));return false;}
   if(!seen)seen=(Seen*)ps_calloc(SeenCount,sizeof(Seen));
   if(!seen){strlcpy(notice,"Wardrive cache allocation failed",sizeof(notice));return false;}
   memset(seen,0,SeenCount*sizeof(Seen));

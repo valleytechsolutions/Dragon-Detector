@@ -1,4 +1,4 @@
-"""Exercise production session lifetime, cleanup and picker controls with fake I/O."""
+"""Exercise production session lifetime, cleanup, picker, recipe-ending and mode-restore controls with fake I/O."""
 from pathlib import Path
 import argparse
 import re
@@ -16,6 +16,7 @@ driver = (root / 'firmware/src/recon.cpp').read_text(encoding='utf-8')
 header = (root / 'firmware/include/recon_internal.h').read_text(encoding='utf-8')
 ui = (root / 'firmware/src/recon_ui.cpp').read_text(encoding='utf-8')
 recipes = (root / 'firmware/src/recipes.cpp').read_text(encoding='utf-8')
+main_ui = (root / 'firmware/src/ui.cpp').read_text(encoding='utf-8')
 
 
 def function(source, signature):
@@ -145,7 +146,7 @@ source += r'''
 bool wardriveUploadBusy(){return false;}void wardriveUploadCancel(){}
 bool wardriveBusy(){return false;}void reconEndWardrive(){}
 bool bluejayBusy(){return false;}bool bluejayOpen(){return true;}void bluejayClose(){++bluejayCloses;}
-bool nodeBusy(){return nodeOwned;}void recipeStop(){++recipeStops;}
+bool nodeBusy(){return nodeOwned;}void recipeStop(){++recipeStops;}void recipeModeChosen(){}uint32_t reconModeChanges(){return 0;}
 void uiShow(const char* page){shown=page;}
 void csiSurvey(bool){}void surveyRestore(){++surveyRestores;}
 ReconMode currentMode=ReconMode::Radar,surveyPrevious=ReconMode::Radar;
@@ -157,13 +158,15 @@ uint8_t apKeys[ApCapacity][6]{},clientKeys[ClientCapacity][6]{};
 unsigned apRows=0,clientRows=0,csiCount=0,fileCount=0,fileIndex=0;
 struct CsiRow{uint8_t mac[6];}csiRows[1];void csiStartNetwork(const uint8_t*){}
 void networkConnect(unsigned){}
+unsigned portalStarts=0;uint16_t portalSeconds=0;bool portalRefuses=false;
+bool portalStart(){++portalStarts;portalSeconds=seconds;return !portalRefuses;}
 ''' + function(ui, 'void change(') + '\n'
 # Compile production event handling verbatim for the controls under test.
 # No packet builder, protocol worker or serial port is exercised.
 action = function(ui, 'void action(lv_event_t* e)')
 assert 'case 28:' not in action  # No stale on-device duration control.
 source += action[:action.index(' switch(id){')] + ' switch(id){\n'
-for first, following in ((22, 23), (29, 30), (32, 33), (33, 34)):
+for first, following in ((22, 23), (29, 30), (32, 33), (33, 34), (48, 49)):
     source += action[action.index(f'case {first}:'):action.index(f'case {following}:')] + '\n'
 source += 'default:break;}}\n' + function(ui, 'void reconLeave(') + '\n' + function(ui, 'void reconPage(')
 source += 'void draw(){redraw=false;}void updateStatus(){}\n' + function(ui, 'void reconViewLoop(') + r'''
@@ -176,7 +179,7 @@ void reset(){
  allStops=recipeStops=surveyRestores=bluejayCloses=0;nodeOwned=false;shown.clear();
  view=Confirm;networkReturn=WifiTools;chosen=AttackMode::Beacon;pageRequested=false;
  apRows=clientRows=0;for(auto& a:apStorage)a=Ap{};for(auto& c:clientStorage)c=Client{};
- currentMode=ReconMode::Radar;surveyModeOwned=surveyListenOwned=false;
+ currentMode=ReconMode::Radar;surveyModeOwned=surveyListenOwned=false;portalStarts=portalSeconds=0;portalRefuses=false;
  root=body=info=reinterpret_cast<lv_obj_t*>(uintptr_t(1));
 }
 void assertRestored(){assert(!status.active&&!bleSchedule.active()&&!status.stopUnconfirmed&&radioEnabled&&channelLock==9);assert((radioTransitions==std::vector<bool>{false,true}));}
@@ -295,7 +298,17 @@ source += r'''
  reset();view=Confirm;click(22);apRows=1;std::memcpy(apKeys[0],selectedMac,6);
  aps[0].used=true;std::memcpy(aps[0].mac,selectedMac,6);aps[0].seen=clockNow-30001;
  click(1000);assert(view==Networks&&!target.hasAp);click(2);assert(view==Confirm);
- puts("PASS production session lifetimes, rollover, cleanup, failures, timed defaults and MAC-stable picker return context");
+ // A recording capture keeps its mode: the network list opens without a
+ // survey switch, so nothing stops the capture or saves a mode to restore.
+ reset();status.recording=true;view=WifiTools;click(22);
+ assert(view==Networks&&status.recording&&currentMode==ReconMode::Radar&&!surveyModeOwned);
+ // Portal START 30 SECONDS runs 30 s, refused or not, and leaves the timed
+ // duration that USB 'tool seconds' and recipes set for later timed starts.
+ for(bool refused:{false,true}){
+  reset();seconds=5;portalRefuses=refused;click(48);assert(portalStarts==1&&portalSeconds==30&&seconds==5);
+  assert(start(AttackMode::Beacon));assert(status.durationSeconds==5);stop();
+ }
+ puts("PASS production session lifetimes, rollover, cleanup, failures, timed defaults, portal duration, capture-safe survey and MAC-stable picker return context");
 }
 '''
 (work / 'test.cpp').write_text(source, encoding='utf-8')
@@ -315,3 +328,277 @@ int main(){assert(!start(AttackMode::Beacon,false,0));assert(!start(AttackMode::
 subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', str(work / 'p4.cpp'), '-o', str(work / 'p4.exe')], check=True)
 subprocess.run([str(work / 'p4.exe')], check=True)
 print('PASS P4 passive-only start stub; timed recipe/USB defaults and explicit recipe rate retained')
+
+# Recipe endings, the prior-mode restore, the survey shortcut and capture-owned
+# modes, compiled from production recon.cpp, recipes.cpp and recon_ui.cpp with
+# fake radio owners, NVS and an SD writer that finalizes on request.
+recipes_ns = recipes[recipes.index('namespace {'):recipes.index('String path(')] + '}\n'
+run_block = function(recipes, 'if(ok){restore();previous=reconMode();')
+assert 'reconStop()' not in function(recipes, 'void finish(')
+# Showing the radar ends a running recipe (ui.cpp uiShow); the Modes pick goes there.
+assert 'if(name=="radar")recipeStop();' in main_ui
+pick = next(line for line in function(ui, 'void action(lv_event_t* e)').splitlines() if line.startswith(' if(id>=100&&'))
+modes = r'''
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <string>
+#include "recon_recipe.h"
+struct String:std::string {using std::string::string;String(const std::string& s):std::string(s){}};
+uint32_t clockNow=1000;uint32_t millis(){return clockNow;}
+size_t mockStrlcpy(char* out,const char* in,size_t capacity){
+ const size_t length=std::strlen(in);
+ if(capacity){const size_t n=std::min(length,capacity-1);std::memcpy(out,in,n);out[n]=0;}
+ return length;
+}
+#define strlcpy mockStrlcpy
+namespace dragon {
+enum class ReconMode:uint8_t {Radar,Axon,Alpr,Sky,Wifi,Ble,WifiCapture,BleCapture,BleActive,Count};
+inline bool validMode(unsigned m){return m<unsigned(ReconMode::Count);}
+namespace tx {
+enum class AttackMode {Beacon,Count};
+struct AttackTarget {bool hasAp=false,hasClient=false;uint8_t bssid[6]{},client[6]{},channel=6,destinationChannel=1;char ssid[33]{};};
+}
+}
+using dragon::ReconMode;using dragon::validMode;
+uint8_t channelLock=0;int trackedContact=-1;bool radioEnabled=true;
+bool nodeOwned=false,labOwned=false,portalOwned=false,missionOn=false;unsigned applies=0,portalStops=0,missionStops=0;
+bool nodeBusy(){return nodeOwned;}bool wardriveBusy(){return false;}bool wardriveUploadBusy(){return false;}
+bool portalActive(){return portalOwned;}bool csiActive(){return false;}bool networkActive(){return false;}bool bleLabOwnsRadio(){return labOwned;}
+bool radioStandby(){return false;}void radioApplyMode(){++applies;if(!labOwned&&!portalOwned&&!nodeOwned)radioEnabled=true;}void setRadio(bool on){radioEnabled=on;}
+void wardriveStop(){}void networkStop(){}void csiStop(){}void portalStop(){if(portalOwned)++portalStops;portalOwned=false;}
+bool missionActive(){return missionOn;}bool missionStart(bool,const char*){if(missionOn)return false;missionOn=true;return true;}void missionStop(){if(missionOn)++missionStops;missionOn=false;}
+namespace dragon::toolkit {
+using namespace tx;
+''' + function(header, 'struct Status ') + ';\n' + function(header, 'struct Ap ') + r''';
+Status status;AttackTarget target;uint16_t seconds=15,rate=10;bool captureSelected=false;Ap targetAp;
+struct Prefs {unsigned saved=0;void putUChar(const char*,unsigned value){saved=value;}};
+struct Card {bool accepting=false,closing=false;void stop(){accepting=false;closing=true;}bool busy()const{return accepting||closing;}};
+static ReconMode mode=ReconMode::Radar;static Prefs prefs;static uint32_t modeChanges=0;static bool wifiRecording=false;
+static bool captureModeOwned=false;static ReconMode capturePreviousMode=ReconMode::Radar;static uint8_t capturePreviousLock=0;
+static bool captureDirty=false,captureOnCard=false,cardMedia=false;static Card cardCapture;static uint32_t captureAt=0;
+void say(const char* message){strlcpy(status.message,message,sizeof(status.message));}
+Ap* selected(){return target.hasAp?&targetAp:nullptr;}
+static bool captureInit(bool ble,bool){captureOnCard=cardMedia;status.bytes=24;status.records=0;status.bleCapture=ble;captureAt=millis();status.recording=true;wifiRecording=!ble;captureDirty=!captureOnCard;cardCapture.accepting=captureOnCard;return true;}
+bool captureStart(bool ble,bool eapol=false);bool captureSave(){return false;}
+bool start(AttackMode,bool continuous=false,uint16_t=0){if(status.active)return false;status.active=true;status.durationSeconds=continuous?0:seconds;status.started=millis();return true;}
+void stop(){status.active=false;}
+''' + function(driver, 'static bool busy()') + '\n' + function(driver, 'bool captureStart(bool ble,bool eapol)') + '\n' + function(driver, 'void captureStop()') + r'''
+}
+using namespace dragon::toolkit;
+''' + '\n'.join(function(driver, signature) for signature in (
+    'static bool modeAvailable(', 'bool reconSetMode(', 'uint32_t reconModeChanges(', 'void reconStop(',
+    'bool reconStorageBusy(', 'bool reconOwnsRadio(', 'ReconMode reconMode(')) + '\n'
+modes += recipes_ns + '\n'.join(function(recipes, signature) for signature in (
+    'bool recipeActive(', 'void recipeStop(', 'void recipeModeChosen(', 'void recipeLoop(')) + '\n'
+modes += 'void run(const String& name){bool ok=dragon::recipe::parse(name.c_str(),name.size(),plan);assert(ok);' + run_block + '}\n'
+modes += function(ui, 'enum View ') + ';\nView view=Tools,networkReturn=WifiTools;bool redraw=false;\n'
+modes += 'void csiSurvey(bool){}bool radioSurveyListen(bool){return true;}\n'
+modes += next(line for line in ui.splitlines() if line.startswith('bool surveyModeOwned=')) + '\n'
+modes += function(ui, 'void surveyRestore(') + '\n' + function(ui, 'void change(') + '\n'
+modes += 'std::string shown;void uiShow(const char* page){shown=page;if(shown=="radar")recipeStop();}\n'
+modes += 'void choose(int id){' + pick + '}\n'
+modes += 'void survey(){switch(22){' + action[action.index('case 22:'):action.index('case 23:')] + '}}\n'
+modes += r'''
+std::string message(){return result;}
+void loop(unsigned times=1){while(times--){recipeLoop();clockNow+=10;}}
+void reset(){
+ recipeStop();status=Status{};target=AttackTarget{};seconds=15;rate=10;captureSelected=false;
+ mode=ReconMode::Radar;prefs.saved=0;captureModeOwned=captureDirty=captureOnCard=cardMedia=false;cardCapture=Card{};
+ channelLock=0;nodeOwned=labOwned=portalOwned=missionOn=false;portalStops=missionStops=0;restoring=false;
+ surveyModeOwned=surveyListenOwned=false;view=Tools;radioEnabled=true;shown.clear();
+}
+void finalizeCard(){cardCapture.closing=false;status.saving=false;}
+int main(){
+ // A portal started during a WAIT ends the recipe but keeps running. The
+ // prior mode returns when the portal releases the radio, not before.
+ reset();run("MODE 4\nWAIT 300\n");loop(2);assert(recipeActive()&&mode==ReconMode::Wifi&&prefs.saved==4);
+ portalOwned=true;loop();assert(!recipeActive()&&portalOwned&&!portalStops);
+ assert(message()=="Another radio mode started; radio mode restores when the radio is free"&&mode==ReconMode::Wifi);
+ portalOwned=false;loop();assert(mode==ReconMode::Radar&&prefs.saved==0);
+ assert(message()=="Another radio mode started; radio mode restored");
+ // A continuous test and a session started during the recipe outlive its completion.
+ reset();channelLock=3;run("WAIT 1\n");loop();assert(start(dragon::tx::AttackMode::Beacon,true)&&missionStart(false,"user"));
+ clockNow+=1000;loop();assert(!recipeActive()&&status.active&&missionOn&&!missionStops);
+ assert(message()=="Completed; radio mode restores when the radio is free");
+ stop();loop();assert(message()=="Completed; radio mode restored"&&channelLock==3);
+ // The recipe's own test, capture and session are ended by Stop, and a
+ // timed test it waits for is never mistaken for a test started later.
+ reset();run("MISSION WIFI\nCAPTURE WIFI\nTOOL 0 5 10\nWAIT 60\n");loop(3);
+ assert(missionOn&&status.recording&&status.active&&mode==ReconMode::WifiCapture);
+ recipeStop();assert(!missionOn&&!status.recording&&!status.active&&missionStops==1&&mode==ReconMode::Radar);
+ assert(message()=="Stopped; radio mode restored");
+ reset();run("TOOL 0 5 10\nWAIT 60\n");loop();assert(status.active);stop();clockNow+=5;
+ assert(start(dragon::tx::AttackMode::Beacon,true));loop();assert(recipeActive()&&status.active);
+ recipeStop();assert(status.active&&message()=="Stopped; radio mode restores when the radio is free");stop();loop();
+ // An SD capture still finalizing blocks the restore; the result says so
+ // until the file closes, then the prior mode and NVS value return.
+ reset();cardMedia=true;run("MODE 4\nCAPTURE WIFI\nWAIT 60\n");loop(3);assert(status.recording&&captureOnCard);
+ clockNow+=60000;loop();assert(!recipeActive()&&status.saving&&mode==ReconMode::Wifi&&prefs.saved==4);
+ assert(message()=="Completed; radio mode restores when the radio is free");loop(3);assert(mode==ReconMode::Wifi);
+ finalizeCard();loop();assert(mode==ReconMode::Radar&&prefs.saved==0&&message()=="Completed; radio mode restored"&&radioEnabled);
+ // A radar paused while the restore waits stays paused once the mode returns.
+ reset();cardMedia=true;run("MODE 4\nCAPTURE WIFI\nWAIT 60\n");loop(3);clockNow+=60000;loop();assert(!recipeActive()&&status.saving);
+ setRadio(false);loop();assert(mode==ReconMode::Wifi);finalizeCard();loop();
+ assert(mode==ReconMode::Radar&&prefs.saved==0&&!radioEnabled&&message()=="Completed; radio mode restored");
+ // A restore that happens at once re-applies the mode and its radar, as before.
+ reset();run("MODE 4\nWAIT 60\n");loop(2);setRadio(false);recipeStop();assert(mode==ReconMode::Radar&&radioEnabled);
+ // BLE Lab taking the radio is restored after it releases it.
+ reset();run("MODE 5\nWAIT 300\n");loop(2);labOwned=true;loop();assert(!recipeActive()&&mode==ReconMode::Ble);
+ labOwned=false;loop();assert(mode==ReconMode::Radar&&message()=="Another radio mode started; radio mode restored");
+ // A RAM capture started during the recipe keeps recording. Home then ends
+ // it and the prior mode returns; a mode chosen instead is kept.
+ for(bool chooseMode:{false,true}){
+  reset();run("MODE 4\nWAIT 60\n");loop(2);assert(captureStart(false)&&mode==ReconMode::WifiCapture);
+  clockNow+=60000;loop();assert(!recipeActive()&&status.recording&&mode==ReconMode::WifiCapture);
+  assert(message()=="Completed; radio mode restores when the radio is free");
+  if(chooseMode){assert(reconSetMode(ReconMode::Ble));loop();assert(mode==ReconMode::Ble&&prefs.saved==5);
+   assert(message()=="Completed; another mode was chosen; not restored");}
+  else{reconStop();assert(mode==ReconMode::Wifi);loop();assert(mode==ReconMode::Radar&&prefs.saved==0&&message()=="Completed; radio mode restored");}
+  loop(3);assert(!restoring);
+ }
+ // A mode picked in Modes ends the recipe and is kept: the recipe's restore
+ // never replaces it. A RAM capture the recipe owns ends with the pick.
+ for(bool capture:{false,true}){
+  reset();run(capture?"MODE 4\nCAPTURE WIFI\nWAIT 300\n":"MODE 4\nWAIT 300\n");loop(capture?3:2);assert(recipeActive()&&status.recording==capture);
+  choose(100+unsigned(ReconMode::Ble));assert(shown=="radar"&&!recipeActive()&&!status.recording&&mode==ReconMode::Ble&&prefs.saved==5);
+  assert(message()=="Stopped; another mode was chosen; not restored");loop(3);assert(mode==ReconMode::Ble&&prefs.saved==5&&!restoring);
+ }
+ // Picking the recording capture's own mode changes nothing, so leaving for
+ // the radar ends the recipe with the usual restore.
+ reset();run("MODE 4\nCAPTURE WIFI\nWAIT 300\n");loop(3);choose(100+unsigned(ReconMode::WifiCapture));
+ assert(shown=="radar"&&!recipeActive()&&!status.recording&&mode==ReconMode::Radar&&prefs.saved==0&&message()=="Stopped; radio mode restored");
+ // A pick refused while the recipe's test holds the radio leaves the recipe running.
+ reset();run("TOOL 0 5 10\nWAIT 60\n");loop();choose(100+unsigned(ReconMode::Ble));
+ assert(shown.empty()&&recipeActive()&&status.active&&mode==ReconMode::Radar);recipeStop();
+ // Re-selecting the recording capture's own mode keeps its AP channel lock
+ // and the saved mode; another mode still ends the capture.
+ reset();captureSelected=true;target.hasAp=true;target.channel=11;targetAp.used=true;targetAp.channel=11;targetAp.seen=clockNow;
+ assert(captureStart(false)&&channelLock==11&&mode==ReconMode::WifiCapture);const uint32_t chosen=reconModeChanges();
+ assert(reconSetMode(ReconMode::WifiCapture)&&status.recording&&channelLock==11&&prefs.saved==0&&reconModeChanges()==chosen);
+ captureStop();assert(mode==ReconMode::Radar&&channelLock==0&&prefs.saved==0);
+ captureDirty=false;assert(captureStart(false)&&reconSetMode(ReconMode::Wifi)&&!status.recording&&mode==ReconMode::Wifi&&prefs.saved==4);
+ // Survey / select network leaves a RAM capture recording in its own mode
+ // and never saves the capture mode as the mode to return to.
+ reset();assert(captureStart(false));view=Tools;survey();
+ assert(view==Networks&&status.recording&&mode==ReconMode::WifiCapture&&!surveyModeOwned&&prefs.saved==0);
+ change(WifiTools);assert(status.recording&&mode==ReconMode::WifiCapture);captureStop();
+ assert(mode==ReconMode::Radar&&prefs.saved==0);
+ reset();view=Tools;survey();assert(view==Networks&&mode==ReconMode::Wifi&&surveyModeOwned&&surveyPrevious==ReconMode::Radar);
+ change(WifiTools);assert(mode==ReconMode::Radar&&prefs.saved==0&&!surveyModeOwned);
+ puts("PASS recipe endings keep foreign sessions, report and retry the mode restore, keep a Modes pick and a paused radar, capture-owned mode reselect and survey");
+}
+'''
+(work / 'modes.cpp').write_text(modes, encoding='utf-8')
+quiet = ['-Wall', '-Wextra', '-Wno-format', '-Wno-misleading-indentation', '-Wno-parentheses', '-Wno-sign-compare']
+subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', *quiet, '-I'+str(root/'firmware/include'), str(work / 'modes.cpp'), '-o', str(work / 'modes.exe')], check=True)
+subprocess.run([str(work / 'modes.exe')], check=True)
+
+# A capture save or SD finalization pauses Wi-Fi analysis, but a running
+# session keeps logging the frames heard meanwhile (production reconWifi).
+wifi = r'''
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <cstddef>
+#include <algorithm>
+uint32_t clockNow=1000;uint32_t millis(){return clockNow;}
+size_t mockStrlcpy(char* out,const char* in,size_t capacity){
+ const size_t length=std::strlen(in);
+ if(capacity){const size_t n=std::min(length,capacity-1);std::memcpy(out,in,n);out[n]=0;}
+ return length;
+}
+#define strlcpy mockStrlcpy
+namespace dragon {
+struct WifiFrame {bool valid=false,eapol=false,beacon=false;uint8_t security=0;char name[33]{};};
+WifiFrame parseWifi(const uint8_t* p,size_t n){WifiFrame f;f.valid=n>=24;f.beacon=f.valid&&p[0]==0x80;return f;}
+namespace analysis {
+enum class Filter {All};struct Probe {};
+struct Counters {unsigned frames=0;void observe(const uint8_t*,size_t,const WifiFrame&){++frames;}};
+void observeProbe(Probe*,unsigned,const WifiFrame&,int,uint8_t,uint32_t){}bool accepts(Filter,const WifiFrame&){return true;}
+}
+namespace tx {enum class AttackMode {Beacon,SaeCommit,Count};struct AttackTarget {uint8_t bssid[6]{};};}
+}
+unsigned sessionFrames=0;void missionWifi(const dragon::WifiFrame& f,const uint8_t*,size_t,int,uint8_t){if(f.valid)++sessionFrames;}
+namespace dragon::toolkit {
+using namespace tx;
+''' + function(header, 'struct Status ') + ';\n' + function(header, 'struct Ap ') + ';\n' + function(header, 'struct Client ') + r''';
+constexpr unsigned ApCapacity=4,ClientCapacity=4;Ap apStorage[ApCapacity];Ap* aps=apStorage;Client clientStorage[ClientCapacity];Client* clients=clientStorage;
+Status status;analysis::Counters counters;analysis::Probe* probes=nullptr;AttackTarget running;
+analysis::Filter recordingFilter=analysis::Filter::All;bool recordingSelected=false,captureEapol=false;
+uint8_t recordingAp[6]{},saeClient[6]{},token[128]{};size_t tokenSize=0;unsigned appended=0;
+bool targetsFrame(const uint8_t*,size_t,const uint8_t*){return false;}size_t saeChallenge(const uint8_t*,size_t,const uint8_t*,const uint8_t*,uint8_t*,size_t){return 0;}
+size_t pcapRecord(uint8_t*,size_t,const uint8_t*,size_t,size_t,uint64_t,int,uint8_t){return 16;}bool appendCapture(const uint8_t*,size_t){++appended;return true;}
+bool beaconValid(const uint8_t*,size_t){return true;}bool unicastAddress(const uint8_t*){return true;}
+uint8_t beaconChannel(const uint8_t*,size_t,uint8_t channel){return channel;}bool stationPair(const uint8_t*,size_t,uint8_t*,uint8_t*){return false;}
+}
+using namespace dragon;using namespace dragon::tx;using namespace dragon::toolkit;
+''' + function(driver, 'void reconWifi(') + r'''
+int main(){
+ uint8_t beacon[64]{0x80};beacon[10]=2;
+ status.saving=true;for(unsigned i=0;i<3;++i)reconWifi(beacon,sizeof(beacon),sizeof(beacon),0,-50,6);
+ assert(sessionFrames==3&&counters.frames==0&&!aps[0].used);
+ status.saving=false;reconWifi(beacon,sizeof(beacon),sizeof(beacon),0,-50,6);
+ assert(sessionFrames==4&&counters.frames==1&&aps[0].used&&!appended);
+}
+'''
+(work / 'wifi.cpp').write_text(wifi, encoding='utf-8')
+subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', *quiet, str(work / 'wifi.cpp'), '-o', str(work / 'wifi.exe')], check=True)
+subprocess.run([str(work / 'wifi.exe')], check=True)
+print('PASS Wi-Fi session frames continue through a capture save or SD finalization')
+
+# A short storage write keeps the bytes it reported; the retry appends only the
+# remainder, so RCN1/PRB1/REL1 records stay aligned (production missions.cpp).
+missions = (root / 'firmware/src/missions.cpp').read_text(encoding='utf-8')
+session_code = r'''
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+#include "mission_format.h"
+struct String:std::string {using std::string::string;String(const std::string& s):std::string(s){}};
+size_t mockStrlcpy(char* out,const char* in,size_t capacity){
+ const size_t length=std::strlen(in);
+ if(capacity){const size_t n=std::min(length,capacity-1);std::memcpy(out,in,n);out[n]=0;}
+ return length;
+}
+#define strlcpy mockStrlcpy
+constexpr int FILE_APPEND=1;
+std::map<std::string,std::string> disk;std::vector<size_t> accepted; // bytes each next write accepts
+struct File {
+ std::string* data=nullptr;explicit operator bool()const{return data;}
+ size_t write(const uint8_t* p,size_t n){size_t k=n;if(!accepted.empty()){k=std::min(n,accepted.front());accepted.erase(accepted.begin());}data->append((const char*)p,k);return k;}
+ void flush(){}void close(){}
+};
+struct Storage {File open(const String& path,int){return File{&disk[path]};}} storage;
+Storage* bleLabStorage(){return &storage;}bool bleLabStorageSpace(size_t){return true;}
+using namespace dragon::mission;
+constexpr unsigned MaxSeen=512,MaxRelations=128;constexpr const char* missionsRoot="/missions";
+size_t sessionLimit(){return 1024*1024;}bool manifest(){return true;}
+'''
+session_code += missions[missions.index('struct Buffer {'):missions.index('const char* files[]')]
+session_code += next(line for line in missions.splitlines() if line.startswith('const char* files[]')) + '\n'
+for signature in ('String directory(const char* name)', 'String directory(const String& name)', 'bool append(', 'bool flush(', 'void finish('):
+    session_code += function(missions, signature) + '\n'
+session_code += r'''
+int main(){
+ session=new Session();session->active=true;strlcpy(session->name,"s1",sizeof(session->name));
+ std::string expected;uint8_t mac[6]={2,3,4,5,6,7},record[ObservationSize];
+ for(unsigned i=0;i<5;++i){observation(record,i*100,mac,-60,6,'a');assert(append(0,record,sizeof(record)));expected.append((const char*)record,sizeof(record));}
+ accepted={30};assert(!flush(0));assert(disk["/missions/s1/obs.rlog"]==expected.substr(0,30)&&session->buffers[0].size==expected.size()-30);
+ accepted={0};assert(!flush(0)&&disk["/missions/s1/obs.rlog"].size()==30);
+ accepted={10};finish("Stopped by user");
+ assert(disk["/missions/s1/obs.rlog"]==expected.substr(0,40)&&!strcmp(session->reason,"Storage write failed"));
+ session->active=true;assert(flush(0)&&disk["/missions/s1/obs.rlog"]==expected&&!session->buffers[0].size);
+ assert(disk["/missions/s1/obs.rlog"].size()%ObservationSize==0);
+}
+'''
+(work / 'sessions.cpp').write_text(session_code, encoding='utf-8')
+subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', *quiet, '-I'+str(root/'firmware/include'), str(work / 'sessions.cpp'), '-o', str(work / 'sessions.exe')], check=True)
+subprocess.run([str(work / 'sessions.exe')], check=True)
+print('PASS session logs retry only the unwritten remainder after a short write')

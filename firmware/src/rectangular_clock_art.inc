@@ -50,6 +50,7 @@ struct RectangularArtCache {
   const uint8_t* sourceData=nullptr;
   lv_img_dsc_t image{};
   uint8_t* pixels=nullptr;
+  uint32_t failedAt=0; // LVGL tick of a failed allocation for source
 };
 static RectangularArtCache rectangularArtCache[2];
 static void releaseRectangularClockArt(){
@@ -62,12 +63,14 @@ static const lv_img_dsc_t* rectangularScalableArt(const lv_img_dsc_t* source,uns
   if(!source||!source->data)return nullptr;
   if(source->header.cf<LV_IMG_CF_INDEXED_1BIT||source->header.cf>LV_IMG_CF_INDEXED_8BIT)return source;
   auto& cache=rectangularArtCache[slot%2];
-  if(cache.source==source&&cache.sourceData==source->data)return cache.pixels?&cache.image:nullptr;
+  // After a failed PSRAM allocation the art is blank only until a later draw tries again,
+  // at most twice a second rather than in every 32-row tile.
+  if(cache.source==source&&cache.sourceData==source->data&&(cache.pixels||lv_tick_elaps(cache.failedAt)<500))return cache.pixels?&cache.image:nullptr;
   lv_img_cache_invalidate_src(&cache.image);heap_caps_free(cache.pixels);cache={};
   cache.source=source;cache.sourceData=source->data;
   const size_t size=size_t(source->header.w)*source->header.h*LV_IMG_PX_SIZE_ALPHA_BYTE;
   cache.pixels=(uint8_t*)heap_caps_malloc(size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
-  if(!cache.pixels)return nullptr;
+  if(!cache.pixels){cache.failedAt=lv_tick_get();return nullptr;}
   cache.image.header=source->header;cache.image.header.cf=LV_IMG_CF_TRUE_COLOR_ALPHA;
   cache.image.data_size=size;cache.image.data=cache.pixels;
   for(unsigned y=0;y<source->header.h;++y)for(unsigned x=0;x<source->header.w;++x){

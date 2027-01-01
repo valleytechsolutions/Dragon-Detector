@@ -54,10 +54,12 @@ void p4NodeBleDrain(void(*seen)(const uint8_t*,int)){
 }
 void p4NodeBleStop(){++sim::bleStops;sim::bleBusy=sim::blePending=false;}
 bool radioEnabled=true,blePhase=false,wardriveTransition=false;
+// radio.cpp on the P4: setRadio keeps the radar as asked for and applies standby (the clock pages) on top.
+bool p4RadarRequested=true;namespace sim {bool standby=false;}
 std::atomic<bool> wardriveScanning{false};
 int trackedContact=7;uint8_t channelLock=11,wifiChannel=1;
 uint32_t lastAccounting=0;unsigned radioTransferDepth=0;
-void setRadio(bool on){radioEnabled=on;}
+void setRadio(bool on){p4RadarRequested=on;radioEnabled=on&&!sim::standby;}
 StaticQueue_t observationsQueue;QueueHandle_t queue=&observationsQueue;
 esp_err_t esp_event_loop_create_default(){return ESP_OK;}
 esp_err_t esp_event_handler_instance_register(int,int,void(*)(void*,int,int32_t,void*),void*,void** out){
@@ -98,7 +100,7 @@ esp_err_t esp_now_send(const uint8_t*,const uint8_t* data,size_t size){
 void restored(size_t retained){
   assert(!radioNodeOwned()&&!sim::lease&&!sim::station&&!sim::espnow&&!sim::handler);
   assert(!sim::bleBusy&&!sim::blePending);
-  assert(!wardriveTransition&&!wardriveScanning&&radioEnabled&&trackedContact==7&&channelLock==11);
+  assert(!wardriveTransition&&!wardriveScanning&&radioEnabled==!sim::standby&&p4RadarRequested&&trackedContact==7&&channelLock==11);
   assert(sim::allocations.size()==retained);
 }
 int main(){
@@ -150,5 +152,12 @@ int main(){
   assert(!radioNodeBegin(config,nullptr,nullptr,why,sizeof why));restored(retained);
   sim::ready=true;uint8_t address[6]{};radioNodeMac(address);assert(address[0]==0x22);
   assert(radioNodeBegin(config,nullptr,nullptr,why,sizeof why));radioNodeEnd();restored(retained);
-  puts("PASS P4 node adapter: both modes, continuous discovery, companion MAC, BLE delivery and exit, repeat sessions and nine failure cleanups");
+  // Started from a clock page (radio standby): the radar the user left on is still on
+  // once standby ends, after a node session and after a failed start. One paused by hand stays paused.
+  sim::standby=true;setRadio(true);assert(!radioEnabled);
+  assert(radioNodeBegin(config,nullptr,nullptr,why,sizeof why));assert(!p4RadarRequested);radioNodeEnd();restored(retained);
+  sim::failure=sim::Peer;assert(!radioNodeBegin(config,nullptr,nullptr,why,sizeof why));restored(retained);sim::failure=sim::None;
+  sim::standby=false;setRadio(p4RadarRequested);assert(radioEnabled);   // what setRadioStandby(false) does
+  setRadio(false);assert(radioNodeBegin(config,nullptr,nullptr,why,sizeof why));radioNodeEnd();assert(!p4RadarRequested&&!radioEnabled);setRadio(true);
+  puts("PASS P4 node adapter: both modes, continuous discovery, companion MAC, BLE delivery and exit, repeat sessions, nine failure cleanups and the radar request through standby");
 }

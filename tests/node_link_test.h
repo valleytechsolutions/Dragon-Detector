@@ -1094,6 +1094,20 @@ static void nodeKeyedTests(){
    assert(b.noted(Note::KeyLost)==1&&b.notedCores.back()==Core::Jcmk&&!b.noted(Note::CoreLost));   // the USB log says why: the key, not silence
    b.air=[&](const Mac& to,const Bytes& d){return core(to,d);};b.rejectPeer=false;
    assert(b.until([&]{return b.link.status().linked;},9000));assert(b.keyed(core.mac));}
+  // The same refusal inside a report: the probe of a silent core is on the air and a
+  // message for the core waits behind it. The node searches at once; it does not go on
+  // listening and sweeping while unlinked, and sends nothing to the core it removed.
+  {Bench b(NodeFamily::Jcmk);JcmkCore core;core.bench=&b;core.keyed=true;b.config.encrypted=true;b.config.ble=false;
+   b.air=[&](const Mac& to,const Bytes& d){return core(to,d);};
+   assert(b.begin());assert(b.until([&]{return b.link.status().linked;}));const Status& s=b.link.status();
+   core.mute=true;assert(b.until([&]{return b.inFlight&&b.flightData[4]==CoreRequest;},15000));assert(s.linked&&s.phase==Phase::Report);
+   b.rejectPeer=true;b.hear(core.mac,textFrame(Admin,1,""));     // a full-size role frame: its RoleAck waits for the probe's report
+   assert(b.until([&]{return b.noted(Note::KeyLost)==1;},20));
+   assert(!s.linked&&s.phase==Phase::Search&&!b.peers.count(core.mac));
+   const size_t from=b.log.size(),sweeps=b.scanned.size();b.run(12000);
+   assert(s.phase==Phase::Search&&b.scanned.size()==sweeps&&b.log.size()>from);
+   for(size_t i=from;i<b.log.size();++i)assert(b.log[i].data[4]==CoreRequest&&isBroadcast(b.log[i].to));   // only the search's questions
+   core.mute=false;b.rejectPeer=false;assert(b.until([&]{return s.linked;},9000));assert(b.keyed(core.mac)&&s.links==2);}
 }
 
 static void nodeLinkTests(){
