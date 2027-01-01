@@ -1,10 +1,9 @@
 # Installation and hosting status
 
-Updated December 31, 2026. Current firmware release: **0.14.18**. See the
+Updated January 1, 2027. Current firmware release: **0.14.18**. See the
 [release notes](RELEASE-0.14.18.md). Firmware 0.14.18 installs from the
 [companion site](https://valleytech-dragon-detector.pages.dev/#install). The
-release flasher below offers the newest firmware published in GitHub Releases,
-currently 0.14.17.
+release flasher below offers the newest firmware published in GitHub Releases.
 
 ## Official release flasher
 

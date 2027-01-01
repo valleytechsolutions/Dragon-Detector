@@ -21,8 +21,10 @@ retryable, do not start while a recipe or mission is running, keep Cancel and
 are no longer cut off by the network-tool time limit. Automatic clock recovery
 over Wi-Fi waits for recipes, missions and radar capture.
 
-Recipes now stop only the sessions they started and say when the previous mode
-could not be restored. Opening the network list or choosing the current mode
+Recipes now stop only the sessions they started, including when a user replaces
+a session before the next loop or within the same clock tick. They also say when
+the previous mode could not be restored. Opening the network list or choosing
+the current mode
 during a RAM capture no longer stops it or unlocks its channel, and mission
 observations made while a capture saves are kept.
 
@@ -54,7 +56,8 @@ window that cannot be closed.
 
 ## Waveshare P4 Knob 0.14.18 Beta 2
 
-The P4 Knob beta gets the same review fixes. A later `node stop` cancels a
+The P4 Knob beta fixes recipe ownership and native session recovery. A later
+`node stop` cancels a
 pending node resume, the radar resumes after a node started in standby or
 during a recipe restore, a refused sleep or power-off turns SD event logging
 back on, and a tone cut off by file playback leaves the player idle. Choosing a
@@ -62,19 +65,28 @@ detector profile while a recipe runs now ends the recipe and keeps that
 profile. Its bootloader, partition table and file system image are the ones
 the 0.14.17 Beta 2 package already installs.
 
+## ESP-Mosaico 1.2 0.14.18 Beta 1
+
+The Mosaico beta is rebuilt from its native board sources. It fixes remembered
+node startup, queued touch input and recipe ownership, while retaining the
+existing passive radio capability limits and dedicated fresh-install flow.
+Matching [source and relinking materials](https://valleytech-dragon-detector.pages.dev/resources/mosaico-build-materials-0.14.18-beta1/README.html)
+accompany the package. The updated application has not been tested on a physical
+Mosaico.
+
 ## Installation and validation
 
 Use the [web flasher](https://valleytech-dragon-detector.pages.dev/) and select
 the exact board. Compatible updates preserve settings and filesystem data.
 Fresh installation follows the selected board's erase and storage rules.
-Existing beta, experimental and development profiles keep their status. The
-ESP-Mosaico beta keeps its 0.14.17 package in this release.
+Existing beta, experimental and development profiles keep their status.
 
-The fixes that can run without a board are covered by host tests, and all host
-checks passed, including the JavaScript tests. The Waveshare 2.06, M5Stack
-Chain Captain, Waveshare C5 1.69 and Waveshare P4 Knob packages were rebuilt
-from their own board sources with the same fixes; the ESP-Mosaico package is
-unchanged.
+The fixes that can run without a board are covered by host tests. All 69 shared
+host commands passed, including 268 JavaScript tests and the sanitizer checks.
+The Waveshare 2.06, M5Stack Chain Captain, Waveshare C5 1.69, Waveshare P4 Knob
+and ESP-Mosaico packages were rebuilt from their own board sources with the
+applicable fixes and separate native checks. All 20 current ESP hardware
+packages use version 0.14.18.
 
 None of these changes has been checked on physical hardware yet. Bluetooth
 start failures, touch timing, display drivers, sleep handling, audio playback,

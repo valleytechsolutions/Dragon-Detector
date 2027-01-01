@@ -23,7 +23,7 @@
 - Waveshare P4 Knob 0.14.18 Beta 2: a later `node stop` cancels a pending node resume, the radar resumes after a node started in standby or during a recipe restore, a refused sleep or power-off turns SD event logging back on, a tone cut off by file playback leaves the player idle, and a detector profile chosen during a recipe ends the recipe and is kept.
 - The P4 Knob installs from the web flasher again. When an installation starts, every P4 file is checked against its SHA-256 and the installer writes exactly those checked files; it confirms an ESP32-P4 revision 3.x chip with 32 MB flash before it erases or writes anything.
 - After a failed installation, the installer's Back button reopens the USB port once the loader releases it, instead of leaving a window that cannot be closed.
-- Prepared for the next ESP-Mosaico beta: a remembered node resumes at boot. The current ESP-Mosaico beta package is unchanged.
+- ESP-Mosaico 1.2 Beta 1 is rebuilt as 0.14.18 with remembered-node startup, queued touch input and recipe ownership fixes. Its existing capability limits and fresh-install flow remain in place; updated hardware validation is pending.
 
 ## 0.14.17
 
