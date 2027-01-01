@@ -16,6 +16,7 @@ driver = (root / 'firmware/src/recon.cpp').read_text(encoding='utf-8')
 header = (root / 'firmware/include/recon_internal.h').read_text(encoding='utf-8')
 ui = (root / 'firmware/src/recon_ui.cpp').read_text(encoding='utf-8')
 recipes = (root / 'firmware/src/recipes.cpp').read_text(encoding='utf-8')
+missions = (root / 'firmware/src/missions.cpp').read_text(encoding='utf-8')
 main_ui = (root / 'firmware/src/ui.cpp').read_text(encoding='utf-8')
 
 
@@ -83,7 +84,7 @@ bleads::Format bleFormat(AttackMode m){return m==AttackMode::Ble?bleads::Format:
 bool bleFixedTiming(AttackMode m){return m==AttackMode::Ble||m==AttackMode::AppleJuice;}
 bool radioEnabled=true,resumeRadio=false,randomBeaconsReady=false,sourceConfigured=false;
 uint8_t channelLock=9,previousLock=0,ownMac[6]{},saeClient[6]{},configuredSource[6]{},beacon[1024]{};
-uint16_t sequence=0;size_t tokenSize=0,beaconLength=0;uint32_t lastTx=0;
+uint16_t sequence=0;size_t tokenSize=0,beaconLength=0;uint32_t lastTx=0,toolSequence=0;
 int crypto=0;bool allowStart=true,allowCapture=true;
 unsigned radioCalls=0,failRadioCall=0,captureStops=0,advertisingStops=0,advertisingResets=0;
 std::vector<bool> radioTransitions;
@@ -259,7 +260,8 @@ source += r'''
  assert(std::string(status.message)=="Unavailable");
  reset();allowCapture=false;assert(!start(AttackMode::ActiveEapol,true));assert(!status.active&&radioTransitions.empty());
  for(unsigned failure=1;failure<=4;++failure){
-  reset();failRadioCall=failure;assert(!start(AttackMode::Beacon,true));assertRestored();
+  reset();const auto oldGeneration=toolSequence;failRadioCall=failure;assert(!start(AttackMode::Beacon,true));assertRestored();
+  assert(toolSequence==oldGeneration);
   assert(status.error==-1&&std::string(status.message)=="Radio setup failed");
  }
  reset();assert(start(AttackMode::Beacon,true));const auto transitions=radioTransitions;
@@ -281,6 +283,11 @@ source += r'''
  reset();click(32);requested=Capture;pageRequested=true;reconViewLoop();
  assertRestored();assert(view==Capture&&!pageRequested);
  reset();nodeOwned=true;reconLeave();assert(allStops==0&&radioTransitions.empty());
+ // Actual start issues a new identity only on success, even within one clock
+ // tick; the zero sentinel is skipped when the counter wraps.
+ reset();toolSequence=UINT32_MAX;assert(start(AttackMode::Beacon,true)&&toolSequence==1);
+ const auto firstStarted=status.started;assert(!start(AttackMode::Beacon,true)&&toolSequence==1);
+ stop();assert(start(AttackMode::IBeacon,true)&&toolSequence==2&&status.started==firstStarted);stop();
 '''
 source += r'''
  // MAC-key lookup survives cache reuse and returns to the entry context.
@@ -369,7 +376,9 @@ bool nodeBusy(){return nodeOwned;}bool wardriveBusy(){return false;}bool wardriv
 bool portalActive(){return portalOwned;}bool csiActive(){return false;}bool networkActive(){return false;}bool bleLabOwnsRadio(){return labOwned;}
 bool radioStandby(){return false;}void radioApplyMode(){++applies;if(!labOwned&&!portalOwned&&!nodeOwned)radioEnabled=true;}void setRadio(bool on){radioEnabled=on;}
 void wardriveStop(){}void networkStop(){}void csiStop(){}void portalStop(){if(portalOwned)++portalStops;portalOwned=false;}
-bool missionActive(){return missionOn;}bool missionStart(bool,const char*){if(missionOn)return false;missionOn=true;return true;}void missionStop(){if(missionOn)++missionStops;missionOn=false;}
+uint32_t missionSequence=0;
+bool missionActive(){return missionOn;}bool missionStart(bool,const char*){if(missionOn)return false;missionOn=true;if(!++missionSequence)++missionSequence;return true;}void missionStop(){if(missionOn)++missionStops;missionOn=false;}
+''' + function(missions, 'uint32_t missionGeneration(') + r'''
 namespace dragon::toolkit {
 using namespace tx;
 ''' + function(header, 'struct Status ') + ';\n' + function(header, 'struct Ap ') + r''';
@@ -378,14 +387,15 @@ struct Prefs {unsigned saved=0;void putUChar(const char*,unsigned value){saved=v
 struct Card {bool accepting=false,closing=false;void stop(){accepting=false;closing=true;}bool busy()const{return accepting||closing;}};
 static ReconMode mode=ReconMode::Radar;static Prefs prefs;static uint32_t modeChanges=0;static bool wifiRecording=false;
 static bool captureModeOwned=false;static ReconMode capturePreviousMode=ReconMode::Radar;static uint8_t capturePreviousLock=0;
-static bool captureDirty=false,captureOnCard=false,cardMedia=false;static Card cardCapture;static uint32_t captureAt=0;
+static bool captureDirty=false,captureOnCard=false,cardMedia=false;static Card cardCapture;static uint32_t captureAt=0,captureSequence=0;
 void say(const char* message){strlcpy(status.message,message,sizeof(status.message));}
 Ap* selected(){return target.hasAp?&targetAp:nullptr;}
-static bool captureInit(bool ble,bool){captureOnCard=cardMedia;status.bytes=24;status.records=0;status.bleCapture=ble;captureAt=millis();status.recording=true;wifiRecording=!ble;captureDirty=!captureOnCard;cardCapture.accepting=captureOnCard;return true;}
+static bool captureInit(bool ble,bool){captureOnCard=cardMedia;status.bytes=24;status.records=0;status.bleCapture=ble;captureAt=millis();status.recording=true;wifiRecording=!ble;captureDirty=!captureOnCard;cardCapture.accepting=captureOnCard;if(!++captureSequence)++captureSequence;return true;}
 bool captureStart(bool ble,bool eapol=false);bool captureSave(){return false;}
-bool start(AttackMode,bool continuous=false,uint16_t=0){if(status.active)return false;status.active=true;status.durationSeconds=continuous?0:seconds;status.started=millis();return true;}
+uint32_t toolSequence=0;
+bool start(AttackMode,bool continuous=false,uint16_t=0){if(status.active)return false;status.active=true;status.durationSeconds=continuous?0:seconds;status.started=millis();if(!++toolSequence)++toolSequence;return true;}
 void stop(){status.active=false;}
-''' + function(driver, 'static bool busy()') + '\n' + function(driver, 'bool captureStart(bool ble,bool eapol)') + '\n' + function(driver, 'void captureStop()') + r'''
+''' + function(driver, 'static bool busy()') + '\n' + function(driver, 'uint32_t toolGeneration(') + '\n' + function(driver, 'uint32_t captureGeneration(') + '\n' + function(driver, 'bool captureStart(bool ble,bool eapol)') + '\n' + function(driver, 'void captureStop()') + r'''
 }
 using namespace dragon::toolkit;
 ''' + '\n'.join(function(driver, signature) for signature in (
@@ -488,6 +498,35 @@ int main(){
  assert(mode==ReconMode::Radar&&prefs.saved==0);
  reset();view=Tools;survey();assert(view==Networks&&mode==ReconMode::Wifi&&surveyModeOwned&&surveyPrevious==ReconMode::Radar);
  change(WifiTools);assert(mode==ReconMode::Radar&&prefs.saved==0&&!surveyModeOwned);
+ // Serial commands may stop and replace a capture/session without a loop or
+ // clock tick between them. Cleanup must retain that replacement, whether it
+ // runs immediately from Stop or after the recipe reaches its WAIT deadline.
+ for(bool complete:{false,true}){
+  reset();run("TOOL 0 5 10\n");recipeLoop();assert(recipeActive()&&status.active);
+  const auto oldTool=toolGeneration(),toolTime=status.started;
+  stop();assert(start(dragon::tx::AttackMode::Beacon,true)); // UI exit, then queued USB Start.
+  assert(status.started==toolTime&&toolGeneration()!=oldTool);
+  if(complete){clockNow+=5000;recipeLoop();}else recipeStop();
+  assert(!recipeActive()&&status.active);stop();recipeLoop();
+
+  reset();run("MISSION WIFI\nWAIT 60\n");recipeLoop();recipeLoop();assert(recipeActive()&&missionOn);
+  const auto oldMission=missionGeneration(),sameTime=clockNow;
+  assert(!missionStart(false,"busy")&&missionGeneration()==oldMission);
+  missionStop();assert(missionStart(false,"manual-replacement"));
+  assert(clockNow==sameTime&&missionGeneration()!=oldMission);
+  const auto stopped=missionStops;
+  if(complete){clockNow+=60000;recipeLoop();}else recipeStop();
+  assert(!recipeActive()&&missionOn&&missionStops==stopped);missionStop();
+
+  reset();run("CAPTURE WIFI\nWAIT 60\n");recipeLoop();recipeLoop();assert(recipeActive()&&status.recording);
+  const auto oldCapture=captureGeneration(),captureTime=clockNow;
+  assert(!captureStart(true)&&captureGeneration()==oldCapture);
+  captureStop();captureDirty=false; // The explicit stopped-RAM Discard command.
+  assert(captureStart(true)&&clockNow==captureTime&&captureGeneration()!=oldCapture);
+  if(complete){clockNow+=60000;recipeLoop();}else recipeStop();
+  assert(!recipeActive()&&status.recording&&status.bleCapture&&mode==ReconMode::BleCapture);
+  captureStop();captureDirty=false;recipeLoop();
+ }
  puts("PASS recipe endings keep foreign sessions, report and retry the mode restore, keep a Modes pick and a paused radar, capture-owned mode reselect and survey");
 }
 '''
@@ -602,3 +641,81 @@ int main(){
 subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', *quiet, '-I'+str(root/'firmware/include'), str(work / 'sessions.cpp'), '-o', str(work / 'sessions.exe')], check=True)
 subprocess.run([str(work / 'sessions.exe')], check=True)
 print('PASS session logs retry only the unwritten remainder after a short write')
+
+# Exercise identity allocation in the real creation paths, including failed
+# I/O, same-clock replacements and the native passive-only branches. Recipe
+# ownership above uses fake I/O; these checks ensure those fakes agree with
+# production about when an identity is issued.
+identity = r'''
+#include <algorithm>
+#include <cassert>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+using String=std::string;
+using std::memcpy;using std::memset;using std::strlen;
+size_t strlcpy(char* out,const char* in,size_t capacity){size_t n=strlen(in);if(capacity){size_t used=std::min(n,capacity-1);memcpy(out,in,used);out[used]=0;}return n;}
+uint32_t clockNow=1000;uint32_t millis(){return clockNow;}
+bool storage=true,memory=true,writeOk=true,manifestOk=true,onCard=false,cardOk=true,p4Ok=true;
+bool radioEnabled=true;constexpr unsigned MaxSessions=32;constexpr int FILE_WRITE=1;
+struct File {bool valid=false;operator bool()const{return valid;}File openNextFile(){return {};}bool isDirectory(){return false;}void close(){}size_t write(const uint8_t*,size_t n){return writeOk?n:0;}};
+struct FS {File open(const String&,int=0){return {true};}bool mkdir(const String&){return true;}bool exists(const String&){return false;}}fs;
+FS* bleLabStorage(){return storage?&fs:nullptr;}bool bleLabStorageSpace(size_t){return true;}bool bleLabStorageOnCard(){return onCard;}
+bool safe(const char*){return true;}bool bleLabOwnsRadio(){return false;}bool reconOwnsRadio(){return false;}bool reconStorageBusy(){return false;}
+String directory(const char* name){return String("/missions/")+name;}
+void* ps_calloc(size_t n,size_t size){return memory?calloc(n,size):nullptr;}
+uint8_t captureData[4096];void* ps_malloc(size_t){return memory?captureData:nullptr;}
+struct Session {uint32_t start=0,lastFlush=0,lastManifest=0;size_t bytes=0;bool active=false,ble=false;char name[33]{},reason[64]{};}*session=nullptr;
+uint32_t missionSequence=0,captureSequence=0;
+const char* files[]={"a","b","c"};const char* headers[]={"aaaa","bbbb","cccc"};
+bool manifest(){return manifestOk;}
+bool p4StartSession(bool,const char*){return p4Ok;}
+struct Status {size_t bytes=0;unsigned records=0;bool bleCapture=false,recording=false;}status;
+bool captureDirty=false,captureOnCard=false,captureEapol=false,recordingSelected=false,captureSelected=false,wifiRecording=false;
+uint8_t* capture=nullptr;uint8_t recordingAp[6]{};struct {uint8_t bssid[6]{};}target;
+unsigned recordingFilter=0,captureFilter=0;constexpr size_t CaptureCapacity=sizeof(captureData);uint32_t captureAt=0;
+struct Card {const char* message="card refused";bool begin(const char*,const char*,const char*,const void*,size_t){return cardOk;}}cardCapture;
+void say(const char*){}void pcapHeader(uint8_t* out){memset(out,0,24);}
+'''
+identity += '\n'.join(function(missions, signature) for signature in (
+    'bool missionActive(', 'uint32_t missionGeneration(', 'bool missionStart(')) + '\n'
+identity += function(driver, 'static bool captureInit(') + '\n' + function(driver, 'uint32_t captureGeneration(')
+identity += r'''
+int main(){
+#if defined(BOARD_WAVESHARE_P4_KNOB)
+ p4Ok=false;assert(!missionStart(false,"failed")&&!missionGeneration());
+ p4Ok=true;assert(missionStart(false,"first")&&missionGeneration()==1);
+ assert(missionStart(false,"replacement")&&missionGeneration()==2&&clockNow==1000);
+ missionSequence=UINT32_MAX;assert(missionStart(false,"wrap")&&missionGeneration()==1);
+#elif BOARD_RADIO_AP_SURVEY_ONLY
+ assert(!missionStart(false,"refused")&&!missionGeneration());
+ assert(!captureInit(false,false)&&!captureGeneration());return 0;
+#else
+ storage=false;assert(!missionStart(false,"no-storage")&&!missionGeneration());storage=true;
+ memory=false;assert(!missionStart(false,"no-memory")&&!missionGeneration());memory=true;
+ writeOk=false;assert(!missionStart(false,"short-write")&&!missionGeneration()&&!missionActive());writeOk=true;
+ manifestOk=false;assert(!missionStart(false,"manifest-failed")&&!missionGeneration()&&!missionActive());manifestOk=true;
+ assert(missionStart(false,"first")&&missionGeneration()==1&&missionActive());
+ assert(!missionStart(false,"busy")&&missionGeneration()==1);
+ session->active=false;assert(missionStart(true,"replacement")&&missionGeneration()==2&&clockNow==1000);
+ session->active=false;missionSequence=UINT32_MAX;assert(missionStart(false,"wrap")&&missionGeneration()==1);
+#endif
+ memory=false;assert(!captureInit(false,false)&&!captureGeneration()&&!status.recording);memory=true;
+ onCard=true;cardOk=false;assert(!captureInit(false,false)&&!captureGeneration()&&!status.recording);cardOk=true;
+ assert(captureInit(false,false)&&captureGeneration()==1&&status.recording);
+ status.recording=false;onCard=false;assert(captureInit(true,false)&&captureGeneration()==2&&clockNow==1000);
+ status.recording=false;assert(!captureInit(false,false)&&captureGeneration()==2); // Unsaved RAM capture.
+ captureDirty=false;captureSequence=UINT32_MAX;assert(captureInit(false,false)&&captureGeneration()==1);
+ free(session);
+}
+'''
+(work / 'identities.cpp').write_text(identity, encoding='utf-8')
+for profile, defines in (
+    ('main', []), ('p4', ['-DBOARD_WAVESHARE_P4_KNOB=1']),
+    ('survey', ['-DBOARD_RADIO_AP_SURVEY_ONLY=1']),
+):
+    exe = work / f'identities-{profile}.exe'
+    subprocess.run(compiler + ['-std=c++17', '-UNDEBUG', *quiet, *defines, str(work / 'identities.cpp'), '-o', str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+print('PASS actual capture/session identities: failed creation, same-clock replacement, rollover and passive capability gates')
