@@ -132,7 +132,7 @@ void chainLoop(){
 bool chainCommand(const String& c){
   if(c=="chain status"){
     uint8_t brightness;uint32_t frame;portENTER_CRITICAL(&stateLock);brightness=output.brightness;frame=output.frame;portEXIT_CRITICAL(&stateLock);
-    Serial.printf("CHAIN_STATUS power=%u worker=%u rgb=%u buzzer=%u errors=%u brightness=%u quiet=%u nodes=%u probes=%u probe_status=%d pattern=%s frame=%lu\n",powered,workerReady,rgbCount.load(),buzzerCount.load(),errors.load(),brightness,detector.quiet,nodeCount.load(),probes.load(),probeStatus.load(),policy.active==dragon::Family::Count?"off":dragon::chainPattern(policy.active).key,(unsigned long)frame);return true;
+    Serial.printf("CHAIN_STATUS power=%u worker=%u rgb=%u buzzer=%u errors=%u brightness=%u quiet=%u nodes=%u probes=%u probe_status=%d pattern=%s frame=%lu key_drops=%lu\n",powered,workerReady,rgbCount.load(),buzzerCount.load(),errors.load(),brightness,detector.quiet,nodeCount.load(),probes.load(),probeStatus.load(),policy.active==dragon::Family::Count?"off":dragon::chainPattern(policy.active).key,(unsigned long)frame,(unsigned long)captainInputDrops());return true;
   }
   if(c=="chain rescan"){rescan=true;Serial.println("CHAIN_OK rescan requested");return true;}
   if(c.startsWith("chain brightness ")){

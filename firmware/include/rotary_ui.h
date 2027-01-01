@@ -12,6 +12,10 @@ bool uiP4DialInput(int steps,bool click);
 #endif
 #ifdef BOARD_CHAIN_CAPTAIN
 bool uiCaptainInput(int steps,bool click,bool back);
+// OK on the focused START, LAP / OPEN or SPLIT, timed from its press; false leaves it to LVGL.
+bool uiCaptainStopwatch(uint64_t at);
+// LVGL has not yet read the last key: the next one waits, so keys apply in the order pressed.
+bool rotaryUiBusy();
 #endif
 void rotaryUiBegin();
 void rotaryUiLoop();

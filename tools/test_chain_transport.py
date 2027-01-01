@@ -70,6 +70,7 @@ struct Chain{
 };
 #include "chain_alerts.cpp"
 void audioBeep(){captainTone(1000,100,40);}
+uint32_t captainInputDrops(){return 0;} // the key queue is board_chain_captain.cpp's (test_chain_captain.py)
 bool lit(){return std::any_of(bus.frames.back().pixels,bus.frames.back().pixels+64,[](uint16_t n){return n!=0;});}
 int main(){
  chainBegin();assert(powered&&workerReady&&M5.Power.route&&M5.Power.M5pm1.enabled);assert(captainAudioBegin());

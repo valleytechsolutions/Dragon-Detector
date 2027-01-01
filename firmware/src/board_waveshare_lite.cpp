@@ -9,9 +9,10 @@ static TFT_eSPI lcd;
 static lv_disp_draw_buf_t drawBuffer;
 static lv_disp_drv_t displayDriver;
 static dragon::LiteButton themeButton;
-extern void liteButtonEvent(dragon::LitePress);
+extern void liteButtonEvent(dragon::LitePress,uint64_t);
 void boardBegin(){pinMode(BTN_PIN,INPUT_PULLUP);}
-void boardLoop(){auto event=themeButton.update(digitalRead(BTN_PIN)==LOW,millis());if(event!=dragon::LitePress::None)liteButtonEvent(event);}
+// The stopwatch takes the time of the press, not of the later Tap or Double.
+void boardLoop(){const uint32_t now=millis();auto event=themeButton.update(digitalRead(BTN_PIN)==LOW,now);if(event!=dragon::LitePress::None)liteButtonEvent(event,themeButton.atMicros(stopwatchNow(),now));}
 void set_brightness(uint8_t){digitalWrite(LITE_BACKLIGHT,HIGH);}
 void scr_lvgl_init(){
   Serial.println("LITE_DISPLAY begin");Serial.flush();

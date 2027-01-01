@@ -5,11 +5,30 @@
 #include <M5Unified.h>
 #include <lvgl.h>
 #include <time.h>
+#include <atomic>
 
 bool alertSound=true,alertVibration=false;
 static lv_disp_draw_buf_t drawBuffer;
 static lv_disp_drv_t displayDriver;
-static bool held=false;
+// OK, PREV and NEXT are read every 10 ms beside the UI, as on the StopWatch: a key
+// pressed and released during a long UI or radio pass is kept, with its press time.
+struct KeyEvent {int8_t steps;bool click,back;uint64_t at;};
+static QueueHandle_t keyEvents=nullptr;
+static bool inputTaskReady=false,held=false;
+static uint64_t pressedAt=0;
+// Presses lost to a full queue, as the StopWatch counts its inputDrops (chain status).
+static std::atomic<uint32_t> inputDrops{0};
+static void pollKeys(){
+  M5.update();const uint64_t now=stopwatchNow();
+  auto send=[](const KeyEvent& event){if(xQueueSend(keyEvents,&event,0)!=pdTRUE)++inputDrops;};
+  if(M5.BtnA.wasPressed()){held=false;pressedAt=now;}
+  if(M5.BtnA.wasHold()){held=true;send({0,false,true,pressedAt});}
+  if(M5.BtnA.wasReleased()&&!held)send({0,true,false,pressedAt});
+  if(M5.BtnB.wasPressed())send({-1,false,false,now});
+  if(M5.BtnC.wasPressed())send({1,false,false,now});
+}
+static void inputTask(void*){TickType_t wake=xTaskGetTickCount(),period=pdMS_TO_TICKS(10);for(;;){pollKeys();vTaskDelayUntil(&wake,period);if(xTaskGetTickCount()-wake>period)wake=xTaskGetTickCount();}}
+uint32_t captainInputDrops(){return inputDrops.load();}
 
 void boardBegin(){
   auto cfg=M5.config();cfg.internal_spk=true;cfg.internal_mic=false;cfg.internal_imu=false;
@@ -22,6 +41,8 @@ void boardBegin(){
   }
   M5.Display.setBrightness(128);M5.Display.fillScreen(TFT_BLACK);M5.BtnA.setHoldThresh(800);
   chainBegin();
+  keyEvents=xQueueCreate(8,sizeof(KeyEvent));if(!keyEvents){Serial.println("FATAL input queue");abort();}
+  inputTaskReady=xTaskCreatePinnedToCore(inputTask,"dd-input",4096,nullptr,2,nullptr,ARDUINO_RUNNING_CORE)==pdPASS;
   Serial.println("BOARD Chain Captain C160 display=240x240 keys=OK,PREV,NEXT chain_rx=17 chain_tx=18");
 }
 void set_brightness(uint8_t b){M5.Display.setBrightness(unsigned(b)*255/100);}
@@ -37,12 +58,16 @@ void scr_lvgl_init(){
   lv_disp_drv_register(&displayDriver);rotaryUiBegin();
 }
 void boardLoop(){
-  M5.update();
-  if(M5.BtnA.wasPressed())held=false;
-  if(M5.BtnA.wasHold()){held=true;rotaryUiInput(0,false,true);}
-  if(M5.BtnA.wasReleased()&&!held)rotaryUiInput(0,true,false);
-  if(M5.BtnB.wasPressed())rotaryUiInput(-1,false,false);
-  if(M5.BtnC.wasPressed())rotaryUiInput(1,false,false);
+  if(!inputTaskReady)pollKeys();
+  // Once LVGL has read the last input: OK or hold alone, or every PREV and NEXT queued up
+  // to the next OK or hold as one count. OK never lands before a move made ahead of it.
+  KeyEvent key,next;
+  if(!rotaryUiBusy()&&xQueueReceive(keyEvents,&key,0)==pdTRUE){
+    int steps=key.steps;
+    while(key.steps&&xQueuePeek(keyEvents,&next,0)==pdTRUE&&next.steps&&xQueueReceive(keyEvents,&next,0)==pdTRUE)steps+=next.steps;
+    if(key.steps){if(steps)rotaryUiInput(steps,false,false);}
+    else if(!(key.click&&uiCaptainStopwatch(key.at)))rotaryUiInput(0,key.click,key.back);
+  }
   chainLoop();
 }
 int batteryPercent(){static uint32_t at=0;static int value=-1;if(!at||millis()-at>=5000){at=millis();value=M5.Power.getBatteryLevel();}return value;}

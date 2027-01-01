@@ -10,6 +10,8 @@ String chainSummary();
 uint8_t chainBrightness();
 bool captainAudioBegin();
 void captainTone(uint16_t hz,uint16_t ms,uint8_t volume);
+// OK, PREV and NEXT presses lost because the key queue was full.
+uint32_t captainInputDrops();
 #else
 inline void chainDetection(dragon::Family){}
 #endif

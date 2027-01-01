@@ -49,6 +49,9 @@ static void rotaryInputTests(){
   assert(navigation.take(420)==-1); // most recent direction wins, no backlog
   navigation.push(1,450);navigation.clear();assert(navigation.take(700)==0);
   navigation.push(1,710);assert(navigation.take(911)==0); // stale input expires
+  assert(!navigation.waiting(1000));navigation.push(1,1000);assert(navigation.waiting(1200)&&!navigation.waiting(1201)); // a waiting step ends with its expiry
+  assert(navigation.take(1000)==1&&!navigation.waiting(1000));navigation.push(-1,1010);assert(navigation.take(1010)==0&&navigation.waiting(1010)); // or once taken
+  navigation.clear();assert(!navigation.waiting(1010));
   RotaryNavigation watcherNavigation(350,140);
   watcherNavigation.push(1,100);assert(watcherNavigation.take(350)==1); // survives a slow display frame
   watcherNavigation.push(-1,360);assert(watcherNavigation.take(400)==0);

@@ -14,6 +14,20 @@ unsigned memberCount=0;
 int pendingMove=0;
 uint32_t moveAt=0;
 uint32_t appliedMoves=0,appliedClicks=0,coalescedMoves=0,expiredMoves=0,touchCancelled=0;
+#elif defined(BOARD_CHAIN_CAPTAIN)
+// PREV and NEXT are keys, not encoder detents. Once LVGL has read the last input
+// (rotaryUiBusy), the board hands over every PREV and NEXT queued up to the next OK
+// or hold as one count, and LVGL moves focus one item per press at its next read. So
+// quick taps keep up with a slow loop pass, with no 180 ms detent pacing, and nothing
+// expires: a move still waiting for its read is never dropped, so the OK queued
+// behind it cannot land on the item before.
+struct KeySteps {
+  int pending=0;
+  void clear(){pending=0;}
+  bool waiting(uint32_t)const{return pending!=0;}
+  void push(int steps,uint32_t){pending+=steps;}
+  int take(uint32_t){const int steps=pending;pending=0;return steps;}
+} navigation;
 #else
 dragon::RotaryNavigation navigation;
 #endif
@@ -159,6 +173,9 @@ void rotaryUiInput(int steps,bool click,bool back){
   else if(!pendingClicks&&!releasing)navigation.push(steps,millis());
 #endif
 }
+#ifdef BOARD_CHAIN_CAPTAIN
+bool rotaryUiBusy(){return pendingClicks||releasing||navigation.waiting(millis());}
+#endif
 #ifdef ROTARY_TOUCH_UI
 void rotaryUiTouch(bool down){
   if(down||touchActive){touchAt=millis();touchSeen=true;}

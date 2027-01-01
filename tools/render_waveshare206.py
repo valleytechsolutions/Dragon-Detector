@@ -121,7 +121,7 @@ int main(int argc,char** argv){
    assert(lv_img_buf_get_px_alpha(decoded,1,0)==128);
    const auto calls=heapCalls;assert(rectangularScalableArt(&indexed,0)==decoded&&heapCalls==calls);
    releaseRectangularClockArt();assert(liveHeapCalls==0);
-   failHeap=true;assert(!rectangularScalableArt(&indexed,0));failHeap=false;releaseRectangularClockArt();
+   failHeap=true;assert(!rectangularScalableArt(&indexed,0));failHeap=false;assert(rectangularScalableArt(&indexed,0));releaseRectangularClockArt();
  }
  const bool logosReady=prepareThemeLogos();assert(logosReady);width=std::atoi(argv[2]);height=std::atoi(argv[3]);pixels.resize(width*height*3);
  static std::vector<uint8_t> logoPixels(123*123*3);for(int y=0;y<123;++y)for(int x=0;x<123;++x){auto c=lv_color_hex((x/12+y/12)%2?0x68e2c1:0x72aaff);auto* p=&logoPixels[(y*123+x)*3];memcpy(p,&c,2);p[2]=(x>8&&x<114&&y>8&&y<114)?255:0;}

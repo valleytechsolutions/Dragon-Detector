@@ -71,7 +71,9 @@ int main(){
    assert(configurations.empty()&&transitions.empty()&&saves==before&&activeBle==previous);
  }
  labOwned=reconOwned=false;scanner=nullptr;configurations.clear();transitions.clear();
- setActiveBle(true);radioApplyMode();assert(configurations.empty()&&transitions.empty());
+ setActiveBle(true);assert(configurations.empty()&&transitions.empty());
+ // Bluetooth down: no scan setup, but the Wi-Fi radar still takes the new mode.
+ radioApplyMode();assert(configurations.empty()&&(transitions==std::vector<bool>{false,true}));
  assert(dragon::reconModes[unsigned(ReconMode::BleActive)].radio==2);
  assert(dragon::modeAccepts(ReconMode::BleActive,dragon::Family::Ble,true));
  assert(!dragon::modeAccepts(ReconMode::BleActive,dragon::Family::Wifi,false));

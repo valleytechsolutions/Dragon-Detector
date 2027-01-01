@@ -1,5 +1,6 @@
 #pragma once
 #include "monitor.h"
+#include "attack_frames.h"
 #include <vector>
 #include <cassert>
 using namespace dragon;
@@ -52,6 +53,23 @@ static void parityTests(){
     assert(!survey.observeAp(fo.bssid,fo.ssid,0,false,at,peer));
     assert(!survey.observeAp(fo.bssid,fo.ssid,33,false,at,peer));
   }
+  // Hidden SSIDs (empty or zero-filled to an equal length) are not one shared name:
+  // no '????' contact name and no open/protected evil-twin pairing.
+  auto hs=beacon(4,true),ho=beacon(5,false),empty=beacon(6,false),partial=beacon(7,false);memset(hs.data()+38,0,4);memset(ho.data()+38,0,4);
+  empty.erase(empty.begin()+38,empty.begin()+42);empty[37]=0;partial[39]=0;
+  auto fhs=parseWifi(hs.data(),hs.size()),fho=parseWifi(ho.data(),ho.size()),fe=parseWifi(empty.data(),empty.size()),fp=parseWifi(partial.data(),partial.size());
+  assert(fhs.valid&&fhs.security==5&&!*fhs.name&&!fhs.ssidLength&&fho.valid&&!fho.security&&!*fho.name&&!fho.ssidLength);
+  assert(fe.valid&&!*fe.name&&!fe.ssidLength&&fp.valid&&fp.ssidLength==4&&!strcmp(fp.name,"t?st"));
+  SsidMonitor hidden;const uint8_t zeros[8]{};
+  for(unsigned t=0;t<3000;t+=250){assert(!hidden.observe(fhs,t,peer));assert(!hidden.observe(fho,t,peer));assert(!hidden.observeAp(fa.bssid,zeros,8,true,t,peer));assert(!hidden.observeAp(fo.bssid,zeros,8,false,t,peer));}
+  // Only beacons hide a name: a probe request keeps its raw zero bytes for the probe inventory.
+  std::vector<uint8_t> zp(24);zp[0]=0x40;zp[10]=2;append(zp,{0,4,0,0,0,0});auto fzp=parseWifi(zp.data(),zp.size());assert(fzp.valid&&fzp.probe&&fzp.ssidLength==4&&!memcmp(fzp.ssid,zeros,4));
+  // Recon copies the parsed name into the tool target. A hidden AP can still be cloned or carry the
+  // SSID playlist; the named beacon and association sleep need a real name first (USB tool name).
+  {tx::AttackTarget h;h.hasAp=true;memcpy(h.bssid,fhs.bssid,6);h.channel=6;memcpy(h.ssid,fhs.name,sizeof(h.ssid));
+   assert(tx::validAttackTarget(tx::AttackMode::CloneBeacon,h)&&tx::validAttackTarget(tx::AttackMode::SsidList,h)&&tx::validAttackTarget(tx::AttackMode::ApSpam,h)&&!tx::validAttackTarget(tx::AttackMode::Beacon,h));
+   h.hasClient=true;h.client[0]=2;h.client[5]=1;assert(!tx::validAttackTarget(tx::AttackMode::AssociationSleep,h));memcpy(h.ssid,"test",5);
+   assert(tx::validAttackTarget(tx::AttackMode::AssociationSleep,h)&&tx::validAttackTarget(tx::AttackMode::Beacon,h));}
   SsidMonitor stale;for(unsigned t=0;t<1000;t+=250)stale.observe(fa,t,peer);for(unsigned t=31000;t<33000;t+=250)assert(!stale.observe(fo,t,peer));
   SsidMonitor raw;auto similar=fo;similar.ssid[0]='?';similar.ssid[1]=0xff;auto different=fa;different.ssid[0]='?';different.ssid[1]=0xfe;
   for(unsigned t=0;t<1500;t+=250){assert(!raw.observe(similar,t,peer));assert(!raw.observe(different,t,peer));}

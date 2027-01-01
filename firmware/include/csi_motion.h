@@ -270,8 +270,9 @@ private:
 };
 
 // Why the selected network is (or is not) feeding the model, from frames heard
-// from that BSSID over the last few seconds.
-struct Traffic{uint32_t heard=0,dsss=0,ofdm=0,ht=0,usable=0;};
+// from that BSSID over the last few seconds. `other`: usable frames of the
+// 20 MHz format (legacy OFDM or HT) the session is not using.
+struct Traffic{uint32_t heard=0,dsss=0,ofdm=0,ht=0,usable=0,other=0;};
 enum class Supply:uint8_t{Ok,NotHeard,NoCsi,Sparse};
 inline Supply diagnose(const Traffic& t,uint32_t ms){
  if(!ms||t.usable*1000u/ms>=MotionModel::MinWindowSamples)return Supply::Ok;
@@ -279,6 +280,11 @@ inline Supply diagnose(const Traffic& t,uint32_t ms){
  if(!t.ofdm&&!t.ht)return Supply::NoCsi;
  return Supply::Sparse;
 }
+// A session compares packets of one LLTF format only, legacy OFDM or HT20,
+// whichever arrived first. When that format starves while the other one
+// arrives at a usable rate, the session locks to the other format and
+// calibrates again.
+inline bool switchFormat(const Traffic& t,uint32_t ms){return ms&&t.usable*1000u/ms<MotionModel::MinWindowSamples&&t.other*1000u/ms>=MotionModel::MinWindowSamples;}
 inline const char* supplyName(Supply s){return s==Supply::Ok?"ok":s==Supply::NotHeard?"not_heard":s==Supply::NoCsi?"dsss_only":"sparse";}
 inline const char* supplyMessage(Supply s){return s==Supply::NotHeard?"Selected network not heard here; choose another network":s==Supply::NoCsi?"This network's beacons carry no motion data; choose another network":s==Supply::Sparse?"Too little OFDM traffic from this network; LOW DATA":"";}
 }

@@ -60,6 +60,8 @@ class RotaryNavigation {
 public:
   explicit RotaryNavigation(uint32_t expiry=200,uint32_t interval=180):expiryMs(expiry),intervalMs(interval){}
   void clear(){pending=0;}
+  // A step is pushed and not yet taken or expired.
+  bool waiting(uint32_t now)const{return pending&&uint32_t(now-receivedAt)<=expiryMs;}
   void push(int steps,uint32_t now){
     if(!steps)return;
     pending=steps>0?1:-1;receivedAt=now;

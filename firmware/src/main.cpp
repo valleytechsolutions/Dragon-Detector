@@ -300,7 +300,10 @@ static void command(const String& c){
     int split=c.lastIndexOf(' ');String path=c.substring(4,split);long total=c.substring(split+1).toInt();
     if(split<5 || total<=0 || total>16*1024*1024 || path.indexOf("..")>=0 || (!path.startsWith("/music/")&&!path.startsWith("/dragon/"))){Serial.println("PUT_ERROR invalid path or length");return;}
     if(audioStatus().mode==AudioMode::Recording || audioStatus().mode==AudioMode::Playing){Serial.println("PUT_ERROR stop audio first");return;}
-    xSemaphoreTake(sdMutex,portMAX_DELAY);bool exists=CardFS.exists(path)||CardFS.exists(path+".part");File file;if(!exists)file=CardFS.open(path+".part",FILE_WRITE);xSemaphoreGive(sdMutex);
+    // Staged as <path>.put.part, a name only put writes: a copy left by a reset
+    // mid-transfer is overwritten. Another writer's <path>.part still blocks.
+    const String part=path+".put.part";
+    xSemaphoreTake(sdMutex,portMAX_DELAY);bool exists=CardFS.exists(path)||CardFS.exists(path+".part");File file;if(!exists)file=CardFS.open(part,FILE_WRITE);xSemaphoreGive(sdMutex);
     if(!file){Serial.println("PUT_ERROR file exists or cannot open");return;}
     RadioTransfer transfer;uint8_t buffer[1024];size_t written=0;uint32_t last=millis(),ack=last;
     bool ok=serialBytes((const uint8_t*)"PUT_READY\n",10);
@@ -317,7 +320,7 @@ static void command(const String& c){
       }else if(millis()-ack>=250)ok=acknowledge();
       radioTransferTick();delay(1);
     }
-    xSemaphoreTake(sdMutex,portMAX_DELAY);file.close();ok=ok&&written==size_t(total);if(ok)ok=CardFS.rename(path+".part",path);if(!ok)CardFS.remove(path+".part");xSemaphoreGive(sdMutex);
+    xSemaphoreTake(sdMutex,portMAX_DELAY);file.close();ok=ok&&written==size_t(total);if(ok)ok=CardFS.rename(part,path);if(!ok)CardFS.remove(part);xSemaphoreGive(sdMutex);
     char result[100];int n=snprintf(result,sizeof(result),ok?"PUT_OK\n":"PUT_ERROR incomplete transfer received=%u expected=%u\n",unsigned(written),unsigned(total));serialBytes((const uint8_t*)result,n);
   }
   else if(c.startsWith("get framed ") && sdReady){

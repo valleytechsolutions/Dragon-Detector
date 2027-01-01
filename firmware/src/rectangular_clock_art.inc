@@ -67,7 +67,7 @@ static const lv_img_dsc_t* rectangularScalableArt(const lv_img_dsc_t* source,uns
   cache.source=source;cache.sourceData=source->data;
   const size_t size=size_t(source->header.w)*source->header.h*LV_IMG_PX_SIZE_ALPHA_BYTE;
   cache.pixels=(uint8_t*)heap_caps_malloc(size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
-  if(!cache.pixels)return nullptr;
+  if(!cache.pixels){cache={};return nullptr;} // no key without pixels: the next draw tries again
   cache.image.header=source->header;cache.image.header.cf=LV_IMG_CF_TRUE_COLOR_ALPHA;
   cache.image.data_size=size;cache.image.data=cache.pixels;
   for(unsigned y=0;y<source->header.h;++y)for(unsigned x=0;x<source->header.w;++x){

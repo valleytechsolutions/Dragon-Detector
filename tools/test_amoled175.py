@@ -171,4 +171,129 @@ path.write_text(source, encoding='utf-8')
 exe = WORK / ('rtc.exe' if sys.platform == 'win32' else 'rtc')
 subprocess.run(compiler + flags + [str(path), '-o', str(exe)], check=True)
 subprocess.run([str(exe)], check=True)
-print('PASS AMOLED 1.75C/1.75/2.16 pins, geometry, production touch mirroring/absence, 16 MB partitions, RTC UTC round trips and I2C/oscillator failures')
+# Run the production touch adapters with a fake controller. LVGL reads touch
+# once per UI pass; the controller is also read while display transfers are in
+# flight, and what happened between two LVGL reads must still reach LVGL, in
+# order. The LILYGO 1.75 has the same CST9217 adapter in its own file.
+start = driver.index('static dragon::TouchLatch touchLatch;')
+adapter = driver[start:driver.index('#endif\n', driver.index('static void touchRead(', driver.index('#else', start))) + len('#endif\n')]
+assert 'disp_drv.wait_cb=flushWait;' in driver
+lilygo = (ROOT / 'firmware/src/board_lilygo_175.cpp').read_text(encoding='utf-8')
+start = lilygo.index('static dragon::TouchLatch touchLatch;')
+lilygo_adapter = lilygo[start:lilygo.index('\n}\n', lilygo.index('static void touchRead(', start)) + 3]
+assert 'disp_drv.wait_cb=flushWait;' in lilygo
+touch_test = r"""
+#include "touch_latch.h"
+#include "waveshare_206_touch.h"
+#include <algorithm>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <cstring>
+#include <deque>
+#include <vector>
+constexpr int SCREEN_RES=466,TP_I2C_ADDR=0x38,ESP_OK=0;
+#define constrain(v,lo,hi) ((v)<(lo)?(lo):(v)>(hi)?(hi):(v))
+struct lv_indev_drv_t {};struct lv_disp_drv_t {};
+enum {LV_INDEV_STATE_RELEASED,LV_INDEV_STATE_PRESSED};
+struct lv_indev_data_t {struct {int16_t x,y;} point;int state;bool continue_reading;};
+uint32_t nowMs=1000;uint32_t millis(){return nowMs;}uint32_t micros(){return nowMs*1000;}
+struct {template<class... T>void printf(const char*,T...){}} Serial;
+volatile bool touchIrq=false;bool touchReady=true;
+uint32_t touchReads=0,touchDowns=0,touchUps=0,touchTimeouts=0,touchMaxReadUs=0;
+struct Touch {bool down;int x,y;};std::deque<Touch> reports;   // one per controller interrupt
+struct {int getPoint(int16_t* x,int16_t* y,int){assert(!reports.empty());Touch t=reports.front();reports.pop_front();if(!t.down)return 0;x[0]=t.x;y[0]=t.y;return 1;}} touch;
+// LILYGO: the touch read shares a mutex with the RTC; its adapter keeps no counters.
+constexpr int pdTRUE=1;constexpr unsigned pdMS_TO_TICKS(unsigned ms){return ms;}int mutexObject;int* i2cMutex=&mutexObject;bool held=false;
+int xSemaphoreTake(int* m,unsigned){assert(m==i2cMutex&&!held);held=true;return pdTRUE;}void xSemaphoreGive(int* m){assert(m==i2cMutex&&held);held=false;}
+#ifdef BOARD_LILYGO_175
+#define COUNTED(x) true
+#else
+#define COUNTED(x) (x)
+#endif
+std::deque<std::vector<uint8_t>> packets;bool busOk=true;unsigned busReads=0;   // FT3168 polls
+int i2cWriteReadNonStop(int,int address,const uint8_t* reg,size_t,uint8_t* data,size_t size,int,size_t* count){
+  assert(address==TP_I2C_ADDR&&*reg==2&&size==5);++busReads;if(!busOk){*count=0;return -1;}
+  std::vector<uint8_t> p=packets.empty()?std::vector<uint8_t>{0,0,0,0,0}:packets.front();if(packets.size()>1)packets.pop_front();
+  memcpy(data,p.data(),5);*count=5;return ESP_OK;
+}
+struct Seen {bool pressed;int x,y;};std::vector<Seen> ui;
+bool uiTouch(bool pressed,int x,int y){ui.push_back({pressed,x,y});return true;}
+""" + adapter + r"""
+struct Read {bool pressed,more;int x,y;};
+// One LVGL read, repeated while the driver asks for more, like lv_indev_read_timer_cb.
+std::vector<Read> lvglRead(){std::vector<Read> out;lv_indev_drv_t drv;lv_indev_data_t d;
+  do{d={};touchRead(&drv,&d);out.push_back({d.state==LV_INDEV_STATE_PRESSED,d.continue_reading,d.point.x,d.point.y});}while(d.continue_reading);return out;}
+void irq(bool down,int x=0,int y=0){reports.push_back({down,x,y});touchIrq=true;}
+lv_disp_drv_t disp;
+int main(){
+#ifdef BOARD_WAVESHARE_206
+  auto poll=[](std::vector<uint8_t> p){packets={p};nowMs+=10;flushWait(&disp);};
+  const std::vector<uint8_t> up{0,0,0,0,0},at{1,0x80|0,100,0,200};
+  // A tap that starts and ends while the radar is drawn: press, then release.
+  assert(lvglRead().size()==1);poll(at);poll(at);poll(up);
+  auto r=lvglRead();assert(r.size()==2&&r[0].pressed&&r[0].more&&r[0].x==100&&r[0].y==200&&!r[1].pressed&&!r[1].more);
+  // Flush waits poll at most every 10 ms.
+  unsigned before=busReads;flushWait(&disp);flushWait(&disp);assert(busReads==before);
+  // A held finger stays pressed; a bus that stopped answering is left to LVGL's reads.
+  // Ft3168Contact keeps a drag through missed reads and releases it after 90 ms of them.
+  poll(at);r=lvglRead();assert(r.size()==1&&r[0].pressed);
+  busOk=false;nowMs+=10;r=lvglRead();assert(r[0].pressed&&touchTimeouts==1);
+  before=busReads;poll(at);assert(busReads==before);nowMs+=80;r=lvglRead();assert(!r[0].pressed&&touchTimeouts==2);
+  busOk=true;nowMs+=10;r=lvglRead();assert(r.size()==1&&r[0].pressed);
+  // LVGL holds that press; before its next read the finger lifts and taps
+  // elsewhere. LVGL gets the release where it held first, then the new tap.
+  const std::vector<uint8_t> other{1,0x80|1,0x2c,0,50};
+  poll(up);poll(other);poll(up);r=lvglRead();
+  assert(r.size()==3&&!r[0].pressed&&r[0].x==100&&r[0].y==200&&r[1].pressed&&r[1].x==300&&r[1].y==50&&!r[2].pressed&&!r[2].more);
+#else
+  // A tap that starts and ends while the radar is drawn: both reports are read
+  // during display transfers, and LVGL gets the press and then the release.
+  assert(lvglRead().size()==1&&ui.back().pressed==false);
+  irq(true,100,200);flushWait(&disp);nowMs+=20;irq(false);flushWait(&disp);
+  auto r=lvglRead();assert(r.size()==2&&r[0].pressed&&r[0].more&&r[0].x==100&&r[0].y==200&&!r[1].pressed&&!r[1].more);
+  assert(ui.size()==3&&ui[1].pressed&&!ui[2].pressed&&COUNTED(touchDowns==1&&touchUps==1));
+  // Without an interrupt the controller is not read.
+  unsigned reads=touchReads;flushWait(&disp);lvglRead();assert(touchReads==reads&&reports.empty());
+  // A held finger stays pressed between reports, and a lost release times out.
+  irq(true,120,220);flushWait(&disp);r=lvglRead();assert(r.size()==1&&r[0].pressed&&!r[0].more);
+  nowMs+=150;r=lvglRead();assert(r[0].pressed);nowMs+=60;r=lvglRead();assert(r.size()==1&&!r[0].pressed&&COUNTED(touchTimeouts==1));
+  // A press LVGL already has ends normally.
+  irq(true,130,230);r=lvglRead();assert(r[0].pressed);irq(false);flushWait(&disp);r=lvglRead();assert(r.size()==1&&!r[0].pressed);
+  // A drag made between two reads reaches LVGL with its movement: a press at
+  // the start, the point where it lifted, then the release. LVGL's scroll and
+  // gesture handling judge it as they would a slower drag.
+  irq(true,100,200);flushWait(&disp);irq(true,140,200);flushWait(&disp);irq(false);flushWait(&disp);
+  r=lvglRead();assert(r.size()==3&&r[0].pressed&&r[0].x==100&&r[1].pressed&&r[1].x==140&&!r[2].pressed&&r[2].x==140&&!r[2].more);
+  // A press that starts just after a tap was passed on waits for the tap's release.
+  irq(true,100,200);flushWait(&disp);irq(false);flushWait(&disp);
+  {lv_indev_drv_t drv;lv_indev_data_t d{};touchRead(&drv,&d);assert(d.state==LV_INDEV_STATE_PRESSED&&d.continue_reading);
+   irq(true,300,310);d={};touchRead(&drv,&d);assert(d.state==LV_INDEV_STATE_RELEASED&&d.continue_reading);
+   d={};touchRead(&drv,&d);assert(d.state==LV_INDEV_STATE_PRESSED&&!d.continue_reading&&d.point.x==300);}
+  irq(false);r=lvglRead();assert(r.size()==1&&!r[0].pressed);
+  // LVGL holds a press; before its next read the finger lifts and taps
+  // elsewhere. LVGL gets the release where it held first, then the new tap.
+  irq(true,50,60);r=lvglRead();assert(r.size()==1&&r[0].pressed&&r[0].x==50);
+  irq(false);flushWait(&disp);irq(true,300,300);flushWait(&disp);irq(false);flushWait(&disp);
+  r=lvglRead();assert(r.size()==3&&!r[0].pressed&&r[0].x==50&&r[0].y==60&&r[1].pressed&&r[1].x==300&&!r[2].pressed&&!r[2].more);
+  // Two quick taps far apart between two reads both arrive, in order.
+  irq(true,100,100);flushWait(&disp);irq(false);flushWait(&disp);irq(true,200,100);flushWait(&disp);irq(false);flushWait(&disp);
+  r=lvglRead();assert(r.size()==4&&r[0].pressed&&r[0].x==100&&!r[1].pressed&&r[2].pressed&&r[2].x==200&&!r[3].pressed&&!r[3].more);
+  // More than the queue holds: later steps are dropped, and LVGL then gets the
+  // current contact, here a finger held at (400,400), and its release.
+  for(int i=0;i<6;++i){irq(true,10*i,10);flushWait(&disp);irq(false);flushWait(&disp);}
+  irq(true,400,400);flushWait(&disp);r=lvglRead();
+  assert(r.size()==9&&r[6].pressed&&r[6].x==30&&!r[7].pressed&&r[7].more&&r[8].pressed&&r[8].x==400&&!r[8].more);
+  irq(false);r=lvglRead();assert(r.size()==1&&!r[0].pressed&&r[0].x==400);
+  // Coordinates are clamped to the panel.
+  irq(true,900,-5);flushWait(&disp);r=lvglRead();assert(r[0].pressed&&r[0].x==SCREEN_RES-1&&r[0].y==0);
+#endif
+}
+"""
+for board in list(profiles) + ['BOARD_WAVESHARE_206', 'BOARD_LILYGO_175']:
+    path = WORK / (board + '_tap.cpp')
+    path.write_text(touch_test.replace(adapter, lilygo_adapter) if board == 'BOARD_LILYGO_175' else touch_test, encoding='utf-8')
+    exe = path.with_suffix('.exe' if sys.platform == 'win32' else '.bin')
+    subprocess.run(compiler + flags + ['-D' + board] + [str(path), '-o', str(exe)], check=True)
+    subprocess.run([str(exe)], check=True)
+print('PASS AMOLED 1.75C/1.75/2.16 pins, geometry, production touch mirroring/absence, 16 MB partitions, RTC UTC round trips and I2C/oscillator failures, taps, drags and lifts between UI passes on the 1.75C/1.75/2.16/2.06 and LILYGO 1.75')

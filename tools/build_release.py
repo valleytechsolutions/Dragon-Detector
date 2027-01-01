@@ -38,7 +38,7 @@ def build(board,skip):
     if board=='chain_captain':
         shutil.copyfile(ROOT/'hardware/m5stack-chain-captain/README.md',out/'BOARD-STATUS.txt')
         with (out/'BOARD-STATUS.txt').open('a',encoding='utf-8') as status:
-            status.write(f'\n\nDragon Detector {VERSION}: BLE workflows and session controls. Earlier port hardware checks remain documented above; physical acceptance of this updated build is pending.\n')
+            status.write(f'\n\nDragon Detector {VERSION}: fixes from the 0.14.17 code review, on top of the 0.14.17 BLE workflows and session controls. Earlier port hardware checks remain documented above; physical acceptance of this updated build is pending.\n')
         for file in (ROOT/'third_party/m5stack-chain').iterdir():
             if file.is_file():shutil.copyfile(file,out/file.name)
     if board=='waveshare_206':
@@ -170,7 +170,7 @@ def build(board,skip):
             if board=='waveshare_185b':manifest['sdResources'].update(required=True,path='resources/dragon-resources-v1-20261103.zip')
         if board in ('waveshare_206','waveshare_c5_169'):manifest['build_revision']='Watch faces · December 2026'
         if board=='guition_185_beta':manifest.update(release_channel='beta',beta_iteration=1,hardware_validation='physically-unverified')
-        if board=='chain_captain':manifest.update(release_channel='development',build_revision='BLE workflows and session controls',hardware_validation='prior-port-tested-updated-build-physical-check-pending')
+        if board=='chain_captain':manifest.update(release_channel='development',build_revision='Code review fixes',hardware_validation='prior-port-tested-updated-build-physical-check-pending')
         (out/f'{mode}.json').write_text(json.dumps(manifest,indent=2)+'\n',encoding='utf-8')
     # A merged factory image is also provided for esptool/M5Burner-style tools.
     args=['-m','esptool','--chip','esp32c5' if board=='waveshare_c5_169' else 'esp32s3','merge-bin','-o',str(out/'factory-0x0.bin')]
@@ -200,7 +200,7 @@ def build(board,skip):
     if board=='waveshare_206':metadata['hardware_validation']='display-rtc-sd-mp3-passive-radio-verified-touch-recorder-acceptance-pending'
     if board in ('waveshare_206','waveshare_c5_169'):metadata['build_revision']='watch-faces-20261204'
     if board=='waveshare_c5_169':metadata['hardware_validation']='prior-port-tested-updated-build-physical-check-pending'
-    if board=='chain_captain':metadata.update(release_channel='development',build_revision='ble-workflows-session-controls-0.14.17',hardware_validation='prior-port-tested-updated-build-physical-check-pending')
+    if board=='chain_captain':metadata.update(release_channel='development',build_revision='review-fixes-0.14.18',hardware_validation='prior-port-tested-updated-build-physical-check-pending')
     metadata['flash_size']=0x2000000 if board in ('waveshare_206','watcher','waveshare') else 0x800000 if board in ('waveshare_143c','m5dial','xiao_round') else 0x1000000
     metadata['memory']=flash_report(entries,(build/'firmware.bin').stat().st_size,metadata['flash_size'])
     (out/'memory-budget.json').write_text(json.dumps(metadata['memory'],indent=2)+'\n',encoding='utf-8')

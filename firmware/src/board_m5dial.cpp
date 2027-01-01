@@ -18,6 +18,7 @@ static SemaphoreHandle_t i2cMutex=nullptr;
 static dragon::RotaryDecoder encoder;
 static dragon::RotaryNavigation navigation;
 static dragon::LiteButton button;
+struct DialKey {dragon::LitePress press;uint64_t at;}; // at: stopwatch time of the press
 static portMUX_TYPE inputMux=portMUX_INITIALIZER_UNLOCKED;
 static volatile int pendingSteps=0;
 static volatile uint32_t encoderEdges=0;
@@ -29,7 +30,7 @@ static unsigned touchFailures=0;
 static std::atomic<uint32_t> touchErrors{0},touchPresses{0},inputDrops{0};
 static std::atomic<bool> touchReady{false};
 extern void dialRotate(int);
-extern void liteButtonEvent(dragon::LitePress);
+extern void liteButtonEvent(dragon::LitePress,uint64_t);
 static void IRAM_ATTR encoderChanged(){
   const uint8_t state=(gpio_ll_get_level(&GPIO,DIAL_ENCODER_A)<<1)|gpio_ll_get_level(&GPIO,DIAL_ENCODER_B);
   portENTER_CRITICAL_ISR(&inputMux);++encoderEdges;
@@ -53,7 +54,7 @@ static void pollTouch(){
   portENTER_CRITICAL(&inputMux);touch=next;portEXIT_CRITICAL(&inputMux);
   if(next.pressed!=previous.pressed&&xQueueSend(touchQueue,&next,0)!=pdTRUE){dragon::DialTouch discarded;xQueueReceive(touchQueue,&discarded,0);xQueueSend(touchQueue,&next,0);++inputDrops;}
 }
-static void pollInputs(){pollTouch();auto event=button.update(digitalRead(DIAL_BUTTON)==LOW,millis());if(event!=dragon::LitePress::None&&xQueueSend(keyQueue,&event,0)!=pdTRUE)++inputDrops;}
+static void pollInputs(){pollTouch();const uint32_t now=millis();auto event=button.update(digitalRead(DIAL_BUTTON)==LOW,now);if(event==dragon::LitePress::None)return;DialKey key{event,button.atMicros(stopwatchNow(),now)};if(xQueueSend(keyQueue,&key,0)!=pdTRUE)++inputDrops;}
 static void inputTask(void*){TickType_t wake=xTaskGetTickCount(),period=pdMS_TO_TICKS(10);for(;;){pollInputs();vTaskDelayUntil(&wake,period);if(xTaskGetTickCount()-wake>period)wake=xTaskGetTickCount();}}
 static void readTouch(lv_indev_drv_t*,lv_indev_data_t* data){
   dragon::DialTouch event;
@@ -64,7 +65,7 @@ static void readTouch(lv_indev_drv_t*,lv_indev_data_t* data){
 void boardBegin(){
   pinMode(DIAL_HOLD,OUTPUT);digitalWrite(DIAL_HOLD,HIGH);
   pinMode(DIAL_BUTTON,INPUT_PULLUP);pinMode(DIAL_ENCODER_A,INPUT_PULLUP);pinMode(DIAL_ENCODER_B,INPUT_PULLUP);
-  i2cMutex=xSemaphoreCreateMutex();touchQueue=xQueueCreate(16,sizeof(dragon::DialTouch));keyQueue=xQueueCreate(8,sizeof(dragon::LitePress));if(!i2cMutex||!touchQueue||!keyQueue){Serial.println("FATAL Dial I2C mutex");abort();}
+  i2cMutex=xSemaphoreCreateMutex();touchQueue=xQueueCreate(16,sizeof(dragon::DialTouch));keyQueue=xQueueCreate(8,sizeof(DialKey));if(!i2cMutex||!touchQueue||!keyQueue){Serial.println("FATAL Dial I2C mutex");abort();}
   encoder.reset((digitalRead(DIAL_ENCODER_A)<<1)|digitalRead(DIAL_ENCODER_B));
   attachInterrupt(digitalPinToInterrupt(DIAL_ENCODER_A),encoderChanged,CHANGE);
   attachInterrupt(digitalPinToInterrupt(DIAL_ENCODER_B),encoderChanged,CHANGE);
@@ -72,8 +73,8 @@ void boardBegin(){
 void boardLoop(){
   int steps;portENTER_CRITICAL(&inputMux);steps=pendingSteps;pendingSteps=0;portEXIT_CRITICAL(&inputMux);
   const uint32_t now=millis();navigation.push(steps,now);if(int step=navigation.take(now))dialRotate(step);
-  if(!inputTaskReady)pollInputs();dragon::LitePress event;
-  for(int n=0;n<8&&xQueueReceive(keyQueue,&event,0)==pdTRUE;++n)liteButtonEvent(event);
+  if(!inputTaskReady)pollInputs();DialKey key;
+  for(int n=0;n<8&&xQueueReceive(keyQueue,&key,0)==pdTRUE;++n)liteButtonEvent(key.press,key.at);
   static uint32_t clockCheckAt=0;
   if(!wallTime()&&uint32_t(now-clockCheckAt)>=2000){clockCheckAt=now;uint32_t epoch=0;if(boardReadRtc(epoch))setWallTime(epoch);}
 }

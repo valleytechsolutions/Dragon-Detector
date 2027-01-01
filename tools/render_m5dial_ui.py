@@ -186,6 +186,9 @@ int main(int argc,char** argv){
  unsigned originalTheme=radarTheme;dialButton(dragon::LitePress::Tap);assert(dialMenu==DialMenu::Main&&radarTheme==originalTheme);render(argv[1],"02-menu");
  dialRotate(1);dialButton(dragon::LitePress::Tap);assert(litePage==LitePage::Clock&&standby);tick+=200;uiLoop();render(argv[1],"03-clock");
  dialButton(dragon::LitePress::Tap);dialRotate(1);dialRotate(1);dialButton(dragon::LitePress::Tap);assert(dialMenu==DialMenu::Tools);render(argv[1],"04-tools");dialButton(dragon::LitePress::Tap);assert(litePage==LitePage::Timer&&standby);dialButton(dragon::LitePress::Tap);assert(stopwatch.running);tick+=68230;uiLoop();render(argv[1],"05-timer");dialButton(dragon::LitePress::Tap);assert(!stopwatch.running);
+ // The stopwatch takes the press time carried with the event, not the later Tap or Double.
+ dialButton(dragon::LitePress::Double);assert(!stopwatch.elapsed(stopwatchNow()));{const uint64_t press=stopwatchNow();tick+=455;dialButton(dragon::LitePress::Tap,press);assert(stopwatch.running&&stopwatch.elapsed(stopwatchNow())==455000);
+  tick+=10130;dialButton(dragon::LitePress::Double,press+10000000);assert(stopwatch.lapCount==1&&stopwatch.newest()->split==10000000);dialButton(dragon::LitePress::Tap,press+10500000);assert(!stopwatch.running&&stopwatch.elapsed(stopwatchNow())==10500000);dialButton(dragon::LitePress::Double);assert(!stopwatch.elapsed(stopwatchNow())&&!stopwatch.lapCount);}
  dialButton(dragon::LitePress::Hold);assert(litePage==LitePage::Radar&&!standby);dialRotate(-1);assert(litePage==LitePage::Status);tick+=200;uiLoop();render(argv[1],"06-status");
  contacts[0].seen=tick;dialOpen(keyOf(contacts[0]));tick+=200;uiLoop();render(argv[1],"07-signal");lv_event_send(pageValue,LV_EVENT_SHORT_CLICKED,nullptr);assert(trackedContact==0);lv_event_send(pageValue,LV_EVENT_SHORT_CLICKED,nullptr);assert(trackedContact==-1);
  lv_event_send(dialMenuButton,LV_EVENT_SHORT_CLICKED,nullptr);assert(dialMenu==DialMenu::Main);dialChoice=4;dialButton(dragon::LitePress::Tap);assert(dialMenu==DialMenu::Settings);render(argv[1],"08-settings");
@@ -296,6 +299,9 @@ int main(int argc,char** argv){
  setLitePage(LitePage::Clock);tick+=1000;uiLoop();render(argv[1],"vlad-clock");
  assert(lv_obj_has_flag(pageValue,LV_OBJ_FLAG_HIDDEN));
  setLitePage(LitePage::Timer);tick+=250;uiLoop();assert(!strcmp(lv_label_get_text(pageTitle),"LOCKSPORT TIMER"));
+ // OPEN is stamped at the press carried with the event, not when the double press is recognised.
+ liteButtonEvent(P::Double);assert(!stopwatch.elapsed(stopwatchNow()));{const uint64_t press=stopwatchNow();tick+=455;liteButtonEvent(P::Tap,press);assert(stopwatch.running&&stopwatch.elapsed(stopwatchNow())==455000);
+  tick+=10130;liteButtonEvent(P::Double,press+10000000);assert(stopwatch.finished&&!stopwatch.running&&stopwatch.elapsed(stopwatchNow())==10000000&&stopwatch.newest()->split==10000000);liteButtonEvent(P::Double);assert(!stopwatch.elapsed(stopwatchNow()));}
  // Vector Potential: MODES keeps its title clear of the theme mark.
  radarTheme=VectorPotentialTheme;refreshLiteTheme();setLitePage(LitePage::Modes);tick+=100;uiLoop();lv_obj_update_layout(root);
  {lv_area_t l,t;lv_obj_get_coords(logo,&l);lv_obj_get_coords(pageTitle,&t);assert(lv_img_get_src(logo)==&watch_logo_vp&&!lv_obj_has_flag(logo,LV_OBJ_FLAG_HIDDEN)&&l.y2<t.y1);}
