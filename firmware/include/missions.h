@@ -9,6 +9,7 @@ void p4RecordSessionContact(bool ble,const uint8_t* address,uint8_t addressType,
 #endif
 bool surveySave(const char*);
 void missionLoop();bool missionCommand(const String&);bool missionActive();bool missionStart(bool,const char*);void missionStop();void missionStatus(char*,size_t);
+uint32_t missionGeneration(); // Successful session starts, independent of the clock.
 void missionWifi(const dragon::WifiFrame&,const uint8_t*,size_t,int,uint8_t);
 void missionBle(const uint8_t*,uint8_t,int,const uint8_t*,size_t);
 #else

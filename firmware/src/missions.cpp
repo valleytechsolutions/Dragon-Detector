@@ -19,6 +19,7 @@
 namespace {
 using namespace dragon;using namespace dragon::mission;
 constexpr unsigned MaxSeen=512,MaxRelations=128,MaxSessions=32;
+uint32_t missionSequence=0;
 #if defined(BOARD_WATCHER) || defined(BOARD_LILYGO_175) || defined(BOARD_AMOLED_175C) || (defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_206)) || defined(BOARD_STOPWATCH) || defined(BOARD_WAVESHARE_185B) || defined(BOARD_WAVESHARE_P4_KNOB)
 constexpr size_t FlashSessionLimit=2*1024*1024;
 #else
@@ -78,16 +79,17 @@ bool exportFile(const String& path,fs::FS* fs=nullptr){if(!fs)fs=bleLabStorage()
 #include "p4_sessions.inc"
 #endif
 bool missionActive(){return session&&session->active;}
+uint32_t missionGeneration(){return missionSequence;}
 bool missionStart(bool ble,const char* name){
 #ifdef BOARD_WAVESHARE_P4_KNOB
- return p4StartSession(ble,name);
+ const bool started=p4StartSession(ble,name);if(started&&!++missionSequence)++missionSequence;return started;
 #elif BOARD_RADIO_AP_SURVEY_ONLY
  return false;
 #endif
  auto* fs=bleLabStorage();if(!fs||!safe(name)||missionActive()||bleLabOwnsRadio()||reconOwnsRadio()||reconStorageBusy()||!radioEnabled||!bleLabStorageSpace(65536))return false;
  fs->mkdir("/missions");File dir=fs->open("/missions");unsigned count=0;for(File f=dir.openNextFile();f;f=dir.openNextFile()){count+=f.isDirectory();f.close();}dir.close();if(count>=(bleLabStorageOnCard()?512:MaxSessions)||fs->exists(directory(name)))return false;
  if(!session)session=(Session*)ps_calloc(1,sizeof(Session));if(!session)return false;memset(session,0,sizeof(*session));strlcpy(session->name,name,sizeof(session->name));session->ble=ble;session->start=session->lastFlush=session->lastManifest=millis();session->bytes=12;strlcpy(session->reason,"Recording",sizeof(session->reason));
- if(!fs->mkdir(directory(name)))return false;bool ok=true;for(unsigned i=0;i<3;++i){File f=fs->open(directory(name)+"/"+files[i],FILE_WRITE);ok=bool(f)&&f.write((const uint8_t*)headers[i],4)==4&&ok;f.close();}session->active=ok;if(!ok){strlcpy(session->reason,"Cannot create logs",sizeof(session->reason));manifest();return false;}if(!manifest()){session->active=false;strlcpy(session->reason,"Cannot create manifest",sizeof(session->reason));return false;}return true;
+ if(!fs->mkdir(directory(name)))return false;bool ok=true;for(unsigned i=0;i<3;++i){File f=fs->open(directory(name)+"/"+files[i],FILE_WRITE);ok=bool(f)&&f.write((const uint8_t*)headers[i],4)==4&&ok;f.close();}session->active=ok;if(!ok){strlcpy(session->reason,"Cannot create logs",sizeof(session->reason));manifest();return false;}if(!manifest()){session->active=false;strlcpy(session->reason,"Cannot create manifest",sizeof(session->reason));return false;}if(!++missionSequence)++missionSequence;return true;
 }
 #ifdef BOARD_WAVESHARE_P4_KNOB
 void missionStop(){p4FinishSession("Stopped by user");}
