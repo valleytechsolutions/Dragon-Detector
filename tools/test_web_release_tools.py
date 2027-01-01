@@ -15,7 +15,6 @@ import sys
 import tempfile
 import types
 import unittest
-import warnings
 import zipfile
 
 import deploy_web_flasher as deploy
@@ -82,7 +81,6 @@ class Pages:
 
 class DeployPlanTests(unittest.TestCase):
     def setUp(self):
-        warnings.simplefilter("ignore", ResourceWarning)  # each deploy step keeps its log open until it exits
         self.temporary = tempfile.TemporaryDirectory()
         self.root = Path(self.temporary.name)
         self.site = self.root / "site"
@@ -130,6 +128,20 @@ class DeployPlanTests(unittest.TestCase):
             self.assertFalse(deploy.served(path), path)
         for path in ("", "app.js", "guides/_headers", "firmware/waveshare/factory.json"):
             self.assertTrue(deploy.served(path), path)
+
+    def test_log_releases_the_file_between_messages(self):
+        log = deploy.Log(deploy.LOG)
+        with patch("builtins.print"):
+            log("first message\nprivate@example.test")
+            moved = self.root / "previous-log.txt"
+            Path(deploy.LOG).rename(moved)
+            log("second message")
+        first = moved.read_text(encoding="utf-8")
+        self.assertIn("first message", first)
+        self.assertNotIn("private@example.test", first)
+        self.assertIn("(e-mail left out)", first)
+        self.assertNotIn("second message", first)
+        self.assertIn("second message", Path(deploy.LOG).read_text(encoding="utf-8"))
 
     def test_identical_site_has_nothing_to_upload_once_an_upload_is_confirmed(self):
         plan, log = self.prepare()  # nothing tells whether a rule or file was removed since the live upload

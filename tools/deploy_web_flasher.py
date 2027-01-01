@@ -91,18 +91,20 @@ CERTIFICATE_ERRORS = ("UNABLE_TO_GET_ISSUER_CERT", "SELF_SIGNED_CERT_IN_CHAIN", 
 class Log:
     def __init__(self, path):
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        self.handle = open(path, "a", encoding="utf-8")
+        self.path = path
 
     def __call__(self, text=""):
-        for line in str(text).splitlines() or [""]:
-            line = EMAIL.sub("(e-mail left out)", line)
-            stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            self.handle.write("%s | %s\n" % (stamp, line))
-            try:
-                print(line, flush=True)
-            except UnicodeEncodeError:
-                print(line.encode("ascii", "replace").decode("ascii"), flush=True)
-        self.handle.flush()
+        # Deployment functions can also run in a longer-lived host process.
+        # Release the file after each message, including error/exit paths.
+        with open(self.path, "a", encoding="utf-8") as handle:
+            for line in str(text).splitlines() or [""]:
+                line = EMAIL.sub("(e-mail left out)", line)
+                stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+                handle.write("%s | %s\n" % (stamp, line))
+                try:
+                    print(line, flush=True)
+                except UnicodeEncodeError:
+                    print(line.encode("ascii", "replace").decode("ascii"), flush=True)
 
 
 def stop(log, reason, retry=False):
