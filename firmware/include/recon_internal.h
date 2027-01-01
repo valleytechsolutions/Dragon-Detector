@@ -21,7 +21,9 @@ extern uint16_t seconds,rate,bleRate;
 bool bleFixedTiming(tx::AttackMode);const char* bleTimingDescription(tx::AttackMode);
 // An explicit rate belongs to one recipe step; zero uses that radio's setting.
 bool selectAp(unsigned);bool selectClient(unsigned);bool start(tx::AttackMode,bool continuous=false,uint16_t requestedRate=0);void stop();
+uint32_t toolGeneration(); // Successful tool starts, independent of the clock.
 bool captureStart(bool ble,bool eapol=false);void captureStop();bool captureSave();
+uint32_t captureGeneration(); // Successful capture starts, independent of the clock.
 bool available(tx::AttackMode,char*,size_t);bool listAdd(const char*);bool listClear();unsigned listCount();
 void say(const char*);unsigned fileList(char names[][48],size_t* sizes,unsigned max);
 bool fileRemove(const char*);bool fileExport(const char*);
