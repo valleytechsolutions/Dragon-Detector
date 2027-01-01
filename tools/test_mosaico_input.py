@@ -20,6 +20,7 @@ def function(name, text=source):
 
 test = r'''
 #include "mosaico_input.h"
+#include "touch_latch.h"
 #include <cassert>
 #include <cstdint>
 #include <vector>
@@ -29,7 +30,7 @@ using esp_err_t=int;
 constexpr int ESP_OK=0,ESP_ERR_NOT_FINISHED=1,LV_INDEV_STATE_PR=1,LV_INDEV_STATE_REL=0,BSP_DISPLAY_ROTATE_0=0;
 struct lv_indev_drv_t{};
 struct lv_indev_t{};
-struct lv_indev_data_t{struct {int x=0,y=0;}point;int state=0;};
+struct lv_indev_data_t{struct {int x=0,y=0;}point;int state=0;bool continue_reading=false;};
 struct esp_lcd_touch_point_data_t{uint16_t x=0,y=0;};
 using esp_lcd_touch_handle_t=void*;
 uint32_t clockMs=0;
@@ -38,6 +39,7 @@ void delay(unsigned n);
 std::vector<std::string> calls;
 struct Logger{template<class...T>void printf(const char*,T...){}void println(const char*){}}Serial;
 dragon::MosaicoPointer contact;
+dragon::TouchLatch latch;bool touchCancelled=false;uint32_t touchPolledAt=0;
 lv_indev_t pointerObject,*pointer=&pointerObject;
 esp_lcd_touch_handle_t touch=nullptr;
 uint32_t touchAttemptAt=0,touchAttempts=0,touchRecoveries=0,touchErrors=0;
@@ -105,6 +107,7 @@ void delay(unsigned n){assert(n==500);calls.push_back("wait-power");}
 test += '\n'.join(function(name, storage) for name in (
     "static bool openLog(", "static void append(", "bool watcherCloseStorage("))
 test += '\n'.join(function(name) for name in (
+    "void clearTouches(", "void touchPoll(", "void touchWhileFlushing(",
     "void tryTouch(", "void readTouch(", "void mosaicoResetPointer(", "void boardSensorsBegin(", "bool mosaicoPowerOff("))
 test += r'''
 int main(){
@@ -142,6 +145,45 @@ int main(){
   getResult=ESP_OK;physicalCount=0;readTouch(nullptr,&data);physicalCount=1;physical.x=65535;
   clockMs=4100;readTouch(nullptr,&data);clockMs=4220;readTouch(nullptr,&data);assert(data.state==LV_INDEV_STATE_REL);
 
+  // The controller is also read while display transfers run, at most every 10 ms:
+  // a tap that begins and ends between two LVGL reads still reaches LVGL, in order.
+  physical.x=100;physical.y=120;physicalCount=0;clockMs=4300;readTouch(nullptr,&data);   // a decoded lift ends the fault
+  assert(data.state==LV_INDEV_STATE_REL&&!data.continue_reading);
+  calls.clear();
+  physicalCount=1;clockMs=4310;touchWhileFlushing();
+  physical.x=110;clockMs=4315;touchWhileFlushing();   // not read again within 10 ms
+  clockMs=4320;touchWhileFlushing();
+  physicalCount=0;clockMs=4330;touchWhileFlushing();
+  assert(calls.empty());
+  clockMs=4340;readTouch(nullptr,&data);assert(data.state==LV_INDEV_STATE_PR&&data.point.x==100&&data.continue_reading);
+  readTouch(nullptr,&data);assert(data.state==LV_INDEV_STATE_PR&&data.point.x==110&&data.continue_reading);
+  readTouch(nullptr,&data);assert(data.state==LV_INDEV_STATE_REL&&data.point.x==110&&!data.continue_reading);
+  assert((calls==std::vector<std::string>{"ui-down","ui-down","ui-up"}));
+  // Two quick taps stay two taps, each released before the next press.
+  physicalCount=1;clockMs=4400;touchWhileFlushing();physicalCount=0;clockMs=4410;touchWhileFlushing();
+  physicalCount=1;physical.x=200;clockMs=4420;touchWhileFlushing();physicalCount=0;clockMs=4430;touchWhileFlushing();
+  std::vector<int> states,xs;
+  do{readTouch(nullptr,&data);states.push_back(data.state);xs.push_back(data.point.x);}while(data.continue_reading);
+  assert((states==std::vector<int>{1,0,1,0})&&(xs==std::vector<int>{110,110,200,200}));
+  // Sustained faults stop the reads between passes; LVGL's read cancels the gesture,
+  // drops what was queued and hands LVGL a release first.
+  physicalCount=1;physical.x=150;clockMs=4500;touchWhileFlushing();
+  getResult=-1;clockMs=4510;touchWhileFlushing();clockMs=4620;touchWhileFlushing();
+  assert(!contact.sustainedFault(4620)&&contact.sustainedFault(4630));
+  auto polled=touchPolledAt;clockMs=4630;touchWhileFlushing();assert(touchPolledAt==polled);
+  calls.clear();readTouch(nullptr,&data);
+  assert(data.state==LV_INDEV_STATE_REL&&!data.continue_reading);
+  assert((calls==std::vector<std::string>{"cancel-gesture","cancel-pointer","ui-up"}));
+  // A new view drops a tap queued for the old one, even when a read between passes
+  // collects the cancel: the next LVGL read passes it on.
+  getResult=ESP_OK;physicalCount=0;clockMs=4700;readTouch(nullptr,&data);
+  physicalCount=1;clockMs=4710;touchWhileFlushing();physicalCount=0;clockMs=4720;touchWhileFlushing();
+  calls.clear();mosaicoResetPointer();clockMs=4730;touchWhileFlushing();assert(touchCancelled);
+  readTouch(nullptr,&data);assert(data.state==LV_INDEV_STATE_REL&&!data.continue_reading&&!touchCancelled);
+  assert((calls==std::vector<std::string>{"cancel-gesture","cancel-pointer","cancel-gesture","cancel-pointer","ui-up"}));
+  physicalCount=1;clockMs=4740;readTouch(nullptr,&data);assert(data.state==LV_INDEV_STATE_PR&&!data.continue_reading);
+  physicalCount=0;clockMs=4750;readTouch(nullptr,&data);assert(data.state==LV_INDEV_STATE_REL);
+
   clockMs=5000;boardSensorsBegin();
   assert(!rtcAvailable&&batteryReady&&imuReady&&magReady[0]&&!magReady[1]);
   assert(batteryInits==1&&imuInits==1&&magInits[0]==1&&magInits[1]==1);
@@ -175,4 +217,4 @@ with tempfile.TemporaryDirectory() as temporary:
     binary=folder/('mosaico.exe' if sys.platform=='win32' else 'mosaico')
     subprocess.run([sys.executable,'-m','ziglang','c++','-std=c++17',f'-I{root / "firmware/include"}',str(unit),'-o',str(binary)],check=True)
     subprocess.run([str(binary)],check=True)
-print('PASS: production Mosaico touch recovery, cancellation/rearm, page boundaries, guarded power-off/USB fallback and event-log reopen.')
+print('PASS: production Mosaico touch recovery, taps between LVGL reads, cancellation/rearm, page boundaries, guarded power-off/USB fallback and event-log reopen.')

@@ -40,6 +40,7 @@ constexpr uint32_t ResumeQuickLimit=2;               // quick restarts in a row 
 constexpr uint32_t ResumeSettledMs=60000;            // a resumed node that ran this long is not a quick restart
 bool resumeWatch=false;
 uint32_t resumedAt=0;
+NodeKind pendingResume=NodeKind::None;   // P4 Knob and Mosaico: a remembered node waiting for the radio chip or Bluetooth. A node stopped or chosen by hand, even one that fails to start, cancels it.
 uint32_t quickRestarts(){return resumeGuard[0]==ResumeGuardMagic&&resumeGuard[1]<=ResumeQuickLimit?resumeGuard[1]:0;}
 void setQuickRestarts(uint32_t n){resumeGuard[0]=ResumeGuardMagic;resumeGuard[1]=n;}
 void settle(){resumeWatch=false;setQuickRestarts(0);}
@@ -169,10 +170,10 @@ uint32_t nodeElapsedMs(){return radioNodeOwned()?millis()-startedAt:0;}
 bool nodeKeyed(){return radioNodeOwned()&&linkKeyed;}
 bool nodeBleReports(){return radioNodeOwned()&&linkBle;}
 
-bool nodeStart(NodeKind kind){settle();return startSession(kind);}   // a node chosen by hand is not a resume
+bool nodeStart(NodeKind kind){pendingResume=NodeKind::None;settle();return startSession(kind);}   // a node chosen by hand is not a resume
 
 void nodeStop(){
-  load();settle();
+  load();settle();pendingResume=NodeKind::None;
   const bool was=radioNodeOwned();
   radioNodeEnd();running=NodeKind::None;
   remember(NodeKind::None);
@@ -181,7 +182,8 @@ void nodeStop(){
 
 #ifdef BOARD_WAVESHARE_P4_KNOB
 bool radioDriversUp();
-static NodeKind pendingResume=NodeKind::None;
+#elif defined(BOARD_ESP_MOSAICO)
+bool radioBleStarting();
 #endif
 void nodeBegin(){
   load();
@@ -211,6 +213,9 @@ void nodeBegin(){
 #ifdef BOARD_WAVESHARE_P4_KNOB
   // The knob's radio chip starts on its own task: resume once it is up.
   if(!radioDriversUp()){pendingResume=kind;Serial.printf("NODE_RESUME_WAITING %s: the radio chip is starting\n",kindText(kind));return;}
+#elif defined(BOARD_ESP_MOSAICO)
+  // Bluetooth finishes starting on its own task after setup: resume once it has settled.
+  if(radioBleStarting()){pendingResume=kind;Serial.printf("NODE_RESUME_WAITING %s: Bluetooth is starting\n",kindText(kind));return;}
 #endif
   if(startSession(kind)){resumeWatch=true;resumedAt=millis();uiShow("node");Serial.printf("NODE_RESUMED %s\n",kindText(kind));}
   else{setQuickRestarts(0);Serial.printf("NODE_ERROR resume %s: %s\n",kindText(kind),error);}
@@ -225,6 +230,14 @@ void nodeLoop(){
     const NodeKind kind=pendingResume;pendingResume=NodeKind::None;
     if(startSession(kind)){resumeWatch=true;resumedAt=millis();uiShow("node");Serial.printf("NODE_RESUMED %s\n",kindText(kind));}
     else{setQuickRestarts(0);Serial.printf("NODE_ERROR resume %s: %s (radio %s)\n",kindText(kind),error,p4CoprocStateName());}
+  }
+#elif defined(BOARD_ESP_MOSAICO)
+  if(pendingResume!=NodeKind::None&&!radioBleStarting()){
+    // Bluetooth has settled, one way or the other. Try once: without Bluetooth a
+    // Biscuit node still runs on Wi-Fi, and a JCMK node with BLE reports fails cleanly.
+    const NodeKind kind=pendingResume;pendingResume=NodeKind::None;
+    if(startSession(kind)){resumeWatch=true;resumedAt=millis();uiShow("node");Serial.printf("NODE_RESUMED %s\n",kindText(kind));}
+    else{setQuickRestarts(0);Serial.printf("NODE_ERROR resume %s: %s\n",kindText(kind),error);}
   }
 #endif
   // A resumed node that has run a minute, or has ended, no longer counts as a quick restart.

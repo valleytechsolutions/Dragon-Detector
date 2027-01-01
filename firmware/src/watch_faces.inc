@@ -72,6 +72,20 @@ static constexpr float WatchTau=6.28318530718f;
 #include "rectangular_clock_art.inc"
 #include "watch_art_viewport.inc"
 #endif
+// Page dots below six o'clock. The square 2.16 panel has room for one per face.
+// Round glass shows at most 15, which keeps the row well inside it: with more
+// faces the row shows the 15 around the current face and fades an end dot when
+// more faces lie beyond it.
+static void watchDots(lv_draw_ctx_t* ctx,uint32_t current,uint32_t other){
+#ifdef BOARD_AMOLED_216
+  constexpr unsigned shown=WatchCount;
+#else
+  constexpr unsigned shown=std::min(WatchCount,15u);
+#endif
+  const unsigned at=watchFacePosition(),first=std::min(at>shown/2?at-shown/2:0u,WatchCount-shown);
+  for(unsigned i=0;i<shown;++i){const bool here=first+i==at,more=(i==0&&first)||(i==shown-1&&first+shown<WatchCount);
+    disc(ctx,S(180+(int(i)*2-int(shown-1))*3),S(338),std::max(1,S(here?2:1)),here?current:other,more?96:255);}
+}
 static void watchText(lv_draw_ctx_t* ctx,const char* text,int x,int y,int w,const lv_font_t* font,uint32_t ink){
   lv_draw_label_dsc_t d;lv_draw_label_dsc_init(&d);d.color=color(ink);d.font=font;d.align=LV_TEXT_ALIGN_CENTER;
   lv_area_t a{(lv_coord_t)S(x),(lv_coord_t)S(y),(lv_coord_t)S(x+w),(lv_coord_t)(S(y)+std::max(S(60),int(font->line_height)+S(4)))};lv_draw_label(ctx,&d,&a,text,nullptr);
@@ -292,7 +306,7 @@ static void watchBinary(lv_draw_ctx_t* ctx,const dragon::Calendar& d,bool valid)
   watchText(ctx,"H",160,6,40,F12,0xffffff);watchText(ctx,valid?(d.hour>=12?"PM":"AM"):"SET",162,36,36,F12,0xbdbdbd);
   auto m=watchPolar(60.f/360,164),s=watchPolar(300.f/360,164);
   watchText(ctx,"M",m.x-10,m.y-6,20,F12,0xffffff);watchText(ctx,"S",s.x-10,s.y-6,20,F12,0xffffff);
-  for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?0xffffff:0x555555);
+  watchDots(ctx,0xffffff,0x555555);
 }
 template<size_t N,size_t T> static void watchPick(lv_draw_ctx_t* ctx,float turns,const lv_point_t (&profile)[N],const uint8_t (&triangles)[T][3],bool minute,float scale=1.f,bool gold=false){
   auto point=[turns,scale](int along,int across){return watchHandPoint(turns,lroundf(along*scale),lroundf(across*scale));};
@@ -326,7 +340,7 @@ static void watchCovert(lv_draw_ctx_t* ctx,const dragon::Calendar& d,bool valid)
   lv_draw_rect_dsc_t panel;lv_draw_rect_dsc_init(&panel);panel.bg_color=color(0x070a0d);panel.border_color=color(0x505b64);panel.border_width=1;panel.radius=S(4);
   lv_area_t window{(lv_coord_t)S(125),(lv_coord_t)S(276),(lv_coord_t)S(235),(lv_coord_t)S(303)};lv_draw_rect(ctx,&panel,&window);
   char text[20];if(valid)snprintf(text,sizeof(text),"%02d:%02d",d.hour,d.minute);else strcpy(text,"--:--");watchText(ctx,text,128,279,104,F20,0xf4f7f9);
-  for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?p.accent:p.muted);
+  watchDots(ctx,p.accent,p.muted);
 }
 #include "community_dials.inc"
 #include "octopig.inc"
@@ -411,7 +425,7 @@ static void watchDraw(lv_event_t* e){
     watchLine(ctx,137,247,223,247,p.muted);if(valid)snprintf(text,sizeof(text),"%02d / %02d / %04d",d.month,d.day,d.year);else strcpy(text,"SYNC IN SETTINGS");watchText(ctx,text,70,260,220,F12,p.accent);
     if(watchFace==2)for(int x:{83,277})for(int y:{108,245})watchScrew(ctx,x,y,p.muted,p.bg);
   }
-  for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?p.accent:p.muted);
+  watchDots(ctx,p.accent,p.muted);
 }
 #if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
 #pragma pop_macro("CENTER")
@@ -457,7 +471,15 @@ static void buildWatch(){
 static void watchTick(){
   if(!watchDial)return;
   if(watchFace==27)pigTick(millis());
-  static uint32_t lastEpoch=0;uint32_t epoch=wallTime(),now=millis();bool mechanism=watchFace==dragon::LockPickingDevWatch||watchFace==MitmWatch||watchFace==8||watchFace==18||watchFace==CanCommanderWatch||(watchFace>=30&&watchFace<36);
+  static uint32_t lastEpoch=0;uint32_t epoch=wallTime(),now=millis();
+#if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || (defined(BOARD_WAVESHARE_C5_169) || defined(BOARD_CHAIN_CAPTAIN))
+  // Panel faces that draw from watchFrameAt (2.06, Mosaico and C5 add the nyan cat, 23, below).
+  // Cyber Runner (31), Capsule Corp (34) and Sparrows (35) change only with the second; the pig has pigTick.
+  const bool mechanism=watchFace==dragon::LockPickingDevWatch||watchFace==MitmWatch||watchFace==8||watchFace==18||watchFace==CanCommanderWatch||watchFace==30||watchFace==32||watchFace==33;
+#else
+  // Faces that draw from watchFrameAt. Capsule Corp (34) and Sparrows (35) change only with the second.
+  const bool mechanism=watchFace==dragon::LockPickingDevWatch||watchFace==MitmWatch||watchFace==8||watchFace==18||watchFace==CanCommanderWatch||(watchFace>=30&&watchFace<34);
+#endif
   if(epoch!=lastEpoch){lastEpoch=epoch;watchFrameAt=now;lv_obj_invalidate(watchDial);}
   #if (defined(BOARD_WAVESHARE_206) || defined(BOARD_ESP_MOSAICO)) || defined(BOARD_WAVESHARE_C5_169)
   else if((mechanism||watchFace==23||watchFace==38)&&now-watchFrameAt>=200){watchFrameAt=now;lv_obj_invalidate(watchDial);}

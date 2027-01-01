@@ -3,6 +3,7 @@
 bool recipeCommand(const String&){return false;}
 void recipeLoop(){}
 void recipeStop(){}
+void recipeModeChosen(){}
 bool recipeActive(){return false;}
 void recipeStatus(char* out,size_t cap){snprintf(out,cap,"Recipes are unavailable on this board");}
 #elif !defined(BOARD_RADAR_LITE)
@@ -13,15 +14,30 @@ void recipeStatus(char* out,size_t cap){snprintf(out,cap,"Recipes are unavailabl
 #include "missions.h"
 #include "app.h"
 namespace {
-dragon::recipe::Plan plan;unsigned step=0;bool running=false,waitTool=false;uint32_t due=0,began=0;dragon::ReconMode previous;uint8_t previousLock=0;uint16_t oldSeconds=0,oldRate=0;char result[100]="No recipe running",recipeName[33]{};
-void finish(const char* reason){if(!running)return;running=false;reconStop();missionStop();reconSetMode(previous);channelLock=previousLock;dragon::toolkit::seconds=oldSeconds;dragon::toolkit::rate=oldRate;strlcpy(result,reason,sizeof(result));}
+dragon::recipe::Plan plan;unsigned step=0;bool running=false,waitTool=false,ownCapture=false,ownMission=false,restoring=false,radioOn=true;uint32_t due=0,began=0,toolStarted=0,changesAtEnd=0;dragon::ReconMode previous;uint8_t previousLock=0;uint16_t oldSeconds=0,oldRate=0;char result[100]="No recipe running",ended[64]{},recipeName[33]{};
+// The prior mode returns once nothing else holds the radio: a closing SD
+// capture, BLE Lab, or a test, capture or portal started during the recipe.
+// A mode chosen meanwhile wins and is not replaced; a radar paused meanwhile
+// stays paused.
+void restore(){if(!restoring)return;const char* state=nullptr;const bool paused=radioOn&&!radioEnabled;
+ if(reconModeChanges()!=changesAtEnd)state="another mode was chosen; not restored";
+ else if(!dragon::toolkit::status.recording&&reconSetMode(previous)){channelLock=previousLock;if(paused)setRadio(false);state="radio mode restored";}
+ if(state){restoring=false;snprintf(result,sizeof(result),"%s; %s",ended,state);}
+}
+// Ends only the test, capture and session this recipe started. Anything
+// started elsewhere, including the session that ended the recipe, keeps running.
+// chosen: the user's mode choice ended the recipe, so that mode is kept.
+void finish(const char* reason,bool chosen=false){if(!running)return;running=false;using namespace dragon::toolkit;
+ if(waitTool&&status.active&&status.started==toolStarted)stop();if(ownCapture&&status.recording)captureStop();if(ownMission&&missionActive())missionStop();waitTool=ownCapture=ownMission=false;
+ dragon::toolkit::seconds=oldSeconds;dragon::toolkit::rate=oldRate;strlcpy(ended,reason,sizeof(ended));snprintf(result,sizeof(result),"%s; radio mode restores when the radio is free",reason);restoring=true;changesAtEnd=reconModeChanges()-chosen;radioOn=radioEnabled;restore();}
 String path(const char* name){return String("/recipes/")+name+".txt";}
 }
 bool recipeActive(){return running;}
-void recipeStop(){finish("Stopped; radio mode restored");}
+void recipeStop(){finish("Stopped");}
+void recipeModeChosen(){finish("Stopped",true);}
 void recipeStatus(char* out,size_t capacity){snprintf(out,capacity,"RECON_RECIPE active=%u step=%u total=%u name=%s elapsed=%lu message=%s",running,step,plan.count,recipeName,running?(millis()-began)/1000:0,result);}
-void recipeLoop(){using namespace dragon::recipe;using namespace dragon::toolkit;if(!running)return;if(millis()-began>3700000){finish("Runtime limit; radio restored");return;}if(bleLabOwnsRadio()||reconOwnsRadio()&&!status.active){finish("Another radio mode started");return;}if(int32_t(millis()-due)<0||status.saving)return;if(waitTool){if(status.active)return;waitTool=false;}if(step>=plan.count){finish("Completed; radio mode restored");return;}auto s=plan.steps[step++];bool ok=true;char name[33];snprintf(name,sizeof(name),"recipe-%08lx-%u",began,step);
- switch(s.kind){case Wait:due=millis()+s.a*1000;break;case Mode:ok=reconSetMode(dragon::ReconMode(s.a));break;case CaptureWifi:ok=captureStart(false);break;case CaptureBle:ok=captureStart(true);break;case CaptureStop:captureStop();break;case CaptureSave:ok=captureSave();break;case MissionWifi:case MissionBle:ok=missionStart(s.kind==MissionBle,name);break;case MissionStop:missionStop();break;case Tool:seconds=s.b;ok=start(dragon::tx::AttackMode(s.a),false,s.c);waitTool=ok;due=millis()+s.b*1000;break;case Stop:reconStop();missionStop();break;}
+void recipeLoop(){using namespace dragon::recipe;using namespace dragon::toolkit;if(!running){restore();return;}if(!status.recording)ownCapture=false;if(!missionActive())ownMission=false;if(millis()-began>3700000){finish("Runtime limit");return;}if(bleLabOwnsRadio()||reconOwnsRadio()&&!status.active){finish("Another radio mode started");return;}if(int32_t(millis()-due)<0||status.saving)return;if(waitTool){if(status.active&&status.started==toolStarted)return;waitTool=false;}if(step>=plan.count){finish("Completed");return;}auto s=plan.steps[step++];bool ok=true;char name[33];snprintf(name,sizeof(name),"recipe-%08lx-%u",began,step);
+ switch(s.kind){case Wait:due=millis()+s.a*1000;break;case Mode:ok=reconSetMode(dragon::ReconMode(s.a));break;case CaptureWifi:case CaptureBle:ok=captureStart(s.kind==CaptureBle);ownCapture|=ok;break;case CaptureStop:captureStop();break;case CaptureSave:ok=captureSave();break;case MissionWifi:case MissionBle:ok=missionStart(s.kind==MissionBle,name);ownMission|=ok;break;case MissionStop:missionStop();break;case Tool:seconds=s.b;ok=start(dragon::tx::AttackMode(s.a),false,s.c);waitTool=ok;toolStarted=status.started;due=millis()+s.b*1000;break;case Stop:reconStop();missionStop();break;}
  if(!ok)finish("Step failed; stopped without discarding capture");
 }
 bool recipeCommand(const String& c){if(!c.startsWith("recipe "))return false;auto* fs=bleLabStorage();
@@ -34,7 +50,7 @@ bool recipeCommand(const String& c){if(!c.startsWith("recipe "))return false;aut
  }
  else if(c.startsWith("recipe run ")){String name=c.substring(11);bool ok=fs&&dragon::lab::safeName(name.c_str())&&!running&&!missionActive()&&!bleLabOwnsRadio()&&!reconOwnsRadio()&&!reconStorageBusy()&&!dragon::toolkit::status.recording&&radioEnabled;
   if(ok){File f=fs->open(path(name.c_str()));uint8_t data[513];size_t n=f?f.size():0;ok=n&&n<=512&&f.read(data,n)==n&&dragon::recipe::parse((char*)data,n,plan);f.close();}
-  if(ok){previous=reconMode();previousLock=channelLock;oldSeconds=dragon::toolkit::seconds;oldRate=dragon::toolkit::rate;strlcpy(recipeName,name.c_str(),sizeof(recipeName));step=0;running=true;waitTool=false;due=began=millis();strlcpy(result,"Running reviewed recipe",sizeof(result));}Serial.println(ok?"RECON_OK running":"RECON_ERROR recipe or busy");
+  if(ok){restore();previous=reconMode();previousLock=channelLock;oldSeconds=dragon::toolkit::seconds;oldRate=dragon::toolkit::rate;strlcpy(recipeName,name.c_str(),sizeof(recipeName));step=0;running=true;waitTool=ownCapture=ownMission=false;due=began=millis();strlcpy(result,"Running reviewed recipe",sizeof(result));}Serial.println(ok?"RECON_OK running":"RECON_ERROR recipe or busy");
  }
  else if(c.startsWith("recipe read ")||c.startsWith("recipe remove ")){bool remove=c.startsWith("recipe remove ");String name=c.substring(remove?14:12);bool ok=fs&&!running&&dragon::lab::safeName(name.c_str());if(ok&&remove)ok=fs->remove(path(name.c_str()));else if(ok){File f=fs->open(path(name.c_str()));ok=f&&f.size()<=512;if(ok){Serial.print("RECON_RECIPE_HEX ");while(f.available())Serial.printf("%02x",f.read());Serial.println();}f.close();}Serial.println(ok?"RECON_OK":"RECON_ERROR file or busy");}
  else Serial.println("RECON_ERROR recipe command");return true;

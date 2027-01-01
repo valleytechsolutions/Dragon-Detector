@@ -99,6 +99,15 @@ void digest(const uint8_t* data,size_t n,uint8_t out[32]){
 }
 }
 int mbedtls_sha256(const unsigned char* input,size_t n,unsigned char* output,int is224){assert(!is224);sha::digest(input,n,output);return 0;}
+#ifdef BOARD_ESP_MOSAICO
+// The ESP-Mosaico build hashes through PSA (tools/test_core.py builds this variant too).
+typedef int psa_status_t;typedef unsigned psa_algorithm_t;
+constexpr psa_status_t PSA_SUCCESS=0;constexpr psa_algorithm_t PSA_ALG_SHA_256=0x02000009;
+psa_status_t psa_crypto_init(){return PSA_SUCCESS;}
+psa_status_t psa_hash_compute(psa_algorithm_t alg,const uint8_t* input,size_t n,uint8_t* hash,size_t size,size_t* length){
+  assert(alg==PSA_ALG_SHA_256&&size>=32);sha::digest(input,n,hash);*length=32;return PSA_SUCCESS;
+}
+#endif
 
 // What the session stops, refuses for, or shows.
 namespace sim {
@@ -121,6 +130,18 @@ void bleLabStop(){++sim::labStops;sim::beeper=false;if(sim::labOwned)sim::labClo
 bool wardriveBusy(){return sim::wardrive;}
 bool wardriveUploadBusy(){return sim::upload;}
 bool bluejayBusy(){return sim::bluejay;}
+#ifdef BOARD_WAVESHARE_P4_KNOB
+// The knob's radio chip starts on its own task (p4_coproc.cpp); tools/test_p4_node_radio.py builds this variant.
+namespace sim {bool chipUp=true,chipBusy=false;}
+bool p4CoprocBusy(){return sim::chipBusy;}
+const char* p4CoprocStateName(){return sim::chipBusy?"starting":"ready";}
+bool radioDriversUp(){return sim::chipUp;}
+#endif
+#ifdef BOARD_ESP_MOSAICO
+// Mosaico's Bluetooth starts on its own task and radioLoop settles it after setup (radio.cpp).
+namespace sim {bool bleStarting=false;}
+bool radioBleStarting(){return sim::bleStarting;}
+#endif
 
 #include "../firmware/src/node_mode.cpp"
 
@@ -166,7 +187,7 @@ std::string sha16(const std::string& text){uint8_t h[32];sha::digest(reinterpret
 // every reset except power-on, when it holds whatever it powered up with.
 void reboot(esp_reset_reason_t reason){
   prefs=Preferences{};prefsReady=false;running=NodeKind::None;startedAt=0;error[0]=0;identity[0]=0;key[0]=0;memset(core,0,sizeof(core));
-  bound=false;bleReports=true;encryption=false;linkBound=linkKeyed=linkBle=false;resumeWatch=false;resumedAt=0;
+  bound=false;bleReports=true;encryption=false;linkBound=linkKeyed=linkBle=false;resumeWatch=false;resumedAt=0;pendingResume=NodeKind::None;
   if(reason==ESP_RST_POWERON){resumeGuard[0]=0xa5a5a5a5;resumeGuard[1]=0x5a5a5a5a;}
   sim::radio=sim::Radio{};sim::ui="radar";sim::reason=reason;sim::now=1000;sim::log.clear();
   nodeBegin();
@@ -387,6 +408,60 @@ static void testBadUsb(){
   run("node jcmk");assert(nodeBusy()&&sim::badusbReleases==releases+1);run("node stop");
 }
 
+#ifdef BOARD_WAVESHARE_P4_KNOB
+// P4 Knob: a remembered node waits for the radio chip and starts once it is up,
+// unless a node was stopped or chosen by hand while it waited.
+static void testDeferredResume(){
+  wipe();
+  auto boot=[]{sim::chipUp=false;sim::chipBusy=true;reboot(ESP_RST_SW);assert(!nodeBusy()&&has(sim::log,"NODE_RESUME_WAITING"));sim::log.clear();};
+  auto chipReady=[]{sim::chipUp=true;sim::chipBusy=false;nodeLoop();};
+  run("node jcmk");boot();nodeLoop();assert(!nodeBusy());
+  chipReady();assert(nodeKind()==NodeKind::Jcmk&&sim::ui=="node"&&sim::log=="NODE_STARTED jcmk\nNODE_RESUMED jcmk\n");
+  // `node stop` while it waits: nothing starts once the chip is up, and nothing is remembered.
+  run("node stop");run("node jcmk");boot();
+  assert(run("node stop")=="NODE_OK stopped\n");sim::log.clear();chipReady();
+  assert(!nodeBusy()&&savedMode()==0&&sim::log.empty()&&sim::radio.begins==0&&sim::ui=="radar");
+  // A node chosen by hand while it waits replaces it: stopping that one does not start the waiting kind.
+  run("node jcmk");boot();
+  assert(has(run("node biscuit"),"NODE_OK biscuit"));run("node stop");chipReady();
+  assert(!nodeBusy()&&savedMode()==0&&sim::radio.begins==1&&sim::ui=="modes");
+  // So does a hand start that fails: its error asks for another try, and the waiting
+  // kind never takes over afterwards. The choice stays saved, so the next boot resumes it.
+  run("node jcmk");boot();sim::radio.fail=1;
+  assert(run("node biscuit")=="NODE_ERROR Wi-Fi could not switch to node mode\n");sim::log.clear();chipReady();
+  assert(!nodeBusy()&&savedMode()==2&&sim::radio.begins==1&&sim::log.empty()&&sim::ui=="radar");
+  reboot(ESP_RST_SW);assert(nodeKind()==NodeKind::Jcmk&&has(sim::log,"NODE_RESUMED jcmk"));run("node stop");
+}
+#endif
+
+#ifdef BOARD_ESP_MOSAICO
+// ESP-Mosaico: a remembered node waits for Bluetooth to finish starting and starts
+// once it has settled, unless a node was stopped or chosen by hand while it waited.
+// It is tried once: a Bluetooth that never came up is reported and the choice kept.
+static void testBluetoothResume(){
+  wipe();
+  auto boot=[]{sim::bleStarting=true;reboot(ESP_RST_SW);
+    assert(!nodeBusy()&&sim::radio.begins==0&&sim::log=="NODE_RESUME_WAITING jcmk: Bluetooth is starting\n");sim::log.clear();};
+  auto settled=[]{sim::bleStarting=false;nodeLoop();};
+  run("node jcmk");boot();nodeLoop();assert(!nodeBusy()&&sim::radio.begins==0);
+  settled();assert(nodeKind()==NodeKind::Jcmk&&sim::ui=="node"&&sim::log=="NODE_STARTED jcmk\nNODE_RESUMED jcmk\n");
+  // `node stop` while it waits: nothing starts once Bluetooth is up, and nothing is remembered.
+  run("node stop");run("node jcmk");boot();
+  assert(run("node stop")=="NODE_OK stopped\n");sim::log.clear();settled();
+  assert(!nodeBusy()&&savedMode()==0&&sim::log.empty()&&sim::radio.begins==0&&sim::ui=="radar");
+  // A node chosen by hand while it waits replaces it.
+  run("node jcmk");boot();
+  assert(has(run("node biscuit"),"NODE_OK biscuit"));run("node stop");settled();
+  assert(!nodeBusy()&&savedMode()==0&&sim::radio.begins==1);
+  // The one attempt after Bluetooth settled fails: it is reported once, the choice stays
+  // saved and nothing retries until the next boot, which resumes it.
+  run("node jcmk");boot();sim::radio.fail=1;settled();
+  assert(!nodeBusy()&&savedMode()==2&&sim::radio.begins==1&&sim::log=="NODE_ERROR resume jcmk: Wi-Fi could not switch to node mode\n");
+  sim::log.clear();nodeLoop();assert(sim::log.empty()&&sim::radio.begins==1);
+  reboot(ESP_RST_SW);assert(nodeKind()==NodeKind::Jcmk&&has(sim::log,"NODE_RESUMED jcmk"));run("node stop");
+}
+#endif
+
 int main(){
   testSha();
   testAllowList();
@@ -397,6 +472,12 @@ int main(){
   testStartRules();
   testResume();
   testBadUsb();
+#ifdef BOARD_WAVESHARE_P4_KNOB
+  testDeferredResume();
+#endif
+#ifdef BOARD_ESP_MOSAICO
+  testBluetoothResume();
+#endif
   // The key is never printed.
   for(const char* secret:{"s3cr3t-Key","abc  ","old_"})assert(!has(sim::transcript,secret));
   assert(!has(sim::transcript,"Tools > Modes"));

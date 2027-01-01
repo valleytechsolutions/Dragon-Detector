@@ -1,7 +1,7 @@
 # ESP-Mosaico CoreBoard v1.2 beta
 
-The Dragon Detector **0.14.17** beta candidate for **ESP-Mosaico CoreBoard v1.2**
-is identified as **0.14.17-mosaico-beta.1**. Its native ESP32-S31 application
+The Dragon Detector **0.14.18** beta candidate for **ESP-Mosaico CoreBoard v1.2**
+is identified as **0.14.18-mosaico-beta.1**. Its native ESP32-S31 application
 integrates the shared detector and the board drivers described below.
 Physical validation is pending. This profile does not establish support for
 CoreBoard v1.0, v1.1, another ESP32-S31 board, or expansion modules.
@@ -25,7 +25,7 @@ long press. Clock and radar use the full square canvas.
 | Area | Implemented integration | Physical acceptance still required |
 | --- | --- | --- |
 | Display and touch | CO5300 QSPI panel, LVGL 8.3 flush synchronization, CST9220-series touch, square launcher and gestures | Color, orientation, transfer timing, sustained touch and edge accuracy |
-| Touch recovery | Bounded initialization retries; quiet polls preserve contact; sustained faults cancel the gesture and require a decoded finger lift before another selection | Controller recovery and repeated navigation on the actual panel |
+| Touch recovery | Bounded initialization retries; quiet polls preserve contact; reads during display transfers queue taps made between UI passes; sustained faults cancel the gesture and require a decoded finger lift before another selection | Controller recovery, quick taps during radar redraws and repeated navigation on the actual panel |
 | Detection and radar | Native Wi-Fi and native-stack Bluetooth backends, shared classifications, radar, Hunt and nearby contacts | Real reception, coexistence, range and controller recovery |
 | Survey tools | CSI motion, passive capture, node survey and logging integrations | CSI behavior, node pairing, delivery and recorded data |
 | Themes and personal screens | Square clock faces, radar themes, file-based badges, custom themes, stopwatch, laps and locksport timers | Artwork readability, smoothness and touch behavior |
@@ -116,7 +116,7 @@ LittleFS; it did not verify physical SPI-NAND compatibility.
 
 The current candidate adds a passing host regression that compiles the actual
 touch, sensor initialization, shutdown and event-log routines. It exercises
-initialization failure/retry, fault cancellation order, real-lift rearming,
+initialization failure/retry, taps between UI passes, fault cancellation order, real-lift rearming,
 page changes, timer wraparound, independent sensor retries, busy shutdown
 guards, failed NAND synchronization and USB-powered shutdown fallback.
 It also verifies that event logging opens the next CSV segment after fallback,
@@ -132,13 +132,13 @@ The firmware, bootloader, partitions, OTA data and stock LittleFS image pass
 the dedicated browser installer checks. Physical validation remains false.
 
 Those emulator and size measurements describe the earlier release. The
-0.14.17 package records its own exact source revision, application size and
+0.14.18 package records its own exact source revision, application size and
 checksums in `build-info.json`. Its release checks require a native build,
 two independent exact relinks, and a relink after rebuilding an Arduino
 archive member from the shipped corresponding source. They do not establish
 physical acceptance.
 
-The [0.14.17 dependency materials](https://valleytech-dragon-detector.pages.dev/resources/mosaico-build-materials-0.14.17-beta1/README.html)
+The [0.14.18 dependency materials](https://valleytech-dragon-detector.pages.dev/resources/mosaico-build-materials-0.14.18-beta1/README.html)
 accompany this beta's package with corresponding Arduino source,
 compatibility patches, dependency notices and relinkable objects.
 

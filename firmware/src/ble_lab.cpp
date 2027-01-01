@@ -94,6 +94,7 @@ void bleLabView(void* parent) {
 #include "lab_ui_scale.h"
 
 using namespace dragon::lab;
+bool radioDriversUp();
 namespace {
 using namespace dragon::labui;
 enum State:uint8_t {Idle,Working,Monitoring,Emulating,Bridging,Failed};
@@ -134,17 +135,25 @@ NimBLERemoteCharacteristic* remote[MaxAttributes]{};
 NimBLECharacteristic* local[MaxAttributes]{};
 StaticSemaphore_t readControl;SemaphoreHandle_t readDone=nullptr;
 struct ReadContext {Attribute* attribute=nullptr;int status=0;bool longRead=true;} readContext;
-int onRead(uint16_t,const ble_gatt_error* error,ble_gatt_attr* data,void*){
- auto& a=*readContext.attribute;
+std::atomic<uint32_t> readGeneration{0},readHeard{0};
+int onRead(uint16_t,const ble_gatt_error* error,ble_gatt_attr* data,void* arg){
+ // A read given up on (timeout, Stop) ends at its next response and never touches a later read.
+ if(uint32_t(uintptr_t(arg))!=readGeneration.load())return BLE_HS_EDONE;
+ readHeard=millis();auto& a=*readContext.attribute;
  if(error->status){readContext.status=error->status;xSemaphoreGive(readDone);return 0;}
- if(data&&data->om){size_t n=OS_MBUF_PKTLEN(data->om),offset=data->offset;if(offset<MaxValue){size_t take=std::min<size_t>(n,MaxValue-offset);os_mbuf_copydata(data->om,0,take,a.value+offset);a.length=std::max<size_t>(a.length,offset+take);}if(offset+n>MaxValue)a.flags|=ValueTruncated;}
+ if(data&&data->om){size_t n=OS_MBUF_PKTLEN(data->om),offset=data->offset;if(offset<MaxValue){size_t take=std::min<size_t>(n,MaxValue-offset);os_mbuf_copydata(data->om,0,take,a.value+offset);a.length=std::max<size_t>(a.length,offset+take);}if(offset+n>MaxValue)a.flags|=ValueTruncated;
+  // NimBLE requests another blob while each answer fills the MTU. Nothing past MaxValue is kept: end the read there.
+  if(readContext.longRead&&offset+n>=MaxValue){xSemaphoreGive(readDone);return BLE_HS_EDONE;}}
  if(!data||!readContext.longRead)xSemaphoreGive(readDone);return 0;
 }
+// Stop/Home, or a peer silent for 30 s since its last answer (NimBLE's per-request ATT timeout), ends the
+// wait. A slow peer still answering keeps its read. Dropping the link fails pending GATT work fast.
+bool readWait(){readHeard=millis();while(xSemaphoreTake(readDone,pdMS_TO_TICKS(50))!=pdTRUE){uint32_t heard=readHeard.load();if(cancelled||int32_t(millis()-heard)>=30000){++readGeneration;readContext.status=BLE_HS_ETIMEOUT;if(client)client->disconnect();return false;}}return true;}
 bool readAttribute(Attribute& a){
  a.length=0;a.flags=0;memset(a.value,0,sizeof(a.value));readContext={&a,0};xSemaphoreTake(readDone,0);
- int rc=ble_gattc_read_long(client->getConnHandle(),a.handle,0,onRead,nullptr);
- if(!rc){xSemaphoreTake(readDone,portMAX_DELAY);rc=readContext.status;}
- if(rc==BLE_HS_ATT_ERR(BLE_ATT_ERR_ATTR_NOT_LONG)){a.length=0;readContext.status=0;readContext.longRead=false;rc=ble_gattc_read(client->getConnHandle(),a.handle,onRead,nullptr);if(!rc){xSemaphoreTake(readDone,portMAX_DELAY);rc=readContext.status;}}
+ int rc=ble_gattc_read_long(client->getConnHandle(),a.handle,0,onRead,(void*)uintptr_t(readGeneration.load()));
+ if(!rc){readWait();rc=readContext.status;}
+ if(rc==BLE_HS_ATT_ERR(BLE_ATT_ERR_ATTR_NOT_LONG)){a.length=0;readContext.status=0;readContext.longRead=false;rc=ble_gattc_read(client->getConnHandle(),a.handle,onRead,(void*)uintptr_t(readGeneration.load()));if(!rc){readWait();rc=readContext.status;}}
  bool ok=rc==0||rc==BLE_HS_EDONE;if(!ok)a.flags|=ReadFailed;return ok;
 }
 struct Advertisement {bool used;uint8_t mac[6],type;int8_t rssi;uint16_t length,boundary;uint32_t at;uint8_t data[MaxAdvertisement];};
@@ -303,7 +312,7 @@ bool freshSoundTarget(const dragon::DeviceKey& key){
  int i=findContact(key);return i>=0&&contacts[i].ble&&uint32_t(millis()-contacts[i].seen)<30000;
 }
 bool beginBeeps(bool all){
- if(beeps.active||owned||working()||finished||!radioEnabled||radioStandby()||reconOwnsRadio()||reconStorageBusy()||!profile||!workerTask)return false;
+ if(beeps.active||owned||working()||finished||!radioEnabled||!radioDriversUp()||radioStandby()||reconOwnsRadio()||reconStorageBusy()||!profile||!workerTask)return false;
  uint32_t now=millis();beeps.reset(all,now);
  if(all){
   for(const auto& c:contacts)if(c.used&&c.ble&&uint32_t(now-c.seen)<30000&&
@@ -345,13 +354,16 @@ bool start(Job next,unsigned index=0){
  if(next!=Stop){say("Bluetooth is unavailable on this P4 build");return false;}
 #endif
  if((radioStandby()&&next!=Stop)||!profile||!workerTask||working()||finished||reconOwnsRadio())return false;
- if(next==Discover||next==Clone||next==Replay||(next==Sound&&soundTemporary)){if(owned||reconStorageBusy())return false;missionStop();reconStop();resumeRadio=radioEnabled;setRadio(false);owned=true;cancelled=false;eventCount=eventHead=0;eventDrops=0;}
+ if(next==Discover||next==Clone||next==Replay||(next==Sound&&soundTemporary)){if(owned||reconStorageBusy())return false;if(!radioDriversUp()){say("Bluetooth unavailable; restart the device");return false;}missionStop();reconStop();resumeRadio=radioEnabled;setRadio(false);owned=true;cancelled=false;eventCount=eventHead=0;eventDrops=0;}
  else if(next==BridgeWrite){if(state!=Bridging)return false;}else if(next!=Stop&&state!=Monitoring)return false;
  job=next;jobIndex=index;state=Working;say(next==Discover?"Connecting...":next==Clone?"Building local GATT peripheral...":next==Stop?"Stopping lab / restoring radar...":"Request pending...");xSemaphoreGive(jobReady);return true;}
 String path(const char* name){return String("/profiles/")+name+".ddg";}
 bool save(const char* name){if(!storeReady||working()||!safeName(name)||!valid(*profile,bytes(*profile))||!profile->count)return false;String p=path(name);if(recon.exists(p)){say("Name exists. Choose a new name in the web lab.");return false;}
  size_t length=bytes(*profile);if(!recon.fits(length+16384))return false;recon.remove(p+".part");File f=recon.open(p+".part",FILE_WRITE);if(!f)return false;uint32_t crc=checksum((uint8_t*)profile,length);bool ok=f.write((uint8_t*)profile,length)==length&&f.write((uint8_t*)&crc,4)==4;f.flush();f.close();if(ok)ok=recon.rename(p+".part",p);if(!ok)recon.remove(p+".part");say(ok?"Profile saved to recon storage":"Profile save failed");return ok;}
-bool readProfile(const char* name,Profile& p){if(!storeReady||!safeName(name))return false;File f=recon.open(path(name));size_t n=f?f.size():0;if(n<HeaderSize+4||n>sizeof(Profile)+4){f.close();return false;}memset(&p,0,sizeof(p));uint32_t crc=0;bool ok=f.read((uint8_t*)&p,n-4)==n-4&&f.read((uint8_t*)&crc,4)==4;f.close();return ok&&checksum((uint8_t*)&p,n-4)==crc&&valid(p,n-4);}
+// Reads into scratch: a file failing its CRC or layout check never reaches the caller's profile.
+bool readProfile(const char* name,Profile& p){if(!storeReady||!safeName(name))return false;File f=recon.open(path(name));size_t n=f?f.size():0;if(n<HeaderSize+4||n>sizeof(Profile)+4){f.close();return false;}
+ auto* t=(Profile*)ps_calloc(1,sizeof(Profile));if(!t){f.close();return false;}uint32_t crc=0;bool ok=f.read((uint8_t*)t,n-4)==n-4&&f.read((uint8_t*)&crc,4)==4;f.close();
+ ok=ok&&checksum((uint8_t*)t,n-4)==crc&&valid(*t,n-4);if(ok)memcpy(&p,t,sizeof(Profile));free(t);return ok;}
 bool hidEvent(const Event& e,char* output,size_t capacity){
  if(!hidMap||working()||e.index>=profile->count||e.kind>2)return false;const auto& a=profile->attributes[e.index];
  if(a.kind!=Characteristic||!uuidEqual(a.uuid,"2a4d"))return false;
@@ -407,7 +419,7 @@ void bleLabLoop(){
  if(bridgeActive&&millis()-bridgeStarted>=600000)bleLabStop();
  if(replayActive&&millis()-replayStarted>=30000)bleLabStop();
  if(pairRequest&&millis()-pairAt.load()>30000){pairRequest=0;cancelled=true;if(client)client->disconnect();say("Pairing prompt timed out; request cancelled");}
- if(finished.exchange(false)){if(rebind){radioRebindBle();rebind=false;}if(beeps.current>=0)beeps.complete(cancelled?dragon::tracker::AttemptResult::Cancelled:soundResult.load(),millis());owned=false;cancelled=false;state=Idle;setRadio(resumeRadio);if(!strcmp(message,"Stopping lab / restoring radar..."))say("Lab stopped. Radar restored; workspace retained.");++revision;}
+ if(finished.exchange(false)){bool bleBack=true;if(rebind){bleBack=radioRebindBle();rebind=false;}if(beeps.current>=0)beeps.complete(cancelled?dragon::tracker::AttemptResult::Cancelled:soundResult.load(),millis());if(!bleBack)beeps.stop();owned=false;cancelled=false;state=Idle;setRadio(resumeRadio);if(!bleBack)say("Bluetooth did not restart; Wi-Fi radar only until restart");else if(!strcmp(message,"Stopping lab / restoring radar..."))say("Lab stopped. Radar restored; workspace retained.");++revision;}
  if(cancelled&&owned&&!working())start(Stop);
  if((state==Monitoring||state==Bridging)&&client&&!client->isConnected()){say("Peripheral disconnected; returning radio to radar");start(Stop);}
  // Batch queued events into one append/close per application loop.
@@ -447,7 +459,7 @@ bool bleLabCommand(const String& c){if(!c.startsWith("lab "))return false;if(!pr
  else if(c=="lab confirm yes"||c=="lab confirm no"){bool ok=pairRequest==2&&client&&client->isConnected();if(ok){ok=NimBLEDevice::injectConfirmPasskey(client->getConnInfo(),c.endsWith("yes"));pairRequest=0;}Serial.println(ok?"LAB_OK comparison submitted":"LAB_ERROR no numeric comparison");}
  else if(c.startsWith("lab passkey ")){String pin=c.substring(12);bool ok=pin.length()==6&&pairRequest==1&&client&&client->isConnected();for(unsigned i=0;ok&&i<6;++i)ok=isDigit(pin[i]);if(ok){ok=NimBLEDevice::injectPassKey(client->getConnInfo(),pin.toInt());pairRequest=0;}Serial.println(ok?"LAB_OK passkey submitted":"LAB_ERROR six digits / no prompt");}
  else if(c=="lab bonds"&&!owned){for(int i=0;i<NimBLEDevice::getNumBonds();++i){auto a=NimBLEDevice::getBondedAddress(i);Serial.printf("LAB_BOND %s %u\n",a.toString().c_str(),a.getType());}Serial.println("LAB_END");}
- else if(c.startsWith("lab forget ")&&!owned){char address[18],extra;unsigned type;uint8_t mac[6];bool ok=sscanf(c.c_str(),"lab forget %17s %u %c",address,&type,&extra)==2&&type<=3&&dragon::tx::parseMac(address,mac,false)&&NimBLEDevice::deleteBond(NimBLEAddress(std::string(address),type));Serial.println(ok?"LAB_OK bond removed":"LAB_ERROR address/type/bond");}
+ else if(c.startsWith("lab forget ")&&!owned){char address[18],extra;unsigned type;uint8_t mac[6];bool ok=sscanf(c.c_str(),"lab forget %17s %u %c",address,&type,&extra)==2&&type<=3&&dragon::tx::parseMac(address,mac,false)&&NimBLEDevice::deleteBond(NimBLEAddress(mac,uint8_t(type)));Serial.println(ok?"LAB_OK bond removed":"LAB_ERROR address/type/bond");}
  else if(c.startsWith("lab select ")&&!owned){char mac[18],tail;unsigned type;uint8_t bytes[6];bool ok=sscanf(c.c_str(),"lab select %17s %u %c",mac,&type,&tail)==2&&type<=3&&dragon::tx::parseMac(mac,bytes,false);bool found=false;if(ok)for(unsigned i=0;i<CacheCount;++i){auto& a=advertisements[i];if(a.used&&a.type==type&&!memcmp(a.mac,bytes,6)&&millis()-a.at<30000){bleLabSelect(bytes,type,mac);found=true;break;}}Serial.println(found?"LAB_OK selected":"LAB_ERROR select a fresh observed address/type");}
  else if(c=="lab replay"||c=="lab replay identity"){if(!owned){replayIdentity=c.endsWith("identity");Serial.println(start(Replay)?"LAB_OK starting":"LAB_ERROR busy");}else Serial.println("LAB_ERROR busy");}
  else if(c=="lab ibeacon"){Serial.println(prepareBeacon()?"LAB_OK iBeacon identity copied; start Spoof iBeacon in Radio tools":"LAB_ERROR select a fresh iBeacon advertisement while idle");}

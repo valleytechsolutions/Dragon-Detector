@@ -5,6 +5,8 @@
 #include "bluejay.h"
 #include "app.h"
 #include "recon.h"
+#include "missions.h"
+#include "recipes.h"
 #include "ble_lab.h"
 #include "network_tools.h"
 #include "storage_replace.h"
@@ -24,10 +26,13 @@ constexpr const char* Boundary="DragonDetectorWardriveBoundary";
 Config config;
 WardriveUploadSnapshot snapshot;
 portMUX_TYPE snapshotLock=portMUX_INITIALIZER_UNLOCKED;
-std::atomic<bool> cancelled{false},workerDone{false};
+std::atomic<bool> cancelled{false},workerDone{false},lost{false};
 bool owned=false,workerStarted=false,resumeRadio=false,checkJobs=false,retryUnknown=false;
 Service service=Service::Wigle;
 void publish(const WardriveUploadSnapshot& s){portENTER_CRITICAL(&snapshotLock);snapshot=s;portEXIT_CRITICAL(&snapshotLock);}
+// Worker progress must not hide a Cancel the main task has already shown.
+void report(const WardriveUploadSnapshot& s,bool last=false){portENTER_CRITICAL(&snapshotLock);
+  if(snapshot.cancelling){WardriveUploadSnapshot next=s;next.cancelling=true;if(!last)memcpy(next.message,snapshot.message,sizeof(next.message));snapshot=next;}else snapshot=s;portEXIT_CRITICAL(&snapshotLock);}
 void note(const char* message){auto s=wardriveUploadSnapshot();strlcpy(s.message,message,sizeof(s.message));publish(s);}
 struct CardLock {CardLock(){xSemaphoreTake(sdMutex,portMAX_DELAY);}~CardLock(){xSemaphoreGive(sdMutex);}};
 void* tlsAllocate(size_t count,size_t size){
@@ -80,7 +85,8 @@ bool inspectFile(File& file,FileInfo& info){
   }
   info.crc=crc^0xffffffffu;return offset==info.bytes&&newlines>=2&&!strncmp(first,"WigleWifi-1.6,",14);
 }
-struct Reply {int code=0;bool complete=false,success=false,done=false,failed=false;uint32_t job=0;};
+// transmitted: the whole request body was written, so the service may have it.
+struct Reply {int code=0;bool complete=false,success=false,done=false,failed=false,transmitted=false;uint32_t job=0;};
 // Reject excessive nesting before entering cJSON's recursive parser.
 bool boundedJson(const char* body){int depth=0;bool quoted=false,escape=false;for(;*body;++body){
   if(quoted){if(escape)escape=false;else if(*body=='\\')escape=true;else if(*body=='"')quoted=false;continue;}
@@ -124,7 +130,7 @@ Reply submit(File& file,const char* name,const FileInfo& info,WardriveUploadSnap
   char pre[256],post[80],type[112];size_t first=multipart(pre,sizeof(pre),Boundary,name);
   int last=snprintf(post,sizeof(post),"\r\n--%s--\r\n",Boundary);
   snprintf(type,sizeof(type),"multipart/form-data; boundary=%s",Boundary);esp_http_client_set_header(http,"Content-Type",type);
-  bool ok=first&&esp_http_client_open(http,first+info.bytes+last)==ESP_OK;
+  bool ok=first&&!cancelled.load()&&esp_http_client_open(http,first+info.bytes+last)==ESP_OK;
   if(ok)ok=send(http,pre,first);
   {CardLock lock;ok=ok&&file.seek(0);}
   uint8_t bytes[1024];uint32_t sent=0,lastUpdate=0;
@@ -132,10 +138,10 @@ Reply submit(File& file,const char* name,const FileInfo& info,WardriveUploadSnap
     size_t wanted=std::min<size_t>(sizeof(bytes),info.bytes-sent),n;
     {CardLock lock;n=file.read(bytes,wanted);}if(n!=wanted){ok=false;break;}
     ok=send(http,bytes,n);if(ok)sent+=n;
-    if(millis()-lastUpdate>=200){progress.sent=sent;publish(progress);lastUpdate=millis();}vTaskDelay(1);
+    if(millis()-lastUpdate>=200){progress.sent=sent;report(progress);lastUpdate=millis();}vTaskDelay(1);
   }
-  progress.sent=sent;publish(progress);
-  if(ok&&sent==info.bytes&&!cancelled.load()&&send(http,post,last))reply=response(http);
+  progress.sent=sent;report(progress);
+  if(ok&&sent==info.bytes&&!cancelled.load()&&send(http,post,last)){reply=response(http);reply.transmitted=true;}
   esp_http_client_close(http);esp_http_client_cleanup(http);return reply;
 }
 Reply checkJob(uint32_t job){
@@ -143,25 +149,27 @@ Reply checkJob(uint32_t job){
   if(http){if(esp_http_client_open(http,0)==ESP_OK)reply=response(http);esp_http_client_close(http);esp_http_client_cleanup(http);}return reply;
 }
 void worker(void*){
-  auto s=wardriveUploadSnapshot();File dir;bool fatal=false,uncertain=false;
+  auto s=wardriveUploadSnapshot();File dir;bool fatal=false,uncertain=false,offline=false;
   {CardLock lock;dir=CardFS.open(Directory);}
-  if(!dir){strlcpy(s.message,"No wardrive directory on SD",sizeof(s.message));publish(s);workerDone=true;vTaskDelete(nullptr);return;}
+  if(!dir){strlcpy(s.message,"No wardrive directory on SD",sizeof(s.message));report(s,true);workerDone=true;vTaskDelete(nullptr);return;}
   // Traverse the directory without a RAM-sized list of every saved session.
   while(!cancelled.load()){
     File file;char name[48]{};
     {CardLock lock;file=dir.openNextFile();if(file){const char* path=file.name();const char* slash=strrchr(path,'/');strlcpy(name,slash?slash+1:path,sizeof(name));}}
     if(!file)break;
     if(!leaf(name)||file.isDirectory()){CardLock lock;file.close();continue;}
-    ++s.total;strlcpy(s.file,name,sizeof(s.file));s.sent=0;{CardLock lock;s.size=file.size();}strlcpy(s.message,"Checking saved CSV",sizeof(s.message));publish(s);
+    ++s.total;strlcpy(s.file,name,sizeof(s.file));s.sent=0;{CardLock lock;s.size=file.size();}strlcpy(s.message,"Checking saved CSV",sizeof(s.message));report(s);
     FileInfo info;if(!inspectFile(file,info)){++s.failed;{CardLock lock;file.close();}if(cancelled.load())break;continue;}
-    if(!info.data){++s.skipped;{CardLock lock;file.close();}publish(s);continue;}
+    if(!info.data){++s.skipped;{CardLock lock;file.close();}report(s);continue;}
     Receipt prior;auto read=readReceipt(name,prior);auto action=uploadAction(read,prior,info.bytes,info.crc,checkJobs,retryUnknown);
-    if(action==UploadAction::Skip){++s.skipped;{CardLock lock;file.close();}publish(s);continue;}
-    if(action==UploadAction::Blocked){uncertain=true;++s.failed;{CardLock lock;file.close();}strlcpy(s.message,"Uncertain previous upload; check service before Retry",sizeof(s.message));publish(s);continue;}
+    // A retried unresolved receipt stays unresolved until the service answers.
+    const bool doubtful=read==ReceiptRead::Invalid||(read==ReceiptRead::Valid&&prior.bytes==info.bytes&&prior.crc==info.crc&&prior.state==ReceiptState::Uncertain);
+    if(action==UploadAction::Skip){++s.skipped;{CardLock lock;file.close();}report(s);continue;}
+    if(action==UploadAction::Blocked){uncertain=true;++s.failed;{CardLock lock;file.close();}strlcpy(s.message,"Uncertain previous upload; check service before Retry",sizeof(s.message));report(s);continue;}
     bool pending=action==UploadAction::Check;
     Receipt next{info.bytes,info.crc,0,ReceiptState::Uncertain};
-    if(!pending&&!saveReceipt(name,next)){fatal=true;++s.failed;{CardLock lock;file.close();}strlcpy(s.message,"Cannot save upload receipt; stopped",sizeof(s.message));publish(s);break;}
-    strlcpy(s.message,pending?"Checking queued import":"Uploading saved CSV",sizeof(s.message));publish(s);
+    if(!pending&&!saveReceipt(name,next)){fatal=true;++s.failed;{CardLock lock;file.close();}strlcpy(s.message,"Cannot save upload receipt; stopped",sizeof(s.message));report(s);break;}
+    strlcpy(s.message,pending?"Checking queued import":"Uploading saved CSV",sizeof(s.message));report(s);
     Reply result=pending?checkJob(prior.job):submit(file,name,info,s);
     {CardLock lock;file.close();}s.http=result.code;
     if(pending){
@@ -171,21 +179,26 @@ void worker(void*){
       else ++s.pending;
     }else if(service==Service::Wigle&&result.code==200&&result.complete&&result.success){next.state=ReceiptState::Accepted;++s.accepted;}
     else if(service==Service::WdgWars&&result.code==202&&result.complete&&result.success&&result.job){next.state=ReceiptState::Pending;next.job=result.job;++s.pending;}
-    else{++s.failed;if(result.code>=400&&result.code<500)next.state=ReceiptState::Failed;else uncertain=true;}
-    if(!saveReceipt(name,next)){fatal=true;strlcpy(s.message,"Service replied; SD receipt save failed",sizeof(s.message));++s.failed;publish(s);break;}
-    ++s.done;publish(s);
+    // A request whose body was not completely written cannot have been accepted.
+    else{++s.failed;if((result.code>=400&&result.code<500)||(!result.transmitted&&!doubtful))next.state=ReceiptState::Failed;else uncertain=true;}
+    if(!saveReceipt(name,next)){fatal=true;strlcpy(s.message,result.code?"Service replied; SD receipt save failed":"SD receipt save failed; stopped",sizeof(s.message));++s.failed;report(s);break;}
+    ++s.done;report(s);
     // Authentication/rate errors stop the batch. Retrying is an explicit action.
     if(result.code==401||result.code==403||result.code==429)break;
+    // Without any HTTP reply the next file would meet the same connection failure.
+    if(!result.code){offline=!result.transmitted;break;}
     for(unsigned i=0;i<10&&!cancelled.load();++i)vTaskDelay(pdMS_TO_TICKS(100));
   }
   {CardLock lock;dir.close();}
   if(fatal){} // Keep the actionable SD error instead of hiding it in totals.
+  else if(lost.load())strlcpy(s.message,"WiFi connection lost; saved CSVs retained",sizeof(s.message));
   else if(cancelled.load())strlcpy(s.message,"Cancelled; saved CSVs retained",sizeof(s.message));
   else if(s.http==401||s.http==403)strlcpy(s.message,"Authentication rejected; check SD token/key",sizeof(s.message));
   else if(s.http==429)strlcpy(s.message,"Service rate limit; retry later",sizeof(s.message));
+  else if(offline)strlcpy(s.message,"Connection failed; check Internet and clock, then retry",sizeof(s.message));
   else if(uncertain)strlcpy(s.message,"Upload unconfirmed; check service before RETRY UNCLEAR",sizeof(s.message));
   else snprintf(s.message,sizeof(s.message),"Accepted %lu / queued %lu / skipped %lu / failed %lu",s.accepted,s.pending,s.skipped,s.failed);
-  publish(s);workerDone=true;vTaskDelete(nullptr);
+  report(s,true);workerDone=true;vTaskDelete(nullptr);
 }
 }
 WardriveUploadSnapshot wardriveUploadSnapshot(){portENTER_CRITICAL(&snapshotLock);auto s=snapshot;portEXIT_CRITICAL(&snapshotLock);return s;}
@@ -204,7 +217,7 @@ void wardriveUploadBegin(){
 }
 bool wardriveUploadStart(bool wdg,bool onlyJobs,bool retry){
   if(owned)return false;
-  if(wardriveBusy()||bluejayBusy()||reconOwnsRadio()||reconStorageBusy()||bleLabOwnsRadio()||captureEnabled||stopwatch.running||foxTransmit()){note("Stop recording, timers and other radio sessions first");return false;}
+  if(wardriveBusy()||bluejayBusy()||reconOwnsRadio()||reconStorageBusy()||bleLabOwnsRadio()||missionActive()||recipeActive()||captureEnabled||stopwatch.running||foxTransmit()){note("Stop recording, timers and other radio sessions first");return false;}
   if(!readConfig())return false;
   if(!networkConfigured(config)){note("Add home WiFi or a saved profile to /wardriver.cfg");memset(&config,0,sizeof(config));return false;}
   if(!(wdg?*config.wdg:*config.wigle)){note(wdg?"Set wdgwarsApiKey in /wardriver.cfg":"Set wigleBasicToken in /wardriver.cfg");memset(&config,0,sizeof(config));return false;}
@@ -213,7 +226,7 @@ bool wardriveUploadStart(bool wdg,bool onlyJobs,bool retry){
   bool joined=config.profile>=0?networkConnect(config.profile):networkConnectCredentials(config.ssid,config.password);
   memset(config.password,0,sizeof(config.password));
   if(!joined){memset(&config,0,sizeof(config));note("Cannot join WiFi; check settings, free memory and radio state");return false;}
-  audioStop();owned=true;workerStarted=false;workerDone=false;cancelled=false;service=wdg?Service::WdgWars:Service::Wigle;checkJobs=onlyJobs;retryUnknown=retry;
+  audioStop();owned=true;workerStarted=false;workerDone=false;cancelled=false;lost=false;service=wdg?Service::WdgWars:Service::Wigle;checkJobs=onlyJobs;retryUnknown=retry;
   auto old=wardriveUploadSnapshot();WardriveUploadSnapshot next;next.busy=true;next.wigleConfigured=old.wigleConfigured;next.wdgConfigured=old.wdgConfigured;
   strlcpy(next.service,wdg?"WDGoWars":"WiGLE",sizeof(next.service));strlcpy(next.message,"Joining WiFi (25-second deadline)",sizeof(next.message));publish(next);uiShow("wardrive-upload");return true;
 }
@@ -224,7 +237,7 @@ void wardriveUploadLoop(){
     workerStarted=xTaskCreatePinnedToCore(worker,"wardrive-upload",12288,nullptr,1,nullptr,0)==pdPASS;
     if(!workerStarted){note("Upload task allocation failed; saved files retained");cancelled=true;}
   }
-  if(workerStarted&&!networkActive())cancelled=true;
+  if(workerStarted&&!networkActive()){lost=true;cancelled=true;} // Wi-Fi lost; uploads have no 15-minute tool limit
   if(workerDone.load()||(!workerStarted&&(cancelled.load()||!networkActive()))){
     if(!workerStarted&&!cancelled.load())note("WiFi join failed; check /wardriver.cfg");
     owned=false;networkStop();setRadio(resumeRadio);memset(&config,0,sizeof(config));

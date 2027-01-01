@@ -7,7 +7,7 @@ static void clockTab(unsigned tab,bool fresh=false){
   if(fresh||!onClockSettings()){
     dragon::Calendar now;clockLocal(now);clockEditor.begin(now,wallTime()!=0);
   }
-  clockDateTab=tab==1;go(tab==2?ClockSettings:ClockWheels);page=Boot;
+  clockDateTab=tab==1;go(tab==2?ClockSettings:ClockWheels);if(page==pending)page=Boot; // a page being left stays for build()
 }
 static void clockTabs(unsigned active){
   const char* names[]={"Time","Date","Sync"};const int ids[]={160,162,163};

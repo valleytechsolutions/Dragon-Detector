@@ -11,19 +11,21 @@
 namespace {
 using dragon::csi::MotionModel;using dragon::csi::State;using dragon::csi::Supply;using dragon::csi::Evidence;using dragon::csi::Candidate;
 std::atomic<bool> active{false};std::atomic<uint32_t> dropped{0},callbacks{0},sourcePackets{0};
-std::atomic<unsigned> lastLength{0},lastMode{0};std::atomic<int> layout{-1};
+// The LLTF format in use (sig_mode+2*cwb; the L-LTF length on the C5), and
+// frames of another one turned away: how many, and the format of the latest.
+std::atomic<unsigned> lastLength{0},lastMode{0};std::atomic<int> layout{-1},refused{-1};std::atomic<uint32_t> otherFormat{0};
 // Frames from the selected AP by PHY class (0 DSSS/CCK, 1 legacy OFDM, 2 HT or newer):
 // heard from the promiscuous path, csiClass from the CSI callback.
 std::atomic<uint32_t> heard[3]{},csiClass[3]{};
 bool resume=false;uint8_t oldLock=0,channel=0,source[6]{};
 #ifdef BOARD_WAVESHARE_C5_169
 // C5 force-LLTF uses signed 12-bit little-endian real/imaginary pairs.
-struct Sample {int8_t iq[256],rssi;uint16_t length;uint32_t at;};
+struct Sample {int8_t iq[256],rssi;uint16_t length;int16_t format;uint32_t at;};
 static unsigned csiPhy(const wifi_pkt_rx_ctrl_t& rx){
  return rx.cur_bb_format==RX_BB_FORMAT_11B?0:rx.cur_bb_format==RX_BB_FORMAT_11A?1:2;
 }
 #else
-struct Sample {int8_t iq[128],rssi;uint32_t at;};
+struct Sample {int8_t iq[128],rssi,format;uint32_t at;};
 #ifdef BOARD_ESP_MOSAICO
 static unsigned csiPhy(const wifi_pkt_rx_ctrl_t& rx){
  return rx.cur_bb_format==RX_BB_FORMAT_11B?0:rx.cur_bb_format==RX_BB_FORMAT_11G?1:2;
@@ -36,7 +38,7 @@ QueueHandle_t queue=nullptr;StaticQueue_t control;uint8_t* memory=nullptr;
 MotionModel* model=nullptr; // about 3 KB, kept in PSRAM like the queue
 uint32_t started=0,window=0,total=0,seenMoved=0;
 Supply supply=Supply::Ok;
-struct Snap {uint32_t frames[3],usable,at;};Snap snaps[6]{};unsigned snapHead=0,snapCount=0;
+struct Snap {uint32_t frames[3],usable,other,at;};Snap snaps[6]{};unsigned snapHead=0,snapCount=0;
 const char* state="STOPPED";char message[96]="Tap a network to start";char label[33]="";
 // What each tried network gave, the last network used (NVS) and whether this
 // No-data runs count consecutive one-second windows, so one quiet window does
@@ -60,8 +62,8 @@ void received(void*,wifi_csi_info_t* info){
  if(length%4==2)length-=2;
  if(!phy||length<16||length>256||length%4)return;
  int format=int(length),unset=-1;
- layout.compare_exchange_strong(unset,format);if(layout.load()!=format)return;
- Sample s{};s.length=length;memcpy(s.iq,info->buf,length);s.rssi=info->rx_ctrl.rssi;s.at=millis();
+ layout.compare_exchange_strong(unset,format);if(layout.load()!=format){refused=format;++otherFormat;return;}
+ Sample s{};s.length=length;s.format=int16_t(format);memcpy(s.iq,info->buf,length);s.rssi=info->rx_ctrl.rssi;s.at=millis();
 #elif defined(BOARD_ESP_MOSAICO)
  const auto& rx=info->rx_ctrl;
  lastMode=rx.cur_bb_format;
@@ -69,17 +71,18 @@ void received(void*,wifi_csi_info_t* info){
  // Decode only the 64 complex pairs of an 8-bit legacy L-LTF on one 20 MHz
  // channel. The model masks the first two pairs, including an invalid word.
  if(phy!=1||rx.second!=0||rx.rx_state!=0||info->len!=sizeof(Sample::iq))return;
+ // Only this one format is accepted, so nothing is ever refused here.
  const int format=RX_BB_FORMAT_11G;
  int unset=-1;
- layout.compare_exchange_strong(unset,format);if(layout.load()!=format)return;
- Sample s{};memcpy(s.iq,info->buf,sizeof(s.iq));s.rssi=rx.rssi;s.at=millis();
+ layout.compare_exchange_strong(unset,format);if(layout.load()!=format){refused=format;++otherFormat;return;}
+ Sample s{};memcpy(s.iq,info->buf,sizeof(s.iq));s.rssi=rx.rssi;s.format=int8_t(format);s.at=millis();
 #else
  lastMode=info->rx_ctrl.sig_mode;
  unsigned phy=MotionModel::phyClass(info->rx_ctrl.sig_mode,info->rx_ctrl.rate);++csiClass[phy];
  if(!phy||info->len!=128||info->rx_ctrl.sig_mode>1)return;
  int format=info->rx_ctrl.sig_mode+2*info->rx_ctrl.cwb,unset=-1;
- layout.compare_exchange_strong(unset,format);if(layout.load()!=format)return;
- Sample s{};memcpy(s.iq,info->buf,128);s.rssi=info->rx_ctrl.rssi;s.at=millis();
+ layout.compare_exchange_strong(unset,format);if(layout.load()!=format){refused=format;++otherFormat;return;}
+ Sample s{};memcpy(s.iq,info->buf,128);s.rssi=info->rx_ctrl.rssi;s.format=int8_t(format);s.at=millis();
 #endif
  if(xQueueSend(queue,&s,0)!=pdTRUE)++dropped;
 }
@@ -136,7 +139,7 @@ bool begin(const uint8_t* bssid,uint8_t ch,const char* name){using namespace dra
  // List-only listening never sets radioEnabled, so a paused radar stays paused.
  else{resume=radioEnabled;oldLock=channelLock;setRadio(false);}
  Sample stale;while(xQueueReceive(queue,&stale,0)==pdTRUE){}
- memcpy(source,bssid,6);channel=ch;strlcpy(label,name&&*name?name:"",sizeof(label));noData=false;noDataRun=dataRun=0;active=true;dropped=0;callbacks=0;sourcePackets=0;lastLength=lastMode=0;layout=-1;total=0;started=millis();
+ memcpy(source,bssid,6);channel=ch;strlcpy(label,name&&*name?name:"",sizeof(label));noData=false;noDataRun=dataRun=0;active=true;dropped=0;callbacks=0;sourcePackets=0;lastLength=lastMode=0;layout=refused=-1;otherFormat=0;total=0;started=millis();
  for(unsigned k=0;k<3;++k)heard[k]=csiClass[k]=0;model->clearLog();recalibrate();
  wifi_csi_config_t cfg{};
 #ifdef BOARD_WAVESHARE_C5_169
@@ -186,7 +189,7 @@ void csiSurvey(bool on){
  radioSurveyListen(false);
 }
 void csiLoop(){if(!active)return;uint32_t now=millis();if(now-started>=900000){csiStop();return;}
- Sample s;for(unsigned i=0;i<32&&xQueueReceive(queue,&s,0)==pdTRUE;++i){
+ Sample s;for(unsigned i=0;i<32&&xQueueReceive(queue,&s,0)==pdTRUE;++i){if(s.format!=layout.load())continue; // queued before a format change
 #ifdef BOARD_WAVESHARE_C5_169
  model->addSample(s.iq,s.length,s.rssi,s.at,true,dragon::csi::Encoding::Signed12LE);
 #else
@@ -196,10 +199,11 @@ void csiLoop(){if(!active)return;uint32_t now=millis();if(now-started>=900000){c
  model->tick(now=millis(),total,dropped.load());state=dragon::csi::stateName(model->state());
  if(now-window<1000)return;
  // Five-second view of what the selected AP sends, for the LOW DATA reason.
- Snap& c=snaps[snapHead];for(unsigned k=0;k<3;++k)c.frames[k]=std::max(heard[k].load(),csiClass[k].load());c.usable=total;c.at=now;
+ Snap& c=snaps[snapHead];for(unsigned k=0;k<3;++k)c.frames[k]=std::max(heard[k].load(),csiClass[k].load());c.usable=total;c.other=otherFormat.load();c.at=now;
  snapHead=(snapHead+1)%6;if(snapCount<6)++snapCount;
  const Snap& o=snaps[(snapHead+6-snapCount)%6];
- dragon::csi::Traffic t;t.dsss=c.frames[0]-o.frames[0];t.ofdm=c.frames[1]-o.frames[1];t.ht=c.frames[2]-o.frames[2];t.heard=t.dsss+t.ofdm+t.ht;t.usable=c.usable-o.usable;
+ dragon::csi::Traffic t;t.dsss=c.frames[0]-o.frames[0];t.ofdm=c.frames[1]-o.frames[1];t.ht=c.frames[2]-o.frames[2];t.heard=t.dsss+t.ofdm+t.ht;t.usable=c.usable-o.usable;t.other=c.other-o.other;
+ if(snapCount>=4&&dragon::csi::switchFormat(t,c.at-o.at)){layout=refused.load();recalibrate();return;}
  supply=snapCount>=4?dragon::csi::diagnose(t,c.at-o.at):Supply::Ok;
  if(supply==Supply::NotHeard||supply==Supply::NoCsi){dataRun=0;if(noDataRun<255)++noDataRun;}else{noDataRun=0;if(dataRun<255)++dataRun;}
  if(noDataRun>=3)noData=true;else if(dataRun>=3)noData=false;

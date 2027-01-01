@@ -75,7 +75,9 @@ bool inputIdle(){for(auto* input=lv_indev_get_next(nullptr);input;input=lv_indev
 // "Survey / select network" switches to Wi-Fi survey (every Wi-Fi contact on
 // the radar) only while its Networks and Stations views are open; leaving
 // returns the mode that was set before, unless something else changed it.
-// A paused radar stays paused: the lists come from the alert-free survey listen.
+// A recording capture keeps its mode and keeps recording; the lists then come
+// from what it hears. A paused radar stays paused: the lists come from the
+// alert-free survey listen.
 bool surveyModeOwned=false,surveyRadio=true,surveyListenOwned=false;ReconMode surveyPrevious=ReconMode::Radar;
 void surveyRestore(){if(surveyListenOwned){surveyListenOwned=false;radioSurveyListen(false);}if(!surveyModeOwned)return;if(reconMode()==ReconMode::Wifi){if(!reconSetMode(surveyPrevious))return;if(!surveyRadio)setRadio(false);}surveyModeOwned=false;}
 void change(View v){if(view==Running&&v!=Running)stop();if(view==Csi&&v!=Csi)csiSurvey(false);if(v!=Networks&&v!=Stations)surveyRestore();view=v;redraw=true;}
@@ -397,7 +399,8 @@ if(id==1){recipeStop();reconStop();bluejayClose();uiShow("radar");return;}
    return;
  }
 #endif
- if(id>=100&&id<100+unsigned(ReconMode::Count)){if(reconSetMode(ReconMode(id-100)))uiShow("radar");return;}
+ // A mode picked here ends a running recipe without its restore replacing the pick.
+ if(id>=100&&id<100+unsigned(ReconMode::Count)){const uint32_t was=reconModeChanges();if(reconSetMode(ReconMode(id-100))){if(reconModeChanges()!=was)recipeModeChosen();uiShow("radar");}return;}
 #ifndef BOARD_ESP_MOSAICO
  if(id>=200&&id<200+unsigned(AttackMode::Count)){chosen=AttackMode(id-200);change(Confirm);return;}
 #endif
@@ -472,7 +475,7 @@ if(id==1){recipeStop();reconStop();bluejayClose();uiShow("radar");return;}
 #ifndef BOARD_ESP_MOSAICO
  if(view!=Networks&&view!=Stations)networkReturn=view==Confirm?Confirm:WifiTools;
 #endif
- const ReconMode before=reconMode();const bool listening=radioEnabled;if(reconSetMode(ReconMode::Wifi)&&!surveyModeOwned&&before!=ReconMode::Wifi){surveyPrevious=before;surveyRadio=listening;surveyModeOwned=true;}change(Networks);if(!listening&&radioEnabled){setRadio(false);surveyListenOwned=radioSurveyListen(true);}}break;
+ const ReconMode before=reconMode();const bool listening=radioEnabled;if(!status.recording&&reconSetMode(ReconMode::Wifi)&&!surveyModeOwned&&before!=ReconMode::Wifi){surveyPrevious=before;surveyRadio=listening;surveyModeOwned=true;}change(Networks);if(!listening&&radioEnabled){setRadio(false);surveyListenOwned=radioSurveyListen(true);}}break;
  case 23:change(Capture);break;case 24:change(Library);break;case 25:uiShow("channels");break;
 #ifndef BOARD_ESP_MOSAICO
  case 26:target.hasClient=false;change(Confirm);break;case 27:change(Stations);break;
@@ -497,7 +500,8 @@ if(id==1){recipeStop();reconStop();bluejayClose();uiShow("radar");return;}
  case 51:change(Csi);break;case 52:csiStartAuto();redraw=true;break;case 53:csiCommand("csi calibrate");break;case 54:csiStop();redraw=true;break;
  case 87:csiStop();redraw=true;break;case 88:csiStartNext();redraw=true;break;case 89:for(unsigned i=0;i<csiCount;++i)if(csiRows[i].last){csiStartNetwork(csiRows[i].mac);break;}redraw=true;break;
 #ifndef BOARD_ESP_MOSAICO
- case 47:change(Portal);break;case 48:seconds=30;portalStart();break;case 49:portalStop();break;case 50:portalCommand("portal save");break;
+ // The portal snapshots a 30 s run; the USB/recipe timed-test duration stays as set.
+ case 47:change(Portal);break;case 48:{const uint16_t timed=seconds;seconds=30;portalStart();seconds=timed;break;}case 49:portalStop();break;case 50:portalCommand("portal save");break;
 #endif
  case 40:change(Statistics);break;case 41:change(Probes);break;case 42:change(Filters);break;
  case 43:setCaptureFilter((unsigned(captureFilter)+1)%unsigned(analysis::Filter::Count),captureSelected);redraw=true;break;

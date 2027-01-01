@@ -38,6 +38,8 @@ inline bool contains(const char* haystack, const char* needle) {
 }
 inline bool bytesContain(const uint8_t* p, size_t n, const char* s) { size_t l=strlen(s); if(l>n) return false; for(size_t i=0;i+l<=n;++i) if(!memcmp(p+i,s,l)) return true; return false; }
 inline void safeText(char* out, size_t cap, const uint8_t* in, size_t n) { if(!cap)return; size_t i=0; for(;i<n && i<cap-1;++i)out[i]=(in[i]>=32 && in[i]<127)?in[i]:'?';out[i]=0; }
+// Hidden networks send an empty SSID or one of zero bytes; neither is a name.
+inline bool hiddenSsid(const uint8_t* s,size_t n){for(size_t i=0;i<n;++i)if(s[i])return false;return true;}
 inline bool equalName(const char* a,const char* b){return strlen(a)==strlen(b) && contains(a,b);}
 inline bool namedPrefix(const char* s,const char* prefix){size_t n=strlen(prefix);if(strlen(s)<n)return false;for(size_t i=0;i<n;++i)if(tolower((unsigned char)s[i])!=tolower((unsigned char)prefix[i]))return false;return s[n]==0 || s[n]==' ' || s[n]=='-' || s[n]=='_';}
 // Reference facts: Flock Noir 0559417 / Colonel Panic Flock-You research.
@@ -139,7 +141,7 @@ inline WifiFrame parseWifi(const uint8_t* p,size_t n) {
     size_t off=f.beacon?36:24; if(n<off){f.valid=false;return f;}
     if(f.beacon && (p[34]&0x10))f.security=1;
     while(off+2<=n) { uint8_t id=p[off],len=p[off+1];off+=2; if(len>n-off){f.valid=false;return f;}
-      if(id==0){if(len>32){f.valid=false;return f;}safeText(f.name,sizeof(f.name),p+off,len);memcpy(f.ssid,p+off,len);f.ssidLength=len;}
+      if(id==0){if(len>32){f.valid=false;return f;}uint8_t used=f.beacon&&hiddenSsid(p+off,len)?0:len;safeText(f.name,sizeof(f.name),p+off,used);memcpy(f.ssid,p+off,used);f.ssidLength=used;}
       if(id==48){if(!validSecurityIE(p+off,len,true)){f.valid=false;return f;}f.security|=4;}
       const uint8_t wpa[]={0,0x50,0xf2,1};
       if(id==221 && len>=4 && !memcmp(p+off,wpa,4)){if(!validSecurityIE(p+off+4,len-4,false)){f.valid=false;return f;}f.security|=2;}

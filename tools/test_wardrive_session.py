@@ -41,7 +41,7 @@ size_t strlcpy(char* out,const char* in,size_t size){size_t n=strlen(in);if(size
 void* ps_calloc(size_t n,size_t size){return calloc(n,size);}
 struct {bool running=false;} stopwatch;
 bool standby=false,radioEnabled=true,otherRadio=false,storageBusy=false,captureEnabled=false,fox=false;
-bool bluejayOwned=false,nodeOwned=false;
+bool bluejayOwned=false,nodeOwned=false,bleUp=true;bool radioDriversUp(){return bleUp;}
 bool bluejayBusy(){return bluejayOwned;}bool nodeBusy(){return nodeOwned;}
 bool radioStandby(){return standby;}bool bleLabOwnsRadio(){return otherRadio;}
 bool reconOwnsRadio(){return otherRadio;}bool reconStorageBusy(){return storageBusy;}
@@ -93,6 +93,10 @@ int main(){
  driveLog.missing=false;stopwatch.running=true;assert(!wardriveStart());stopwatch.running=false;
  for(bool* conflict:{&standby,&otherRadio,&storageBusy,&captureEnabled,&fox,&bluejayOwned,&nodeOwned}){*conflict=true;assert(!wardriveStart());*conflict=false;}
  radioEnabled=false;assert(!wardriveStart());radioEnabled=true;
+ // Bluetooth that failed to start (or restart after BLE Lab) leaves the Wi-Fi radar
+ // enabled; wardrive must refuse before it opens a log or touches the scanner.
+ bleUp=false;assert(!wardriveStart()&&!wardriveBusy()&&transitions.empty()&&audioStops==0&&!driveLog.busy());
+ assert(std::string(wardriveSnapshot().message).find("Bluetooth unavailable")==0);bleUp=true;
  assert(wardriveStart()&&wardriveActive()&&wardriveBusy()&&audioStops==1&&transitions.back());
  assert(!wardriveStart()&&audioStops==1);
  uint8_t mac[6]={1,2,3,4,5,6};

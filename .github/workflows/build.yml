@@ -53,6 +53,8 @@ jobs:
       - run: python tools/test_sd_ui_gates.py --cxx g++
       - run: python tools/test_core.py --cxx g++
       - run: python tools/test_core.py --cxx g++ --sanitize
+      - run: python tools/test_node_radio.py --cxx g++
+      - run: python tools/test_radio_ble_recovery.py --cxx g++
       - run: python tools/test_recon_lifecycle.py --cxx g++
       - run: python tools/test_ble_rate_history.py --cxx g++
       - run: python tools/test_ble_scan_policy.py --cxx g++
@@ -65,8 +67,16 @@ jobs:
       - run: python tools/test_alert_policy.py
       - run: python tools/test_theme_assets.py --cxx g++
       - run: python tools/test_theme_retirement.py --cxx g++
+      - run: python tools/test_watch_faces.py --cxx g++
       - run: python tools/test_vlad_art.py
       - run: python tools/test_audio_levels.py --cxx g++
+      - run: python tools/test_wav.py --cxx g++
+      - run: python tools/test_ui_notices.py --cxx g++
+      - run: python tools/test_wardrive_upload.py
+      - run: python tools/test_watcher_input_lifecycle.py --cxx g++
+      - run: python tools/test_watcher_power.py --cxx g++
+      - run: python tools/test_crowpanel_display.py --cxx g++
+      - run: python tools/test_m5dial_menu.py
       - run: pip install pillow ziglang==0.14.1
       - run: python tools/render_node_screen.py
       - run: python tools/render_waveshare206.py

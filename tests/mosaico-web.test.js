@@ -68,3 +68,22 @@ test('the companion clock action uses the connected Mosaico without a legacy ins
   );
   assert.equal(selected,board);assert.deepEqual(locks,[true,false]);
 });
+
+test('the dedicated installer accepts the published packages and the one this tree builds, each tied to its version',async()=>{
+  const {validateMosaicoRelease}=await import('../web/mosaico-flash.js');
+  const release=JSON.parse(readFileSync(new URL('./fixtures/esp-mosaico-0.14.17-release.json',import.meta.url)));
+  assert.equal(validateMosaicoRelease(release),release);
+  const own=readFileSync(new URL('../firmware/include/dragon_version.h',import.meta.url),'utf8').match(/^#define DRAGON_VERSION "([0-9.]+)"$/m)[1];
+  for(const version of ['0.14.13','0.14.14','0.14.15','0.14.16',own]){
+    const other=structuredClone(release);other.version=version;other.build_id=`${version}-mosaico-beta.1`;assert.equal(validateMosaicoRelease(other),other);
+  }
+  for(const change of [r=>r.build_id='0.14.13-mosaico-beta.1',r=>r.version='0.14.12',r=>r.beta_iteration=2,r=>r.installation_modes=['update'],r=>r.parts[3].offset=0x690000,r=>r.archive.path='../release.zip']){
+    const bad=structuredClone(release);change(bad);assert.throws(()=>validateMosaicoRelease(bad));
+  }
+  // The page names the package this tree builds and links its dependency materials.
+  const html=readFileSync(new URL('../web/mosaico.html',import.meta.url),'utf8');
+  assert.ok(html.includes(`Dragon Detector ${own} · Beta 1`));
+  assert.ok(html.includes(`mosaico-build-materials-${own}-beta1/`));
+  const readme=readFileSync(new URL('../hardware/esp-mosaico/README.md',import.meta.url),'utf8');
+  assert.ok(readme.includes(`mosaico-build-materials-${own}-beta1/`));
+});

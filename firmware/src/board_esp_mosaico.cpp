@@ -1,6 +1,7 @@
 #ifdef BOARD_ESP_MOSAICO
 #include "app.h"
 #include "mosaico_input.h"
+#include "touch_latch.h"
 #include "recon.h"
 #include "wardrive.h"
 #include "wardrive_upload.h"
@@ -31,14 +32,45 @@ dragon::MosaicoPointer contact;
 uint32_t touchAttemptAt=0,touchAttempts=0,touchRecoveries=0;
 bool touchAttempted=false;
 esp_err_t touchLastError=ESP_OK;
+dragon::TouchLatch latch;   // what the controller showed between two LVGL reads
+bool touchCancelled=false;  // a cancelled gesture that the next LVGL read passes on
+uint32_t touchPolledAt=0;
 bool sensorsAttempted=false,batteryReady=false,imuReady=false,magReady[2]{};
 uint32_t sensorsAttemptAt=0;
 uint32_t motorUntil=0;
 bool transferComplete(esp_lcd_panel_io_handle_t,esp_lcd_panel_io_event_data_t*,void*){
   BaseType_t wake=pdFALSE;xSemaphoreGiveFromISR(transferDone,&wake);return wake==pdTRUE;
 }
+// LVGL reads touch once per UI pass, and a pass that redraws much of the
+// 480x480 screen can outlast a quick tap, so the controller is also read while
+// each display transfer is in flight (at most every 10 ms) and latch queues
+// what it showed for LVGL's next reads. A cancelled gesture drops the queue and
+// starts it with a release, so LVGL's wait for a lift ends before a new touch.
+void clearTouches(){const int16_t x=latch.x,y=latch.y;latch=dragon::TouchLatch{};latch.x=x;latch.y=y;latch.push(false);}
+void touchPoll(uint32_t now){
+  touchPolledAt=now;
+  uint16_t x=0,y=0;bool down=false;
+  auto sample=dragon::MosaicoPointer::Sample::Idle;
+  if(touch){
+    const esp_err_t result=esp_lcd_touch_read_data(touch);
+    if(result==ESP_OK){
+      esp_lcd_touch_point_data_t point{};
+      uint8_t count=0;
+      touchLastError=esp_lcd_touch_get_data(touch,&point,&count,1);
+      if(touchLastError==ESP_OK){sample=dragon::MosaicoPointer::Sample::Report;if(count){x=point.x;y=point.y;down=true;}}
+      else sample=dragon::MosaicoPointer::Sample::Fault;
+    }
+    else if(result!=ESP_ERR_NOT_FINISHED){touchLastError=result;sample=dragon::MosaicoPointer::Sample::Fault;}
+  }
+  const auto state=contact.update(sample,down,x,y,now);touchErrors=contact.errors;
+  if(state.cancel){clearTouches();touchCancelled=true;}
+  else latch.sample(state.down,state.x,state.y);
+}
+// A controller in a sustained fault is read again only by LVGL's own reads.
+void touchWhileFlushing(){const uint32_t now=millis();if(touch&&!contact.sustainedFault(now)&&uint32_t(now-touchPolledAt)>=10)touchPoll(now);}
 void flush(lv_disp_drv_t* driver,const lv_area_t* area,lv_color_t* pixels){
   ESP_ERROR_CHECK(esp_lcd_panel_draw_bitmap(panel,area->x1,area->y1,area->x2+1,area->y2+1,pixels));
+  touchWhileFlushing();
   if(xSemaphoreTake(transferDone,pdMS_TO_TICKS(1000))!=pdTRUE){Serial.println("FATAL Mosaico display transfer timeout");abort();}
   ++flushCount;lv_disp_flush_ready(driver);
 }
@@ -56,28 +88,16 @@ void tryTouch(uint32_t now){
   if(touchLastError==ESP_OK&&touchAttempts>1)++touchRecoveries;
 }
 void readTouch(lv_indev_drv_t*,lv_indev_data_t* data){
-  const uint32_t now=millis();
-  uint16_t x=0,y=0;bool down=false;
-  auto sample=dragon::MosaicoPointer::Sample::Idle;
-  if(touch){
-    const esp_err_t result=esp_lcd_touch_read_data(touch);
-    if(result==ESP_OK){
-      esp_lcd_touch_point_data_t point{};
-      uint8_t count=0;
-      touchLastError=esp_lcd_touch_get_data(touch,&point,&count,1);
-      if(touchLastError==ESP_OK){sample=dragon::MosaicoPointer::Sample::Report;if(count){x=point.x;y=point.y;down=true;}}
-      else sample=dragon::MosaicoPointer::Sample::Fault;
-    }
-    else if(result!=ESP_ERR_NOT_FINISHED){touchLastError=result;sample=dragon::MosaicoPointer::Sample::Fault;}
-  }
-  const auto state=contact.update(sample,down,x,y,now);touchErrors=contact.errors;
-  if(state.cancel){uiMosaicoCancelTouch();if(pointer)lv_indev_wait_release(pointer);}
-  data->point.x=state.x;data->point.y=state.y;
-  data->state=state.down?LV_INDEV_STATE_PR:LV_INDEV_STATE_REL;
-  if(!uiTouch(state.down,state.x,state.y))data->state=LV_INDEV_STATE_REL;
+  touchPoll(millis());
+  if(touchCancelled){touchCancelled=false;uiMosaicoCancelTouch();if(pointer)lv_indev_wait_release(pointer);}
+  const auto step=latch.read();
+  data->point.x=step.x;data->point.y=step.y;data->continue_reading=step.more;
+  data->state=step.pressed?LV_INDEV_STATE_PR:LV_INDEV_STATE_REL;
+  if(!uiTouch(step.pressed,step.x,step.y))data->state=LV_INDEV_STATE_REL;
 }
 }
-void mosaicoResetPointer(){contact.viewChanged();uiMosaicoCancelTouch();if(pointer)lv_indev_wait_release(pointer);}
+// A new view drops what the old one had queued.
+void mosaicoResetPointer(){contact.viewChanged();clearTouches();uiMosaicoCancelTouch();if(pointer)lv_indev_wait_release(pointer);}
 void boardBegin(){
   ESP_ERROR_CHECK(bsp_board_variant_get(&revision));
   ESP_ERROR_CHECK(bsp_power_init());

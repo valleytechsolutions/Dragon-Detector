@@ -20,7 +20,11 @@ struct lv_img_dsc_t{lv_img_header_t header;uint32_t data_size;const uint8_t* dat
 struct lv_img_decoder_t{};
 struct lv_img_decoder_dsc_t{const void* src=nullptr;void* user_data=nullptr;const uint8_t* img_data=nullptr;};
 inline lv_img_decoder_t* lv_img_decoder_create(){static lv_img_decoder_t d;return &d;}
-inline void lv_img_cache_set_size(int){}
+struct lv_timer_t{};using lv_timer_cb_t=void(*)(lv_timer_t*);
+inline lv_timer_cb_t timerCallback=nullptr;inline uint32_t tick=0;
+inline lv_timer_t* lv_timer_create(lv_timer_cb_t cb,uint32_t,void*){static lv_timer_t t;timerCallback=cb;return &t;}
+inline uint32_t lv_tick_get(){return tick;}
+inline uint32_t lv_tick_elaps(uint32_t from){return tick-from;}
 template<class T> void lv_img_decoder_set_info_cb(lv_img_decoder_t*,T){}
 template<class T> void lv_img_decoder_set_open_cb(lv_img_decoder_t*,T){}
 template<class T> void lv_img_decoder_set_read_line_cb(lv_img_decoder_t*,T){}
@@ -36,7 +40,20 @@ source=r"""
 #include <cassert>
 #include <vector>
 #include <cstdio>
+#include "lz_block.h"
+// Count the art decoder's LZ4 expansions: LVGL here opens an image for every tile.
+namespace dragon {inline unsigned unpackCalls=0;inline bool countedUnpack(const uint8_t* s,size_t n,uint8_t* d,size_t size){++unpackCalls;return unpackBlock(s,n,d,size);}}
+#define unpackBlock countedUnpack
+// Count the decoder's heap; a cap stands in for a radio heap under pressure.
+inline size_t heapUsed=0,heapPeak=0,heapCap=SIZE_MAX;
+inline void* countedMalloc(size_t n){if(heapUsed+n>heapCap)return nullptr;auto* p=(size_t*)malloc(sizeof(size_t)+n);if(!p)return nullptr;*p=n;heapUsed+=n;if(heapUsed>heapPeak)heapPeak=heapUsed;return p+1;}
+inline void countedFree(void* q){if(!q)return;auto* p=(size_t*)q-1;heapUsed-=*p;free(p);}
+#define malloc countedMalloc
+#define free countedFree
 #include "RADAR_SOURCE"
+#undef free
+#undef malloc
+#undef unpackBlock
 static_assert(SCREEN_RES==240&&BOARD_HAS_AUDIO==1&&BOARD_HAS_SD==0);
 static_assert(DIAL_SDA==11&&DIAL_SCL==12&&DIAL_HOLD==46&&DIAL_BUTTON==42);
 static_assert(DIAL_ENCODER_A==41&&DIAL_ENCODER_B==40&&DIAL_BUZZER==3&&MAX_CONTACTS==32);
@@ -45,7 +62,9 @@ int main(){
  uint8_t move[]={1,0x80,220,0,239};assert(dragon::decodeDialTouch(move,5,touch)&&touch.pressed&&touch.x==220);
  uint8_t release[]={1,0x40,0xff,0xf,0xff};assert(dragon::decodeDialTouch(release,5,touch)&&!touch.pressed&&touch.x==220);
  uint8_t empty[]={0,0,0,0,0};assert(dragon::decodeDialTouch(empty,5,touch)&&!touch.pressed);
- for(auto invalid:std::vector<std::vector<uint8_t>>{{1,0,240,0,100},{1,1,0,0,0},{1,0,1,1,0},{2,0,0,0,0},{1,0xc0,0,0,0}})assert(!dragon::decodeDialTouch(invalid.data(),5,touch));
+ // Two contacts (a second finger, a palm) or "no event" are sound reports, not a bus fault: the touch stays as it was.
+ for(auto other:std::vector<std::vector<uint8_t>>{{2,0,10,0,10},{2,0x80,0,0,0},{1,0xc0,0,0,0}}){touch={true,40,50};assert(dragon::decodeDialTouch(other.data(),5,touch)&&touch.pressed&&touch.x==40&&touch.y==50);touch={};assert(dragon::decodeDialTouch(other.data(),5,touch)&&!touch.pressed);}
+ for(auto invalid:std::vector<std::vector<uint8_t>>{{1,0,240,0,100},{1,1,0,0,0},{1,0,1,1,0},{3,0,0,0,0},{0xff,0xff,0xff,0xff,0xff}})assert(!dragon::decodeDialTouch(invalid.data(),5,touch));
  assert(!dragon::decodeDialTouch(nullptr,5,touch)&&!dragon::decodeDialTouch(down,4,touch));
  dragon::RotaryDecoder encoder;encoder.reset(3);int steps=0;for(uint8_t state:{2,0,1,3})steps+=encoder.update(state);assert(steps==1||steps==-1);int reverse=0;for(uint8_t state:{1,0,2,3})reverse+=encoder.update(state);assert(reverse==-steps);
  encoder.reset(3);assert(!encoder.update(0)&&!encoder.update(3));
@@ -67,7 +86,43 @@ int main(){
  }
  lv_img_header_t h;int unrelated;assert(dialArtInfo(nullptr,&unrelated,&h)==LV_RES_INV);
  assert(images>=40&&maxBytes<=65536);
- printf("PASS Dial input, pins, %u artwork scanline decodes; peak art %u bytes; contact pool %u bytes\n",unsigned(images),unsigned(maxBytes),unsigned(MAX_CONTACTS*sizeof(Contact)));
+ // Each image expanded once for all its scanlines. The two images drawn last stay
+ // kept: the ten 24-row tiles of a frame, and the next frames, reuse them.
+ assert(dragon::unpackCalls==images&&timerCallback);
+ auto kept=[]{unsigned n=0;size_t bytes=0;for(auto& k:dialArtKept)if(k.bytes){++n;bytes+=k.item->image->data_size;}assert(bytes<=65536&&heapUsed==bytes);return n;};
+ auto tile=[](const PackedThemeLogo* item,uint8_t* px){lv_img_decoder_dsc_t d{};d.src=item->image;assert(dialArtOpen(nullptr,&d)==LV_RES_OK&&d.user_data);
+   assert(dialArtLine(nullptr,&d,0,0,1,px)==LV_RES_OK);dialArtClose(nullptr,&d);assert(!d.user_data);};
+ auto expansions=[](auto draw){const unsigned before=dragon::unpackCalls;draw();return dragon::unpackCalls-before;};
+ const PackedThemeLogo *a=&packedThemeLogos[0],*b=&packedThemeLogos[1],*c=&packedThemeLogos[2];uint8_t first[3],again[3];
+ assert(kept()==2&&expansions([&]{tile(a,first);})==1);
+ assert(expansions([&]{for(int n=0;n<30;++n){tick+=40;tile(a,again);assert(!memcmp(first,again,3));}})==0);
+ // Pages that draw two images in every tile expand each once: Vector Potential's
+ // clock (lock, then mark) and the Delta44 and Law Lock Tools radars.
+ const PackedThemeLogo* pairs[][2]={{dialArt(&watch_lock_vp),dialArt(&watch_logo_vp)},{dialArt(&watch_logo_delta44),dialArt(&radar_logo_delta44)},{dialArt(&radar_logo_llt),dialArt(&watch_logo_llt)}};
+ for(auto& p:pairs){assert(p[0]&&p[1]);assert(expansions([&]{for(int n=0;n<20;++n){tick+=12;tile(p[0],again);tile(p[1],again);}})==2&&kept()==2);}
+ // A third image replaces the one drawn least recently.
+ const auto *lock=pairs[0][0],*mark=pairs[0][1],*mitm=dialArt(&watch_logo_mitm);assert(mitm);
+ tile(lock,again);tile(mark,again);
+ assert(expansions([&]{tile(a,again);})==1&&expansions([&]{tile(mark,again);})==0&&expansions([&]{tile(lock,again);})==1&&kept()==2);
+ // Kept images stay within 64 KB together: the 58 KB MITM art is kept alone,
+ // allocated after the others are freed; the 2.6 KB mark still fits beside it.
+ assert(expansions([&]{tile(mitm,again);})==1&&kept()==1&&expansions([&]{tile(mark,again);})==1&&kept()==2);
+ // Under heap pressure a kept image gives way, so the draw still succeeds; with
+ // no room at all the open fails cleanly and nothing stays allocated.
+ heapCap=48000;assert(expansions([&]{tile(lock,again);})==1&&kept()==1&&dialArtKept[0].item==lock);
+ heapCap=1000;{lv_img_decoder_dsc_t d{};d.src=mitm->image;assert(dialArtOpen(nullptr,&d)==LV_RES_INV&&kept()==0);}
+ heapCap=SIZE_MAX;
+ // A descriptor still holding a replaced image's bytes (as an LVGL cache entry
+ // would) expands it again instead of reading freed memory.
+ tile(a,again);lv_img_decoder_dsc_t held{};held.src=a->image;assert(dialArtOpen(nullptr,&held)==LV_RES_OK);
+ tile(b,again);tile(c,again);
+ assert(expansions([&]{assert(dialArtLine(nullptr,&held,0,0,1,again)==LV_RES_OK&&!memcmp(first,again,3));})==1);dialArtClose(nullptr,&held);
+ // Each kept image returns its memory two seconds after its own last draw.
+ tile(b,again);tile(a,again);tick+=1500;timerCallback(nullptr);assert(kept()==2);
+ tile(a,again);tick+=1000;timerCallback(nullptr);assert(kept()==1&&dialArtKept[0].item==a&&expansions([&]{tile(a,again);})==0);
+ tick+=2001;timerCallback(nullptr);assert(kept()==0&&heapUsed==0);
+ assert(expansions([&]{tile(a,again);assert(!memcmp(first,again,3));})==1&&heapPeak<=65536);
+ printf("PASS Dial input, pins, %u artwork scanline decodes, two kept images within 64 KB, reuse, heap pressure and idle release; peak art %u bytes; contact pool %u bytes\n",unsigned(images),unsigned(maxBytes),unsigned(MAX_CONTACTS*sizeof(Contact)));
 }
 """.replace('RADAR_SOURCE',str(root/'firmware/src/radar_logo.cpp').replace('\\','/'))
 cpp=work/'dial.cpp';exe=work/('dial.exe' if sys.platform=='win32' else 'dial');cpp.write_text(source)

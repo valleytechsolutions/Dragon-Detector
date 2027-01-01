@@ -696,7 +696,7 @@ private:
   }
   void reportStep(uint32_t now){
     if(now-phaseAt_<SettleMs)return;
-    if(pump(now,now-phaseAt_<ReportBudgetMs))return;
+    if(pump(now,now-phaseAt_<ReportBudgetMs)||status_.phase!=Phase::Report)return;   // a key the radio would not take back has unlinked: searching now
     if(cycleEnd_&&reportStage_==0){
       if(!secure(now))return;
       reportStage_=1;buildFrame(frame_,Heartbeat,heartbeatCounter_++,ExternalCapability,ExternalCapabilityLength);++status_.heartbeats;

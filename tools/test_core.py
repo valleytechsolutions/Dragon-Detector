@@ -21,3 +21,9 @@ for name in ['Arduino.h','Preferences.h','app.h','recon.h','recipes.h','missions
 node=out.with_name('node_mode_test'+out.suffix)
 subprocess.run(compiler+flags+['-UNDEBUG','-std=c++17','-I'+str(stubs),'-I'+str(root/'firmware/include'),str(root/'tests/node_mode_test.cpp'),'-o',str(node)],check=True,cwd=root)
 subprocess.run([str(node)],check=True,cwd=root)
+# The same session as the ESP-Mosaico builds it: SHA-256 through PSA, and a remembered
+# node that waits for Bluetooth to finish starting.
+(stubs/'psa').mkdir(exist_ok=True);(stubs/'psa'/'crypto.h').write_text('#pragma once\n')
+mosaico=out.with_name('node_mode_mosaico_test'+out.suffix)
+subprocess.run(compiler+flags+['-UNDEBUG','-std=c++17','-DBOARD_ESP_MOSAICO','-I'+str(stubs),'-I'+str(root/'firmware/include'),str(root/'tests/node_mode_test.cpp'),'-o',str(mosaico)],check=True,cwd=root)
+subprocess.run([str(mosaico)],check=True,cwd=root)

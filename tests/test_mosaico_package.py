@@ -4,6 +4,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import struct
 import tempfile
 import unittest
@@ -12,9 +13,13 @@ import zipfile
 SPEC = importlib.util.spec_from_file_location("mosaico_package", Path(__file__).resolve().parents[1] / "tools/package_mosaico_release.py")
 package = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(package)
+# The release under test is the one this tree builds (DRAGON_VERSION), so the
+# browser gate in tests/test_mosaico_web_package.py checks the package it ships.
+VERSION = re.search(r'^#define DRAGON_VERSION "([0-9.]+)"$', (Path(__file__).resolve().parents[1] /
+                    "firmware/include/dragon_version.h").read_text(encoding="utf-8"), re.M).group(1)
 
 
-def image(project=None, version="0.14.13", extra=b"", chip=32):
+def image(project=None, version=VERSION, extra=b"", chip=32):
     header = bytearray(24)
     header[0:4] = bytes([0xE9, 1, 2, 0x4F])
     struct.pack_into("<H", header, 12, chip)
@@ -62,7 +67,7 @@ class MosaicoPackageTest(unittest.TestCase):
         for role, offset in (("bootloader", "0x2000"), ("partition-table", "0x8000"), ("otadata", "0xe000"), ("app", "0x10000"), ("spiffs", "0xd10000")):
             self.args[role] = {"offset": offset, "file": self.args["flash_files"][offset], "encrypted": "false"}
         self.write_args()
-        self.description = {"project_name": "DragonDetectorMosaico", "target": "esp32s31", "project_version": "0.14.13"}
+        self.description = {"project_name": "DragonDetectorMosaico", "target": "esp32s31", "project_version": VERSION}
         self.write_description()
         (self.build / "bootloader/bootloader.bin").write_bytes(image())
         (self.build / "partition_table/partition-table.bin").write_bytes(table())
@@ -87,7 +92,7 @@ class MosaicoPackageTest(unittest.TestCase):
         with zipfile.ZipFile(reference, "w") as archive:
             archive.writestr("README.txt", b"Synthetic notice fixture.")
         notices["third-party-notices.zip"] = reference.getvalue()
-        return package.package(self.build, self.output, "0.14.13",
+        return package.package(self.build, self.output, VERSION,
                                provenance={"source_commit": "a" * 40, "source_dirty": True, "source_snapshot_sha256": "b" * 64},
                                notices=notices)
 

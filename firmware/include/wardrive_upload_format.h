@@ -23,14 +23,16 @@ inline bool token(const char* s,bool base64){
 // Parse one bounded INI-style line. Unknown Piglet options are ignored; this
 // firmware never enables automatic uploads from a reused configuration file.
 inline bool configLine(Config& c,char* line){
-  size_t n=strlen(line);while(n&&(line[n-1]=='\r'||line[n-1]==' '||line[n-1]=='\t'))line[--n]=0;
+  size_t n=strlen(line);if(n&&line[n-1]=='\r')line[--n]=0;
   while(*line==' '||*line=='\t')++line;
   if(!*line||*line=='#'||*line==';'||*line=='[')return true;
   char* equal=strchr(line,'=');if(!equal)return false;*equal++=0;
   char* end=line+strlen(line);while(end>line&&(end[-1]==' '||end[-1]=='\t'))*--end=0;
-  while(*equal==' '||*equal=='\t')++equal;
+  // Wi-Fi names and passphrases may start or end with spaces: keep them exactly.
   if(!strcmp(line,"homeSsid"))return copy(c.ssid,equal);
   if(!strcmp(line,"homePsk"))return copy(c.password,equal);
+  while(*equal==' '||*equal=='\t')++equal;
+  end=equal+strlen(equal);while(end>equal&&(end[-1]==' '||end[-1]=='\t'))*--end=0;
   if(!strcmp(line,"wigleBasicToken"))return token(equal,true)&&copy(c.wigle,equal);
   if(!strcmp(line,"wdgwarsApiKey"))return token(equal,false)&&copy(c.wdg,equal);
   if(!strcmp(line,"uploadNetworkProfile")){

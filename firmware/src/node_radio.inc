@@ -218,6 +218,11 @@ bool begin(const Config& requested,const uint8_t* pmk,const uint8_t* linkKey,cha
   if(owned)return fail("Node already running");
 #ifdef BOARD_WAVESHARE_P4_KNOB
   if(!queue||!p4CoprocReady())return fail("Radio did not start");
+#elif defined(BOARD_ESP_MOSAICO)
+  // Bluetooth starts on its own task and may stay down until a restart. A Biscuit
+  // node listens on Wi-Fi alone; only a JCMK node that reports Bluetooth needs it.
+  if(!queue||!nativeWifiReady)return fail("Radio did not start");
+  if(requested.family==dragon::node::Family::Jcmk&&requested.ble&&!scanner)return fail("Bluetooth is not ready");
 #else
   if(!queue||!scanner)return fail("Radio did not start");
 #endif
@@ -242,7 +247,12 @@ bool begin(const Config& requested,const uint8_t* pmk,const uint8_t* linkKey,cha
   }
 #endif
   wardriveTransition=true;
-  previousTracked=trackedContact;previousLock=channelLock;previousRadio=radioEnabled;
+  previousTracked=trackedContact;previousLock=channelLock;
+#ifdef BOARD_WAVESHARE_P4_KNOB
+  previousRadio=p4RadarRequested;   // the radar as asked for: a clock page's standby pauses radioEnabled too, and setRadio applies it again
+#else
+  previousRadio=radioEnabled;
+#endif
   setRadio(false);
   wardriveScanning=true;trackedContact=-1;channelLock=0;
 #ifndef BOARD_WAVESHARE_P4_KNOB
@@ -283,7 +293,7 @@ bool begin(const Config& requested,const uint8_t* pmk,const uint8_t* linkKey,cha
 #ifdef BOARD_WAVESHARE_P4_KNOB
     p4RadarReleaseClockNetwork();
 #else
-    scanCommand(ScanAction::Configure,0,activeBle&&reconMode()==dragon::ReconMode::Radar);
+    scanCommand(ScanAction::Configure,0,dragon::modeUsesActiveBle(reconMode(),activeBle));
 #endif
     setRadio(previousRadio);wardriveTransition=false;release();
     return fail("Wi-Fi could not switch to node mode");
@@ -320,7 +330,7 @@ void end(){
 #ifdef BOARD_WAVESHARE_P4_KNOB
   p4RadarReleaseClockNetwork();
 #else
-  scanCommand(ScanAction::Configure,0,activeBle&&reconMode()==dragon::ReconMode::Radar);
+  scanCommand(ScanAction::Configure,0,dragon::modeUsesActiveBle(reconMode(),activeBle));
 #endif
   setRadio(previousRadio);wardriveTransition=false;
   release();
