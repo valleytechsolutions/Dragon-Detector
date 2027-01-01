@@ -4,6 +4,7 @@ Uses the native LVGL library built by render_node_screen.py. Node pages have the
 own complete widget/input harness in render_node_screen.py.
 """
 from pathlib import Path
+import re
 import subprocess
 import sys
 from PIL import Image
@@ -27,6 +28,12 @@ watch_palettes = watch[watch.index('struct WatchPalette'):watch.index('static co
 watch_vectors = watch[watch.index('static constexpr float WatchTau'):watch.index('static void watchCovert(')]
 mitm = (root/'firmware/src/mitm_theme.inc').read_text()
 mitm_color = mitm[mitm.index('static uint32_t mitmColor'):mitm.index('static void mitmWatch')]
+# watchTick's 2.06 set of faces that repaint between seconds, checked against the renders below.
+tick = watch[watch.index('static void watchTick()'):watch.index('static void updateTimerOrbit(')]
+panel_moving = re.search(r'#ifdef BOARD_WAVESHARE_206\n(?:\s*//[^\n]*\n)*\s*const bool mechanism=([^;]+);', tick).group(1)
+face_ids = '\n'.join(re.search(pattern, (root/'firmware/src'/name).read_text()).group(0) for name, pattern in (
+    ('mitm_theme.inc', r'static constexpr unsigned MitmTheme=\d+,MitmWatch=\d+;'),
+    ('can_commander_theme.inc', r'static constexpr unsigned CanCommanderTheme=\d+,CanCommanderWatch=\d+;')))
 source = r'''
 #include <lvgl.h>
 #include <algorithm>
@@ -66,6 +73,8 @@ const dragon::PersonalTheme& personalTheme(){return custom;}
 static lv_color_t color(uint32_t c){return lv_color_hex(c);}
 ''' + helpers + palettes + watch_palettes + mitm_color + r'''
 bool personalThemeReady(){return true;}
+''' + face_ids + r'''
+static bool panelFaceMoves(unsigned watchFace){return ''' + panel_moving + r''';}
 const dragon::UiPalette& themeUiColors(unsigned i){return dragon::UiPalettes[i];}
 static lv_img_dsc_t personalLogo;
 const lv_img_dsc_t* personalThemeLogo(bool){return &personalLogo;}
@@ -116,7 +125,14 @@ int main(int argc,char** argv){
    assert(lv_img_buf_get_px_alpha(decoded,1,0)==128);
    const auto calls=heapCalls;assert(rectangularScalableArt(&indexed,0)==decoded&&heapCalls==calls);
    releaseRectangularClockArt();assert(liveHeapCalls==0);
-   failHeap=true;assert(!rectangularScalableArt(&indexed,0));failHeap=false;releaseRectangularClockArt();
+   // A failed PSRAM allocation is tried again by a later draw (at most twice a second), not
+   // only after the page changes; the tiles of the same pass do not retry it.
+   failHeap=true;assert(!rectangularScalableArt(&indexed,0));failHeap=false;auto tries=heapTries;
+   assert(!rectangularScalableArt(&indexed,0));lv_tick_inc(499);assert(!rectangularScalableArt(&indexed,0)&&heapTries==tries);
+   lv_tick_inc(1);decoded=rectangularScalableArt(&indexed,0);assert(decoded&&lv_img_buf_get_px_alpha(decoded,1,0)==128&&heapTries==tries+1&&liveHeapCalls==1);
+   assert(rectangularScalableArt(&indexed,0)==decoded&&heapTries==tries+1);
+   failHeap=true;assert(!rectangularScalableArt(&indexed,1));lv_tick_inc(500);assert(!rectangularScalableArt(&indexed,1)&&heapTries==tries+3);failHeap=false;
+   releaseRectangularClockArt();assert(liveHeapCalls==0);
  }
  const bool logosReady=prepareThemeLogos();assert(logosReady);width=std::atoi(argv[2]);height=std::atoi(argv[3]);pixels.resize(width*height*3);
  static std::vector<uint8_t> logoPixels(123*123*3);for(int y=0;y<123;++y)for(int x=0;x<123;++x){auto c=lv_color_hex((x/12+y/12)%2?0x68e2c1:0x72aaff);auto* p=&logoPixels[(y*123+x)*3];memcpy(p,&c,2);p[2]=(x>8&&x<114&&y>8&&y<114)?255:0;}
@@ -146,6 +162,13 @@ int main(int argc,char** argv){
  clockValid=true;clockDate={2026,12,4,10,10,36};watchFace=23;
  watchFrameAt=3600;lv_obj_invalidate(obj);lv_refr_now(display);auto nyanFrame=pixels;
  watchFrameAt=3800;lv_obj_invalidate(obj);lv_refr_now(display);assert(nyanFrame!=pixels);
+ // Between seconds watchTick repaints exactly the faces whose panel drawing follows watchFrameAt.
+ if(width==410&&height==502)for(unsigned face=0;face<sizeof(watches)/sizeof(watches[0]);++face){if(!watches[face].name)continue;watchFace=face;
+  watchFrameAt=3000;lv_obj_invalidate(obj);lv_refr_now(display);const auto first=pixels;bool moved=false;
+  for(uint32_t at=3100;at<4000&&!moved;at+=100){watchFrameAt=at;lv_obj_invalidate(obj);lv_refr_now(display);moved=pixels!=first;}
+  if(moved!=panelFaceMoves(face))fprintf(stderr,"face %u moves=%u tick=%u\n",face,moved,panelFaceMoves(face));assert(moved==panelFaceMoves(face));
+ }
+ watchFrameAt=3900;
  clockPage=true;watchFace=dragon::PersonalWatchId;
  for(int option=0;option<5;++option){std::vector<unsigned char> previous;
   const int count=option==0?3:option==1?4:option==2?3:option==3?4:2;
@@ -164,7 +187,7 @@ int main(int argc,char** argv){
 '''
 (work/'render.cpp').write_text(source, encoding='utf-8')
 zig = [sys.executable, '-m', 'ziglang']
-(work/'esp_heap_caps.h').write_text('#pragma once\n#include <cstdlib>\ninline size_t heapCalls=0,liveHeapCalls=0;inline bool failHeap=false;\n#define MALLOC_CAP_SPIRAM 0\n#define MALLOC_CAP_8BIT 0\ninline void* heap_caps_malloc(size_t n,int){if(failHeap)return nullptr;auto* p=malloc(n);if(p){++heapCalls;++liveHeapCalls;}return p;}\ninline void heap_caps_free(void* p){if(p){--liveHeapCalls;free(p);}}\n')
+(work/'esp_heap_caps.h').write_text('#pragma once\n#include <cstdlib>\ninline size_t heapCalls=0,liveHeapCalls=0,heapTries=0;inline bool failHeap=false;\n#define MALLOC_CAP_SPIRAM 0\n#define MALLOC_CAP_8BIT 0\ninline void* heap_caps_malloc(size_t n,int){++heapTries;if(failHeap)return nullptr;auto* p=malloc(n);if(p){++heapCalls;++liveHeapCalls;}return p;}\ninline void heap_caps_free(void* p){if(p){--liveHeapCalls;free(p);}}\n')
 (work/'Arduino.h').write_text('#pragma once\nclass String;\n')
 includes = ['-I'+str(p) for p in (work, native, lv, root/'firmware/include', root/'firmware/src')]
 font = work/'watch-font.o'

@@ -28,6 +28,7 @@ jobs:
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.12'
+      - run: pip install pillow ziglang==0.14.1
       - run: node --test tests/*.test.js
       - run: python tools/test_flash_budget.py
       - run: python tools/test_amoled175.py --cxx g++
@@ -53,6 +54,7 @@ jobs:
       - run: python tools/test_sd_ui_gates.py --cxx g++
       - run: python tools/test_core.py --cxx g++
       - run: python tools/test_core.py --cxx g++ --sanitize
+      - run: python tools/test_node_radio.py --cxx g++
       - run: python tools/test_recon_lifecycle.py --cxx g++
       - run: python tools/test_ble_rate_history.py --cxx g++
       - run: python tools/test_ble_scan_policy.py --cxx g++
@@ -65,9 +67,13 @@ jobs:
       - run: python tools/test_alert_policy.py
       - run: python tools/test_theme_assets.py --cxx g++
       - run: python tools/test_theme_retirement.py --cxx g++
+      - run: python tools/test_watch_faces.py --cxx g++
       - run: python tools/test_vlad_art.py
       - run: python tools/test_audio_levels.py --cxx g++
-      - run: pip install pillow ziglang==0.14.1
+      - run: python tools/test_wav.py --cxx g++
+      - run: python tools/test_ui_notices.py --cxx g++
+      - run: python tools/test_wardrive_upload.py
+      - run: python tools/test_radio_ble_recovery.py --cxx g++
       - run: python tools/render_node_screen.py
       - run: python tools/render_waveshare206.py
       - run: python tools/test_clock_navigation.py --native .work/node-render/native

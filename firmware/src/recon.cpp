@@ -52,7 +52,7 @@ static bleads::Format bleFormat(AttackMode m){
 }
 bool bleFixedTiming(AttackMode m){return bleads::fixed(bleFormat(m));}
 const char* bleTimingDescription(AttackMode m){return bleads::description(bleFormat(m));}
-static ReconMode mode=ReconMode::Radar;static Preferences prefs;
+static ReconMode mode=ReconMode::Radar;static Preferences prefs;static uint32_t modeChanges=0;
 static std::atomic<bool> wifiRecording{false};
 static bool captureModeOwned=false;static ReconMode capturePreviousMode=ReconMode::Radar;static uint8_t capturePreviousLock=0;
 static bool resumeRadio=false,captureEapol=false;
@@ -108,6 +108,7 @@ bool available(AttackMode m,char* why,size_t cap){
  else if(busy()||crypto==1)error="Stop active tool / wait for cleanup";
  else if(status.recording)error="Stop recording first; keep or save capture";
  else if(!packet||!beacon)error="Packet memory unavailable";
+ else if(target.hasAp&&!*target.ssid&&(m==AttackMode::Beacon||m==AttackMode::AssociationSleep))error="Hidden SSID: set a name over USB (tool name)";
  else if(!validAttackTarget(m,target))error="Select required AP / client / channel";
  else if(attackDefinitions[unsigned(m)].needsAp&&(!ap||millis()-ap->seen>=30000||ap->channel!=target.channel))error="AP is stale; survey and reselect it";
  else if(cloneMode(m)&&(!ap||!ap->length))error="Scan a complete beacon first";
@@ -296,7 +297,10 @@ static bool modeAvailable(unsigned value){
   return validMode(value);
 #endif
 }
-bool reconSetMode(ReconMode next){if(!modeAvailable(unsigned(next))||busy())return false;if(status.recording&&next!=mode)captureStop();mode=next;prefs.putUChar("mode",unsigned(mode));trackedContact=-1;channelLock=0;radioApplyMode();return true;}
+// A capture owns its mode until it stops. Choosing that same mode again keeps
+// the capture, its AP channel lock and the saved mode unchanged.
+bool reconSetMode(ReconMode next){if(!modeAvailable(unsigned(next))||busy())return false;if(status.recording){if(next==mode)return true;captureStop();}mode=next;prefs.putUChar("mode",unsigned(mode));++modeChanges;trackedContact=-1;channelLock=0;radioApplyMode();return true;}
+uint32_t reconModeChanges(){return modeChanges;}
 void reconStop(){wardriveStop();networkStop();csiStop();portalStop();stop();captureStop();}
 uint16_t reconHopDwell(){return hopDwell;}
 uint8_t reconNextChannel(uint8_t current){return analysis::nextChannel(current,hopMask);}
@@ -305,8 +309,8 @@ const dragon::ibeacon::Identity& reconIBeacon(){return beaconIdentity;}
 void reconBegin(){networkBegin();prefs.begin("dd-recon",false);loadList();unsigned m=prefs.getUChar("mode",0);mode=modeAvailable(m)?ReconMode(m):ReconMode::Radar;probes=(analysis::Probe*)ps_calloc(96,sizeof(analysis::Probe));aps=(Ap*)ps_calloc(ApCapacity,sizeof(Ap));clients=(dragon::toolkit::Client*)ps_calloc(ClientCapacity,sizeof(dragon::toolkit::Client));packet=(uint8_t*)ps_malloc(1200);beacon=(uint8_t*)ps_malloc(1024);radioApplyMode();}
 void reconLoop(){recipeLoop();missionLoop();networkLoop();csiLoop();portalLoop();tick(millis());saveTick();if(status.recording&&!captureOnCard&&millis()-captureAt>=15*60*1000){captureStop();say("15-minute capture limit; Save to retain");}}
 void reconWifi(const uint8_t* p,size_t n,size_t original,uint64_t us,int rssi,uint8_t channel){
- if(status.saving)return;
- auto frame=dragon::parseWifi(p,n);bool eapol=frame.valid&&frame.eapol;missionWifi(frame,p,n,rssi,channel);
+ // A capture save or SD finalization pauses the analysis below, not a running session's log.
+ auto frame=dragon::parseWifi(p,n);missionWifi(frame,p,n,rssi,channel);if(status.saving)return;bool eapol=frame.valid&&frame.eapol;
  if(!status.active){counters.observe(p,n,frame);analysis::observeProbe(probes,96,frame,rssi,channel,millis());}
  if(status.active&&targetsFrame(p,n,running.bssid)){if(eapol)++status.eapol;if(n>=30&&p[0]==0xb0&&!(p[1]&0x40)){++status.responses;if(status.attack==AttackMode::SaeCommit){size_t t=saeChallenge(p,n,running.bssid,saeClient,token,sizeof(token));if(t)tokenSize=t;}}}
  if(status.recording&&!status.bleCapture&&(captureEapol?(eapol&&targetsFrame(p,n,running.bssid)):(analysis::accepts(recordingFilter,frame)&&(!recordingSelected||targetsFrame(p,n,recordingAp))))){uint8_t record[1053];size_t z=pcapRecord(record,sizeof(record),p,n,original,us,rssi,channel);if(z)appendCapture(record,z);}

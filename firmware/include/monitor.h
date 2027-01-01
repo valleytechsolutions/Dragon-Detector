@@ -50,7 +50,7 @@ public:
     return observeAp(f.bssid,f.ssid,f.ssidLength,f.security,now,peer);
   }
   bool observeAp(const uint8_t* mac,const uint8_t* ssid,size_t length,uint8_t security,uint32_t now,uint8_t* peer) {
-    if(!mac || (mac[0]&1) || !ssid || !length || length>32 || !peer)return false;
+    if(!mac || (mac[0]&1) || !ssid || !length || length>32 || hiddenSsid(ssid,length) || !peer)return false;
     AP* slot=nullptr;AP* oldest=&entries[0];
     for(auto& a:entries){if(a.used&&!memcmp(a.mac,mac,6)){slot=&a;break;}if(!a.used&&!slot)slot=&a;if(uint32_t(now-a.last)>uint32_t(now-oldest->last))oldest=&a;}
     if(!slot)slot=oldest;

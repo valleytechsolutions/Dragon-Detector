@@ -3,6 +3,7 @@
 #ifdef BOARD_LILYGO_175
 #include "app.h"
 #include "board_pins.h"
+#include "touch_latch.h"
 #include <lvgl.h>
 #include <Wire.h>
 #include <esp_heap_caps.h>
@@ -35,19 +36,31 @@ static void flush(lv_disp_drv_t* disp,const lv_area_t* area,lv_color_t* color_p)
   // The completion callback releases LVGL's buffer only after DMA is finished.
   if(esp_lcd_panel_draw_bitmap(panel,area->x1,area->y1,area->x2+1,area->y2+1,color_p)!=ESP_OK)lv_disp_flush_ready(disp);
 }
-static void touchRead(lv_indev_drv_t*,lv_indev_data_t* data){
-  static int16_t x[2],y[2];static lv_coord_t lastX=0,lastY=0;static bool was=false,pressed=false;static uint32_t lastReport=0;
+// LVGL reads touch once per UI pass, so the controller is also read while each
+// display transfer is in flight (flushWait); touchLatch queues what happened
+// between two LVGL reads.
+static dragon::TouchLatch touchLatch;
+static void touchPoll(){
+  static int16_t x[2],y[2];static bool pressed=false;static uint32_t lastReport=0;
   // The CST9217 sleeps between touches and NACKs polling, so only read after
   // its interrupt. A missed release report is covered by the report timeout.
   if(touchIrq){
     touchIrq=false;
     int count=0;if(xSemaphoreTake(i2cMutex,pdMS_TO_TICKS(15))==pdTRUE){count=touch.getPoint(x,y,1);xSemaphoreGive(i2cMutex);}
-    if(count>0){pressed=true;lastReport=millis();lastX=constrain(x[0],0,SCREEN_RES-1);lastY=constrain(y[0],0,SCREEN_RES-1);}
+    if(count>0){pressed=true;lastReport=millis();x[0]=constrain(x[0],0,SCREEN_RES-1);y[0]=constrain(y[0],0,SCREEN_RES-1);}
     else pressed=false;
   }else if(pressed && millis()-lastReport>200)pressed=false;
-  if(pressed!=was){was=pressed;if(pressed)Serial.printf("TOUCH %d %d\n",lastX,lastY);}
-  data->point.x=lastX;data->point.y=lastY;data->state=pressed?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
-  if(!uiTouch(pressed,lastX,lastY))data->state=LV_INDEV_STATE_RELEASED;
+  else return;
+  touchLatch.sample(pressed,x[0],y[0]);
+}
+static void flushWait(lv_disp_drv_t*){touchPoll();}
+static void touchRead(lv_indev_drv_t*,lv_indev_data_t* data){
+  static bool was=false;
+  touchPoll();const auto step=touchLatch.read();
+  if(step.pressed!=was){was=step.pressed;if(was)Serial.printf("TOUCH %d %d\n",step.x,step.y);}
+  data->point.x=step.x;data->point.y=step.y;data->state=step.pressed?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
+  data->continue_reading=step.more;
+  if(!uiTouch(step.pressed,step.x,step.y))data->state=LV_INDEV_STATE_RELEASED;
 }
 // 输入值为0-100
 void set_brightness(uint8_t bri){if(panelIo){uint8_t value=uint16_t(constrain(bri,0,100))*255/100;esp_lcd_panel_io_tx_param(panelIo,0x02005100,&value,1);}}
@@ -85,7 +98,7 @@ void scr_lvgl_init(){
   lv_disp_draw_buf_init(&draw_buf,buffer,NULL,SCREEN_RES*rows);
   lv_disp_drv_init(&disp_drv);
   disp_drv.hor_res=SCREEN_RES;disp_drv.ver_res=SCREEN_RES;
-  disp_drv.flush_cb=flush;disp_drv.rounder_cb=rounder;disp_drv.draw_buf=&draw_buf;
+  disp_drv.flush_cb=flush;disp_drv.rounder_cb=rounder;disp_drv.wait_cb=flushWait;disp_drv.draw_buf=&draw_buf;
   lv_disp_drv_register(&disp_drv);
 
   static lv_indev_drv_t indev_drv;

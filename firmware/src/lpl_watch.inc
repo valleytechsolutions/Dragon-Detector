@@ -21,5 +21,5 @@ static void watchLpl(lv_draw_ctx_t* ctx,const dragon::Calendar& d,bool valid){
   watchText(ctx,text,120,255,120,F12,0xc5bda4);
   watchLine(ctx,131,273,229,273,0x493b20);
   if(valid)snprintf(text,sizeof(text),"%02d:%02d",d.hour,d.minute);else strcpy(text,"--:--");watchText(ctx,text,125,277,110,F20,p.ink);
-  for(unsigned i=0;i<WatchCount;++i)disc(ctx,S(180+(int(i)*2-int(WatchCount-1))*3),S(338),std::max(1,S(i==watchFacePosition()?2:1)),i==watchFacePosition()?p.accent:0x4a432e);
+  watchDots(ctx,p.accent,0x4a432e);
 }

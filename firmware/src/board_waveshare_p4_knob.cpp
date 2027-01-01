@@ -454,10 +454,11 @@ bool p4KnobSleep(unsigned seconds){
   missionStop();if(missionActive())return false;
   if(!voiceShutdown(1000))return false; // a playing file closes first
     audioSave();
-  extern bool watcherCloseStorage();if(!watcherCloseStorage())return false;
-  if(esp_sleep_enable_ext1_wakeup_io(1ULL<<PWR_KEY_PIN,ESP_EXT1_WAKEUP_ANY_HIGH)!=ESP_OK)return false;
-  if(seconds&&esp_sleep_enable_timer_wakeup(uint64_t(seconds)*1000000)!=ESP_OK){esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);return false;}
-  if(!p4CoprocSleep()){esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);return false;}
+  // Closing storage turns SD event logging off; a refused sleep turns it back on.
+  extern bool watcherCloseStorage();const bool wasLogging=loggingEnabled;if(!watcherCloseStorage())return false;
+  if(esp_sleep_enable_ext1_wakeup_io(1ULL<<PWR_KEY_PIN,ESP_EXT1_WAKEUP_ANY_HIGH)!=ESP_OK){loggingEnabled=wasLogging;return false;}
+  if(seconds&&esp_sleep_enable_timer_wakeup(uint64_t(seconds)*1000000)!=ESP_OK){esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);loggingEnabled=wasLogging;return false;}
+  if(!p4CoprocSleep()){esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);loggingEnabled=wasLogging;return false;}
   audioStop();codecQuiet();
   if(touchReady){detachInterrupt(TP_INT);touch.sleep();}
   for(uint8_t pin:knobPins)detachInterrupt(pin);
@@ -476,13 +477,13 @@ bool p4KnobPowerOff(){
   if(!voiceShutdown(3000))return false; // a recording saves its last samples and its final sizes
     audioSave();
   if(!watcherCloseStorage())return false;
-  if(!p4CoprocSleep())return false;
+  if(!p4CoprocSleep()){loggingEnabled=wasLogging;return false;} // the knob stays on: keep logging as it was
   audioStop();codecQuiet();panelSleep();
   Serial.println("P4KNOB_POWER_OFF");Serial.flush();delay(50);
   power.shutdown();
   delay(1000); // USB power can keep the board running
   // USB power kept the board alive. Restart Dragon to reinitialize the radio.
-  (void)wasLogging;Serial.println("P4KNOB_POWER_STILL_ON USB power keeps the knob on; restarting");Serial.flush();delay(50);
+  Serial.println("P4KNOB_POWER_STILL_ON USB power keeps the knob on; restarting");Serial.flush();delay(50);
   esp_restart();return false;
 }
 // The web flasher and esptool use DTR/RTS to ask for download mode. The P4's

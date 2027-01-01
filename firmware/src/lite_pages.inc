@@ -160,13 +160,14 @@ static void updateLitePage(){
     snprintf(value,sizeof(value),"UP %lu MIN / CH %u\nCLOCK %s",millis()/60000,wifiChannel,wallTime()?"SET":"NEEDS SYNC");lv_label_set_text(pageSub,value);lv_label_set_text(pageHint,"HOLD FOR SETTINGS");
   }
 }
-void liteButtonEvent(dragon::LitePress event){
+// at: stopwatch time of the press (0: now). A Tap or Double is only known after the release.
+void liteButtonEvent(dragon::LitePress event,uint64_t at=0){
   if(!root||liteNodeButton(event))return;
 #ifdef BOARD_M5DIAL
-  dialButton(event);return;
+  dialButton(event,at);return;
 #endif
   if(event==dragon::LitePress::Hold){setLitePage(LitePage((unsigned(litePage)+1)%LitePageCount));return;}
-  if(litePage==LitePage::Timer){if(event==dragon::LitePress::Tap)stopwatch.toggle(stopwatchNow());else if(event==dragon::LitePress::Double){if(stopwatch.running){if(liteLocksport())stopwatch.finish(stopwatchNow());else stopwatch.lap(stopwatchNow());}else stopwatch.reset();}}
+  if(litePage==LitePage::Timer){if(!at)at=stopwatchNow();if(event==dragon::LitePress::Tap)stopwatch.toggle(at);else if(event==dragon::LitePress::Double){if(stopwatch.running){if(liteLocksport())stopwatch.finish(at);else stopwatch.lap(at);}else stopwatch.reset();}}
   else if(litePage==LitePage::Settings){if(event==dragon::LitePress::Tap)setAdultMode(!detector.enabled(Family::Adult));}
   else if(litePage==LitePage::Modes){
     if(event==dragon::LitePress::Tap){liteModeChoice^=1;liteModeFailedAt=0;}
