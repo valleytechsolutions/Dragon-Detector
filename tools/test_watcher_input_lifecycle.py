@@ -10,7 +10,7 @@ def function(signature):
  while depth:
   depth+=(board[i]=='{')-(board[i]=='}');i+=1
  return board[start:i]
-functions='\n'.join(function(s) for s in ['bool startTouchBus()','void cancelPhysicalTouch()','void touchTask(void*)'])
+functions='\n'.join(function(s) for s in ['bool startTouchBus()','void cancelPhysicalTouch()','void touchTask(void*)','void readTouch(lv_indev_drv_t*,lv_indev_data_t* data)'])
 source=r'''
 #include <cassert>
 #include <cstdio>
@@ -57,9 +57,23 @@ uint32_t touchRecoveries=0,touchFailures=0,touchMaxPollUs=0,touchPolls=0,touchEr
 uint16_t rawX=0,rawY=0,rawStrength=0;
 int touchLastError=ESP_OK,detents=0,touchTransport=0;
 InputEdge physicalTouch{};
+// LVGL side of readTouch.
+struct lv_indev_t {};struct lv_indev_drv_t {};enum {LV_INDEV_STATE_REL,LV_INDEV_STATE_PR};
+struct lv_indev_data_t {struct {int x,y;} point;int state;bool continue_reading;};
+lv_indev_t indev;lv_indev_t* touchInput=&indev;unsigned waitReleases=0,indevResets=0;
+void lv_indev_wait_release(lv_indev_t* i){assert(i==&indev);++waitReleases;}
+void lv_indev_reset(lv_indev_t*,void*){++indevResets;}
+int xQueueReceive(int q,InputEdge* e,int wait){assert(q==1&&wait==0);if(queue.empty())return 0;*e=queue.front();queue.pop_front();return pdTRUE;}
+unsigned uxQueueMessagesWaiting(int q){assert(q==1);return queue.size();}
+struct UiTouch {bool down;int x,y;};std::vector<UiTouch> uiTouches;std::vector<bool> rotaryTouches;
+bool uiTouch(bool down,int x,int y){uiTouches.push_back({down,x,y});return true;}
+void rotaryUiTouch(bool down){rotaryTouches.push_back(down);}
+bool injected=false,injectedPress=false;int injectedX=0,injectedY=0,lastX=0,lastY=0;
 '''+functions+r'''
 void reset(){samples.clear();initResults.clear();initTimes.clear();queue.clear();latest={};nowMs=0;stopAt=1;creates=deletes=reads=begins=ends=pullups=resets=0;beginOK=true;overflow=false;touch=nullptr;touchReady=touchCancelPending=touchRecoveryRequested=false;touchRecoveries=touchFailures=touchMaxPollUs=touchPolls=touchErrors=rawContacts=touchSamples=touchPresses=0;rawX=rawY=rawStrength=0;touchLastError=ESP_OK;detents=0;physicalTouch={};}
 void run(unsigned until){stopAt=until;try{touchTask(nullptr);assert(false);}catch(const Stop&){} }
+struct Read {bool down,more;int x,y;};
+Read lvglRead(){lv_indev_drv_t drv;lv_indev_data_t d{};readTouch(&drv,&d);return {d.state==LV_INDEV_STATE_PR,d.continue_reading,d.point.x,d.point.y};}
 int main(){
  // Invalid firmware replies cause bounded retries without touching the main bus.
  reset();initResults={ESP_ERR_INVALID_RESPONSE,ESP_ERR_INVALID_RESPONSE,ESP_ERR_INVALID_RESPONSE};run(4050);
@@ -87,7 +101,23 @@ int main(){
  // Initialization can fail, then recover without reboot or stale coordinates.
  reset();initResults={ESP_FAIL,ESP_OK};samples={{ESP_OK,true,1,105,205,18}};run(2070);
  assert(creates==2&&touchFailures==1&&touchReady&&touchPresses==1&&physicalTouch.down);
- puts("PASS actual Watcher touch lifecycle: retry/backoff, failed bus initialization, idle hold, explicit release, fault cancellation and recovery to valid contact");
+ // LVGL gets the press through readTouch; a fault while it is held ends it
+ // with PRESS_LOST (wait_release, then a released read), not lv_indev_reset,
+ // so the pressed control clears its pressed style and selection.
+ reset();waitReleases=indevResets=0;uiTouches.clear();rotaryTouches.clear();nowMs=100;
+ queue.push_back({true,100,200,90});physicalTouch={true,100,200,90};
+ Read r=lvglRead();assert(r.down&&r.x==100&&r.y==200&&!r.more&&!waitReleases&&uiTouches.back().down);
+ cancelPhysicalTouch();assert(touchCancelPending&&!physicalTouch.down);
+ r=lvglRead();assert(!r.down&&!r.more&&waitReleases==1&&!indevResets&&!touchCancelPending);
+ assert(!uiTouches.back().down&&!rotaryTouches.back());
+ r=lvglRead();assert(!r.down&&waitReleases==1);
+ // Edges queued after the cancel are read at once, after the release.
+ touchCancelPending=true;queue.push_back({true,50,60,100});
+ r=lvglRead();assert(!r.down&&r.more&&waitReleases==2);r=lvglRead();assert(r.down&&r.x==50&&r.y==60&&!r.more&&waitReleases==2);
+ // End to end: a read error during a held contact reaches LVGL as that release.
+ reset();waitReleases=0;samples={{ESP_OK,true,1,100,200,22},{ESP_FAIL,false,0,0,0,0}};run(70);
+ r=lvglRead();assert(!r.down&&!r.more&&waitReleases==1&&!indevResets);
+ puts("PASS actual Watcher touch lifecycle: retry/backoff, failed bus initialization, idle hold, explicit release, fault cancellation with PRESS_LOST and recovery to valid contact");
 }
 '''
 cpp=work/'lifecycle.cpp';cpp.write_text(source);exe=work/'lifecycle.exe'

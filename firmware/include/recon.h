@@ -13,6 +13,7 @@ void reconLoop();
 bool reconCommand(const String&);
 dragon::ReconMode reconMode();
 bool reconSetMode(dragon::ReconMode);
+uint32_t reconModeChanges(); // counts successful reconSetMode calls; capture start/stop is not a choice
 uint8_t reconRadio();
 bool reconAll();
 bool reconAccepts(dragon::Family,bool);

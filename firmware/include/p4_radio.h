@@ -18,6 +18,9 @@ bool p4RadarTakeBleSnapshot(p4_ble_snapshot_t& out);
 uint16_t p4RadarLastApCount();
 uint32_t p4RadarCompletedScans();
 void p4RadarSetEnabled(bool enabled);
+// The radar as the user asked for it. A clock page's standby pauses only
+// radioEnabled and keeps this; setRadio() replaces it.
+bool p4RadarWanted();
 bool p4RadarRetry();
 void p4TransportBootWindow();
 bool p4TransportNeedsRestart();

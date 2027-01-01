@@ -31,7 +31,7 @@ def main():
         parser.error('Commit the complete P4 beta source before packaging')
     version_header = (ROOT/'firmware/include/dragon_version.h').read_text()
     if not re.search(r'^#define DRAGON_VERSION "' + re.escape(VERSION) + r'"$', version_header, re.M):
-        parser.error('This package requires exactly Dragon Detector 0.14.12')
+        parser.error(f'This package requires exactly Dragon Detector {VERSION}')
     build = ROOT/'.pio/build'/BOARD
     packages = args.core.resolve()/'packages'
     suffix = '.exe' if sys.platform == 'win32' else ''
@@ -47,6 +47,10 @@ def main():
         if name in ('bootloader.bin', 'firmware.bin') and (blob[0] != 0xe9 or int.from_bytes(blob[12:14], 'little') != 18
                 or int.from_bytes(blob[15:17], 'little') != 300 or int.from_bytes(blob[17:19], 'little') != 399):
             raise ValueError(f'{name} is not an ESP32-P4 revision 3 image')
+    # VERSION comes from the header, so only the build can disagree with it:
+    # a stale .pio build of another release answers `badge info` with its own.
+    if b'BADGE_INFO ' + VERSION.encode() + b' ' not in data['firmware.bin']:
+        raise ValueError(f'firmware.bin was not built from Dragon Detector {VERSION}; build waveshare_p4_knob again')
     out = args.output.resolve()
     out.mkdir(parents=True, exist_ok=False)
     subprocess.run([str(packages/'tool-mklittlefs'/('mklittlefs'+suffix)), '-c', str(ROOT/'firmware/data'),

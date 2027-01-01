@@ -192,9 +192,10 @@ static bool p4RadioAction(int id){
   }
   if(page==P4Modes && id==p4OpenProfiles){go(P4Profiles);return true;}
   if(page==P4Profiles && id<=p4ProfileBase && id>=p4ProfileBase-3){
-    const unsigned next=unsigned(p4ProfileBase-id);
+    const unsigned next=unsigned(p4ProfileBase-id);const uint32_t was=reconModeChanges();
     if(!p4RadarProfileSupported(next) || !reconSetMode(dragon::ReconMode(next)))
       p4Message("DETECTOR PROFILE","This receiver cannot use that profile right now.");
+    else if(reconModeChanges()!=was)recipeModeChosen(); // ends a running recipe, which then keeps this profile
     p4RefreshRadioPage(true);return true;
   }
   if(page==P4Channels && (id==p4BankFirst || id==p4BankLast)){

@@ -36,6 +36,7 @@ constexpr uint32_t ResumeQuickLimit=2;               // quick restarts in a row 
 constexpr uint32_t ResumeSettledMs=60000;            // a resumed node that ran this long is not a quick restart
 bool resumeWatch=false;
 uint32_t resumedAt=0;
+NodeKind pendingResume=NodeKind::None;   // P4 Knob: a remembered node waiting for the radio chip. A node stopped or chosen by hand, even one that fails to start, cancels it.
 uint32_t quickRestarts(){return resumeGuard[0]==ResumeGuardMagic&&resumeGuard[1]<=ResumeQuickLimit?resumeGuard[1]:0;}
 void setQuickRestarts(uint32_t n){resumeGuard[0]=ResumeGuardMagic;resumeGuard[1]=n;}
 void settle(){resumeWatch=false;setQuickRestarts(0);}
@@ -151,10 +152,10 @@ uint32_t nodeElapsedMs(){return radioNodeOwned()?millis()-startedAt:0;}
 bool nodeKeyed(){return radioNodeOwned()&&linkKeyed;}
 bool nodeBleReports(){return radioNodeOwned()&&linkBle;}
 
-bool nodeStart(NodeKind kind){settle();return startSession(kind);}   // a node chosen by hand is not a resume
+bool nodeStart(NodeKind kind){pendingResume=NodeKind::None;settle();return startSession(kind);}   // a node chosen by hand is not a resume
 
 void nodeStop(){
-  load();settle();
+  load();settle();pendingResume=NodeKind::None;
   const bool was=radioNodeOwned();
   radioNodeEnd();running=NodeKind::None;
   remember(NodeKind::None);
@@ -163,7 +164,6 @@ void nodeStop(){
 
 #ifdef BOARD_WAVESHARE_P4_KNOB
 bool radioDriversUp();
-static NodeKind pendingResume=NodeKind::None;
 #endif
 void nodeBegin(){
   load();

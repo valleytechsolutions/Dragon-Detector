@@ -58,7 +58,8 @@ bool validAttackTarget(AttackMode mode,const AttackTarget& t) {
   if(t.hasClient&&!unicastAddress(t.client))return false;
   if(d.needsClient&&!t.hasClient)return false;
   if(mode==AttackMode::ChannelSwitch&&(t.destinationChannel<1||t.destinationChannel>11||t.destinationChannel==t.channel))return false;
-  if((mode==AttackMode::Beacon||mode==AttackMode::SsidList||mode==AttackMode::CloneBeacon||mode==AttackMode::AssociationSleep)&&!*t.ssid)return false;
+  // Only these frames carry t.ssid: a clone resends the captured beacon and a playlist sends its own names.
+  if((mode==AttackMode::Beacon||mode==AttackMode::AssociationSleep)&&!*t.ssid)return false;
   return true;
 }
 static void le16(uint8_t* p,uint16_t value){p[0]=value;p[1]=value>>8;}

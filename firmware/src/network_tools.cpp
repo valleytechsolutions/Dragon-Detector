@@ -10,6 +10,10 @@
 #include "ble_insights.h"
 #include "network_packets.h"
 #include "wardrive.h"
+#include "wardrive_upload.h"
+#include "missions.h"
+#include "recipes.h"
+#include "bluejay.h"
 #include <Preferences.h>
 #include <esp_netif.h>
 #include <esp_wifi_default.h>
@@ -189,7 +193,9 @@ void networkLoop(){uint32_t now=millis();
  if(!p4CoprocReady())return;
 #endif
 #ifdef DRAGON_WIFI_CLOCK
- if(!active&&timeProfile>=0&&timeSchedule.due(now)&&!reconOwnsRadio()&&!bleLabOwnsRadio()&&!reconStorageBusy()){
+ // Automatic recovery waits for every radio session to end instead of preempting it.
+ if(!active&&timeProfile>=0&&timeSchedule.due(now)&&!reconOwnsRadio()&&!bleLabOwnsRadio()&&!reconStorageBusy()&&
+    !recipeActive()&&!missionActive()&&!captureEnabled&&!dragon::toolkit::status.recording&&!bluejayBusy()){
    if(!requestTime())timeSchedule.finished(now,false);
  }
  if(timeWaiting&&connected&&!timeService&&!startTimeService())finishTime(false);
@@ -203,7 +209,8 @@ void networkLoop(){uint32_t now=millis();
    }else if(now-timeStarted>=15000)finishTime(false);
  }
 #endif
- if(!active)return;if(now-started>=15*60*1000u){networkStop();note("15-minute network limit / radar restored");return;}
+ // The interactive tool limit must not cut an upload batch in the middle of a file.
+ if(!active)return;if(now-started>=15*60*1000u&&!wardriveUploadBusy()){networkStop();note("15-minute network limit / radar restored");return;}
  if(now-lastCheck>=300){lastCheck=now;wifi_ap_record_t ap{};esp_netif_ip_info_t got{};bool online=esp_wifi_sta_get_ap_info(&ap)==ESP_OK&&esp_netif_get_ip_info(iface,&got)==ESP_OK&&got.ip.addr;
  if(online){address=got;if(!connected){connected=true;note("Connected / ping gateway or scan local subnet");}}
  else if(connected){networkStop();note("Network lost / radar restored");return;}

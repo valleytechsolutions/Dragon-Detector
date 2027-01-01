@@ -21,6 +21,8 @@ static void dialMenuClose(){
   dialMenu=DialMenu::Closed;dialEditing=false;lv_obj_add_flag(dialPanel,LV_OBJ_FLAG_HIDDEN);lv_obj_invalidate(root);
 }
 static void dialMenuOpen(DialMenu menu){
+  // Leaving Brightness any way (USB 'screen menu/tools/settings' too) ends an unsaved preview.
+  if(dialMenu==DialMenu::Brightness){dialBrightness=dialOldBrightness;set_brightness(dialBrightness);}
   if(dialBadUsbMenu(dialMenu)&&menu!=dialMenu&&badusbStatus().running)badusbStop();
   if(dialBadUsbMenu(menu)&&!dialBadUsbMenu(dialMenu)){badusbRefresh();if(!badusbStatus().selected&&badusbCount())badusbSelect(0);}
   dialMenu=menu;dialChoice=0;dialEditing=false;noticeAt=0;if(notice)lv_obj_add_flag(notice,LV_OBJ_FLAG_HIDDEN);

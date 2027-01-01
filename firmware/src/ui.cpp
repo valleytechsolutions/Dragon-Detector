@@ -150,7 +150,9 @@ static int historyRows=0;
 static lv_obj_t *huntValue=nullptr,*huntMeta=nullptr,*huntGauge=nullptr,*huntGraph=nullptr,*notice=nullptr;
 static dragon::DeviceKey noticeKey;static bool noticeHasKey=false,noticeWatch=false;static uint32_t noticeAt=0;
 static unsigned noticePriority=0;
-static dragon::NoticeQueue noticeQueue;
+// Detection cards (radar only) and notices without a device (system messages,
+// shown on any page that takes notices; see uiLoop). noticeShown is the one on screen.
+static dragon::NoticeQueue noticeQueue,systemQueue;static dragon::DetectionNotice noticeShown;
 static uint8_t selectedMac[6]{};static bool selectedBle=false;static uint8_t selectedType=0;
 static void selectContact(int i){selected=i;memcpy(selectedMac,contacts[i].mac,6);selectedBle=contacts[i].ble;selectedType=contacts[i].addressType;}
 static bool selectionValid(){return selected>=0 && contacts[selected].used && !memcmp(selectedMac,contacts[selected].mac,6) && selectedBle==contacts[selected].ble && selectedType==contacts[selected].addressType;}
@@ -248,6 +250,9 @@ static lv_obj_t* button(lv_obj_t* parent,const char* text,int x,int y,int w,int 
   lv_obj_add_event_cb(b,action,LV_EVENT_CLICKED,(void*)(intptr_t)id);auto* t=label(b,text,0,0,w-16);lv_obj_set_style_text_align(t,LV_TEXT_ALIGN_CENTER,0);lv_obj_center(t);return b;
 }
 static void dismissNotice(){if(notice){lv_obj_del(notice);notice=nullptr;}}
+// Notices wait while one of these owns the screen.
+static bool noticeDeferred(){return clockPrompt||page==Boot||page==Startup||page==BleLab||page==BadUsb||page==Stopwatch||page==Clock||page==ClockSettings||page==ClockWheels||page==ClockEdit;}
+static bool sameNotice(const dragon::DetectionNotice& a,const dragon::DetectionNotice& b){return !strcmp(a.title,b.title)&&!strcmp(a.detail,b.detail);}
 static lv_obj_t* circleLogo(lv_obj_t* parent,const lv_img_dsc_t* source,int y){
   auto* clip=lv_obj_create(parent);lv_obj_remove_style_all(clip);lv_obj_set_size(clip,source->header.w,source->header.h);lv_obj_align(clip,LV_ALIGN_TOP_MID,0,S(y));lv_obj_set_style_radius(clip,LV_RADIUS_CIRCLE,0);lv_obj_set_style_clip_corner(clip,true,0);lv_obj_clear_flag(clip,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_SCROLLABLE);
   auto* image=lv_img_create(clip);lv_img_set_src(image,source);lv_obj_center(image);lv_obj_clear_flag(image,LV_OBJ_FLAG_CLICKABLE);
@@ -269,8 +274,9 @@ void uiNotify(const char* text,const char* detail,const dragon::DeviceKey* key,b
   for(unsigned f=0;f<unsigned(Family::Count);++f)if(!strcmp(text,dragon::familyName(Family(f)))){item.family=Family(f);break;}
   if(key&&!dragon::detectionPopupAllowed(page==Radar,pending==Radar))return;
   if(key&&notice&&noticeHasKey&&noticeKey==*key)return; // already on screen
-  if(clockPrompt||page==Boot||page==Startup||page==BleLab||page==BadUsb||page==Stopwatch||page==Clock||page==ClockSettings||page==ClockWheels||page==ClockEdit||(notice&&noticePriority>=item.priority())){noticeQueue.push(item);return;}
-  dismissNotice();noticeAt=millis();noticeWatch=watched;noticeHasKey=key!=nullptr;if(key)noticeKey=*key;
+  if(!key){if(notice&&!noticeHasKey&&sameNotice(noticeShown,item))return;for(unsigned i=0;i<systemQueue.count;++i)if(sameNotice(systemQueue.entries[i],item))return;} // already on screen or waiting
+  if(noticeDeferred()||(notice&&noticePriority>=item.priority())){(key?noticeQueue:systemQueue).push(item);return;}
+  dismissNotice();noticeAt=millis();noticeWatch=watched;noticeHasKey=key!=nullptr;if(key)noticeKey=*key;noticeShown=item;
   noticePriority=item.priority();uint32_t accent=uiColors().accent;
   if(detector.wakeAlert)lastInteraction=millis();
   notice=lv_obj_create(lv_layer_top());lv_obj_set_size(notice,S(260),S(108));lv_obj_set_pos(notice,S(50),S(218));lv_obj_clear_flag(notice,LV_OBJ_FLAG_SCROLLABLE);
@@ -655,6 +661,7 @@ static void build(){
   }else if(page==Radar){
     radar=lv_obj_create(root);lv_obj_remove_style_all(radar);lv_obj_set_pos(radar,0,0);lv_obj_set_size(radar,SCREEN_RES,SCREEN_RES);lv_obj_clear_flag(radar,LV_OBJ_FLAG_SCROLLABLE|LV_OBJ_FLAG_SCROLL_CHAIN);lv_obj_add_flag(radar,LV_OBJ_FLAG_CLICKABLE|LV_OBJ_FLAG_PRESS_LOCK);
     lv_obj_add_event_cb(radar,radarDraw,LV_EVENT_DRAW_MAIN,nullptr);lv_obj_add_event_cb(radar,radarTap,LV_EVENT_PRESSED,nullptr);lv_obj_add_event_cb(radar,radarTap,LV_EVENT_CLICKED,nullptr);lv_obj_add_event_cb(radar,radarTap,LV_EVENT_PRESS_LOST,nullptr);
+    radarFrameAt=millis();radarFrame(radarFrameAt); // the first paint and status line show the contacts as they are now, not at the last visit
 #ifndef BOARD_WAVESHARE_206
     if(radarTheme==8||radarTheme==14||dmac()||radarTheme==22||radarTheme==23||radarTheme==DagNaztyDigitalTheme)circleLogo(root,radarLogo(radarTheme),17);
     else if(radarTheme!=dragon::LockPickingDevTheme&&radarTheme!=dragon::VladTheme&&!lawLockTools()&&!moki()&&!delta44()&&!argyle()&&!vectorPotential()&&radarTheme!=13&&radarTheme!=24&&radarTheme!=32&&radarTheme!=CanCommanderTheme&&radarTheme!=MuldersRevengeTheme&&!greenArtTheme(radarTheme)){auto* logo=lv_img_create(root);lv_img_set_src(logo,radarLogo(radarTheme));lv_obj_align(logo,LV_ALIGN_TOP_MID,0,S(17));lv_obj_clear_flag(logo,LV_OBJ_FLAG_CLICKABLE);if(radarTheme==10||radarTheme==3){lv_obj_set_style_img_recolor(logo,color(radarTheme==3?0xd6b46e:0xffffff),0);lv_obj_set_style_img_recolor_opa(logo,LV_OPA_COVER,0);}}
@@ -1332,7 +1339,7 @@ static void runAction(int id){
 #if BOARD_HAS_SD
     case 43:loggingEnabled=!loggingEnabled;pending=page;page=Boot;break;
 #endif
-    case 44:brightness=brightness==100?25:brightness+25;settings.putUChar("brightness",brightness);outputBrightness=-1;pending=page;page=Boot;break;
+    case 44:brightness=brightness>=100?25:std::min(100,(brightness/25+1)*25);settings.putUChar("brightness",brightness);outputBrightness=-1;pending=page;page=Boot;break; // next quarter: `display set` may leave any 25..100
     case 45:if(selectionValid() && !contacts[selected].ble && contacts[selected].channel){trackedContact=-1;channelLock=contacts[selected].channel;setRadio(true);go(Channels);}break;
 #if BOARD_HAS_SD
     case 46:setCapture(!captureEnabled);pending=Details;page=Boot;break;
@@ -1549,7 +1556,7 @@ void uiShow(const String& name){
   // A running node keeps its screen. The boards whose key opens the menu
   // (1.75, LILYGO, XIAO) ask it to stop; nothing else may move the page.
   if(nodeBusy()){if(name=="menu")nodeKey("menu_key");return;}
-  if(name=="startup"){go(Startup);page=Boot;return;}if(name=="radar")recipeStop();
+  if(name=="startup"){go(Startup);if(page==pending)page=Boot;return;}if(name=="radar")recipeStop(); // replays when already up
 #ifndef BOARD_RADAR_LITE
   if(name=="modes"||name=="tools"){openRadioTools=name=="tools";go(Recon);return;}
   if(name=="findmy-beeper"){bleLabBeeperPage();go(BleLab);return;}
@@ -1598,8 +1605,10 @@ void uiRefreshLayout(){
   dismissNotice();if(page!=Boot)pending=page;page=Boot;
 }
 #endif
-void uiPersonalThemeChanged(){selectRadarTheme(dragon::PersonalThemeId);go(Clock);page=Boot;}
-void uiPersonalThemeRemoved(){if(radarTheme==dragon::PersonalThemeId)selectRadarTheme(1);if(watchFace==dragon::PersonalWatchId){watchFace=0;settings.putUChar("watch-face",watchFace);}go(Radar);page=Boot;}
+// After go(), page=Boot only rebuilds a page that is not being left: build() must still
+// see a page being left (the P4 Player stop, the P4 GATT cancel).
+void uiPersonalThemeChanged(){selectRadarTheme(dragon::PersonalThemeId);go(Clock);if(page==pending)page=Boot;}
+void uiPersonalThemeRemoved(){if(radarTheme==dragon::PersonalThemeId)selectRadarTheme(1);if(watchFace==dragon::PersonalWatchId){watchFace=0;settings.putUChar("watch-face",watchFace);}go(Radar);if(page==pending)page=Boot;}
 void uiBegin(){
   if(!prepareThemeLogos())Serial.println("THEME_LOGOS PSRAM allocation failed / fallback logos");
   settings.begin("dd-ui",false);
@@ -1660,6 +1669,11 @@ void uiLoop(){
 #endif
   if(notice&&!noticeWatch&&millis()-noticeAt>=6000)dismissNotice();
   if(!dragon::detectionPopupAllowed(page==Radar,pending==Radar)){if(noticeHasKey)dismissNotice();noticeQueue.count=0;}
+  // A system notice (card full, rule not saved) is not a detection: leaving the radar,
+  // quiet mode and the detector filters never discard it. Oldest first, on any page
+  // that takes notices, however long a clock page or another card kept it waiting. A node,
+  // a wardrive or the USB drive owns the screen (uiNotify refuses then): it waits for them too.
+  if(systemQueue.count&&!notice&&page==pending&&!noticeDeferred()&&!wardriveBusy()&&!wardriveUploadBusy()&&!nodeBusy()&&!usbDriveOn()){auto next=systemQueue.entries[0];--systemQueue.count;std::copy(systemQueue.entries+1,systemQueue.entries+1+systemQueue.count,systemQueue.entries);uiNotify(next.title,next.detail,nullptr,next.watched);}
   if(!clockPrompt&&!notice&&dragon::detectionPopupAllowed(page==Radar,pending==Radar)){dragon::DetectionNotice next;if(noticeQueue.take(millis(),next)&&detector.enabled(next.family)&&(!detector.quiet||next.watched)&&(!next.hasKey||!(deviceRules(next.key)&(RuleIgnore|RuleSnooze))))uiNotify(next.title,next.detail,next.hasKey?&next.key:nullptr,next.watched);}
   if(((page==Boot&&pending==Boot)||(page==Startup&&pending==Startup)) && millis()-pageAt>2200)pending=Radar;
 #ifdef BOARD_WAVESHARE_185B
@@ -1852,7 +1866,11 @@ void uiAmoled175cSleep(unsigned seconds){
   if(stopwatch.running||reconRecording()||reconStorageBusy()||reconOwnsRadio()||bleLabOwnsRadio()||missionActive()||wardriveBusy()||wardriveUploadBusy()||audioStatus().mode==AudioMode::Recording){
     title="STILL ACTIVE";message="Pause the timer, stop recording and radio sessions, and wait for saving before sleep.";
   }else{
+#ifdef BOARD_WAVESHARE_P4_KNOB
+    const bool wasRadio=p4RadarWanted(); // a clock page's standby pauses radioEnabled, not the radar as asked for
+#else
     bool wasRadio=radioEnabled;
+#endif
     badusbStop();recipeStop();reconStop();bleLabStop();audioStop();setRadio(false);
 #ifdef BOARD_WAVESHARE_P4_KNOB
     extern bool p4KnobSleep(unsigned);
@@ -1943,13 +1961,13 @@ bool uiCommand(const String& cmd){
     pigReact(cmd.endsWith("left")?144:216);Serial.println("CLOCK_PIG_OK");return true;
   }
   if(cmd=="clock face"){Serial.printf("CLOCK_FACE index=%u name=%s\n",watchFace,watches[watchFace].name);return true;}
-  if(cmd.startsWith("clock face ")){String value=cmd.substring(11);unsigned number=0;bool valid=value.length()>0&&value.length()<=2;for(unsigned i=0;i<value.length();++i){if(value[i]<'0'||value[i]>'9'){valid=false;break;}number=number*10+unsigned(value[i]-'0');}if(valid&&watchFaceAllowed(number)){watchFace=number;settings.putUChar("watch-face",watchFace);pending=Clock;page=Boot;Serial.println("CLOCK_FACE_OK");}else Serial.println("CLOCK_FACE_ERROR");return true;}
+  if(cmd.startsWith("clock face ")){String value=cmd.substring(11);unsigned number=0;bool valid=value.length()>0&&value.length()<=2;for(unsigned i=0;i<value.length();++i){if(value[i]<'0'||value[i]>'9'){valid=false;break;}number=number*10+unsigned(value[i]-'0');}if(valid&&watchFaceAllowed(number)){watchFace=number;settings.putUChar("watch-face",watchFace);go(Clock);if(page==Clock)page=Boot;Serial.println("CLOCK_FACE_OK");}else Serial.println("CLOCK_FACE_ERROR");return true;}
 
   if(cmd=="ui layout"){lv_obj_update_layout(root);Serial.printf("UI_LAYOUT count=%lu page=%u\n",lv_obj_get_child_cnt(root),unsigned(page));for(unsigned i=0;i<lv_obj_get_child_cnt(root);++i){auto* o=lv_obj_get_child(root,i);lv_area_t a;lv_obj_get_coords(o,&a);Serial.printf("UI_WIDGET %u x=%d y=%d w=%d h=%d hidden=%u opa=%u children=%lu type=%s\n",i,a.x1,a.y1,a.x2-a.x1+1,a.y2-a.y1+1,lv_obj_has_flag(o,LV_OBJ_FLAG_HIDDEN),lv_obj_get_style_opa(o,0),lv_obj_get_child_cnt(o),lv_obj_check_type(o,&lv_label_class)?"label":lv_obj_check_type(o,&lv_btn_class)?"button":"object");}Serial.println("UI_LAYOUT_END");return true;}
 
   if(cmd=="ui test notification"){dragon::DeviceKey key{};uiNotify("Input test","Test detection notification",&key,false);Serial.println("UI_TEST_OK");return true;}
   if(cmd=="ui test watch-notification"){dragon::DeviceKey key{};uiNotify("Input test","Test watch-list notification",&key,true);Serial.println("UI_TEST_OK");return true;}
-  if(cmd=="ui status"){Serial.printf("UI_STATUS page=%u actions=%lu last_action=%d notice=%u queued=%u\n",unsigned(page),inputActions,lastInputAction,notice!=nullptr,noticeQueue.count);return true;}
+  if(cmd=="ui status"){Serial.printf("UI_STATUS page=%u actions=%lu last_action=%d notice=%u queued=%u system=%u\n",unsigned(page),inputActions,lastInputAction,notice!=nullptr,noticeQueue.count,systemQueue.count);return true;}
   if(cmd=="radar status"){
     Serial.printf("RADAR_SETTINGS theme=%u labels=%u recent=%u pages=1 plotted=%u primary=%d touches=%lu hits=%lu selected=%u",radarTheme,radarLabels,radarRecent,dotCount,radarPrimary,radarTouches,radarHits,radarHasSelection);
 #ifdef BOARD_WAVESHARE_P4_KNOB
@@ -1970,7 +1988,7 @@ bool uiCommand(const String& cmd){
   if(cmd=="radar labels on"||cmd=="radar labels off"){radarLabels=cmd.endsWith("on");settings.putBool("radar-labels",radarLabels);Serial.printf("RADAR_LABELS %u\n",radarLabels);return true;}
   if(cmd=="radar recent on"||cmd=="radar recent off"){radarRecent=cmd.endsWith("on");settings.putBool("radar-recent",radarRecent);Serial.printf("RADAR_RECENT %u\n",radarRecent);return true;}
   if(cmd=="radar next"||cmd=="radar previous"){Serial.println("RADAR_ALL_CONTACTS no pages");return true;}
-  if(cmd.startsWith("radar theme ")){for(unsigned i=0;i<RadarThemeCount;++i)if(radarThemeActive(i)&&cmd.substring(12)==radarThemeCommands[i]){if(i==dragon::PersonalThemeId&&!personalThemeReady()){Serial.println("RADAR_THEME_ERROR upload a personal theme first");return true;}selectRadarTheme(i);go(Radar);page=Boot;Serial.printf("RADAR_THEME %u\n",radarTheme);return true;}Serial.println("RADAR_THEME_ERROR unknown theme");return true;}
+  if(cmd.startsWith("radar theme ")){for(unsigned i=0;i<RadarThemeCount;++i)if(radarThemeActive(i)&&cmd.substring(12)==radarThemeCommands[i]){if(i==dragon::PersonalThemeId&&!personalThemeReady()){Serial.println("RADAR_THEME_ERROR upload a personal theme first");return true;}selectRadarTheme(i);go(Radar);if(page==pending)page=Boot;Serial.printf("RADAR_THEME %u\n",radarTheme);return true;}Serial.println("RADAR_THEME_ERROR unknown theme");return true;}
   if(cmd=="display status"){Serial.printf("DISPLAY_SETTINGS brightness=%d output=%d dim=%u off=%u dim_level=%u wake=%u\n",brightness,outputBrightness,detector.dimSeconds,detector.offSeconds,detector.idleBrightness,detector.wakeAlert);return true;}
   if(cmd.startsWith("display set ")){
     unsigned b=0,dim=0,off=0,level=0;char extra;

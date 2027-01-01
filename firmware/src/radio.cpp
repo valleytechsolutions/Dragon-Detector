@@ -31,6 +31,7 @@ bool radioEnabled=true,blePhase=false,candidatesOnly=true;
 static bool standby=false;
 #ifdef BOARD_WAVESHARE_P4_KNOB
 static bool p4RadarRequested=true;
+bool p4RadarWanted(){return p4RadarRequested;}
 static p4_radar_wifi_snapshot_t p4LastSurvey{};
 static bool p4HaveSurvey=false;
 const p4_radar_wifi_snapshot_t* p4LatestWifiSurvey(){return p4HaveSurvey?&p4LastSurvey:nullptr;}
@@ -124,7 +125,8 @@ static void countAxon(dragon::AxonEvidence clue,bool ble,bool payloadValid,uint3
 
 
 #ifndef BOARD_WAVESHARE_P4_KNOB
-static NimBLEScan* scanner;
+static NimBLEScan* scanner;   // null while Bluetooth is down: the radar then listens on Wi-Fi only
+static bool wifiUp=false;
 static dragon::WifiSweep wifiSweep;
 static bool configuredActive=false;
 // NimBLE 2.3.6 stop/start/clearResults can free the advertised device that its
@@ -147,6 +149,7 @@ static void scanOnHost(ble_npl_event*){
 }
 // Only the application task submits requests; no BLE callback waits on itself.
 static bool scanCommand(ScanAction action,uint32_t duration=0,bool active=false){
+  if(!scanner||!scanRequest.done)return false;   // no host task or event queue to post to
   scanRequest.action=action;scanRequest.duration=duration;scanRequest.active=active;
   ble_npl_eventq_put(nimble_port_get_dflt_eventq(),&scanRequest.event);
   xSemaphoreTake(scanRequest.done,portMAX_DELAY);
@@ -434,6 +437,7 @@ void radioBegin(){
   if(result==ESP_OK)result=esp_wifi_set_mode(WIFI_MODE_NULL);
   if(result==ESP_OK)result=esp_wifi_start();
   if(result!=ESP_OK){radioEnabled=false;addAlert("Wi-Fi init failed",esp_err_to_name(result));return;}
+  wifiUp=true;
   wifi_country_t country={"US",1,11,20,WIFI_COUNTRY_POLICY_MANUAL};esp_wifi_set_country(&country);
   wifi_promiscuous_filter_t filter{WIFI_PROMIS_FILTER_MASK_MGMT|WIFI_PROMIS_FILTER_MASK_DATA};
   esp_wifi_set_promiscuous_filter(&filter);esp_wifi_set_promiscuous_rx_cb(wifiRx);esp_wifi_set_channel(1,WIFI_SECOND_CHAN_NONE);
@@ -463,7 +467,7 @@ bool radioSurveyListen(bool on){return !on;}
 bool radioSurveyListen(bool on){
   if(on==surveyListen)return true;
   if(on){
-    if(radioEnabled||standby||!queue||!scanner||wardriveBusy()||bleLabOwnsRadio()||reconOwnsRadio())return false;
+    if(radioEnabled||standby||!queue||!wifiUp||wardriveBusy()||bleLabOwnsRadio()||reconOwnsRadio())return false;
     discardQueued();surveyListen=true;lastHop=millis();
     if(esp_wifi_set_channel(wifiChannel>=1&&wifiChannel<=11?wifiChannel:1,WIFI_SECOND_CHAN_NONE)==ESP_OK&&esp_wifi_set_promiscuous(true)==ESP_OK)return true;
     surveyListen=false;esp_wifi_set_promiscuous(false);return false;
@@ -482,19 +486,20 @@ void setRadio(bool enabled){
   enabled=enabled&&!standby;
   if(surveyListen){surveyListen=false;esp_wifi_set_promiscuous(false);discardQueued();}
   if(!wardriveTransition&&(bleLabOwnsRadio()||reconOwnsRadio()))return;
-  if(!queue || !scanner)return;
+  if(!queue || !wifiUp)return;
   if(!enabled && fox)setFoxTransmit(false);
   radioEnabled=enabled;scanCommand(ScanAction::Stop);esp_wifi_set_promiscuous(false);
   // A stopped tool must not turn its queued test traffic into radar alerts.
   discardQueued();
   uint32_t now=millis();lastHop=lastAccounting=now;
   schedule.focus=trackedContact>=0&&contacts[trackedContact].ble?dragon::RadioSchedule::Bluetooth:channelLock?dragon::RadioSchedule::Wifi:dragon::RadioSchedule::Balanced;
-  blePhase=enabled&&(wardriveBusy()||reconRadio()!=1);schedule.begin(now,blePhase,wifiChannel);
+  // Without Bluetooth the radar keeps its Wi-Fi sweep; a Bluetooth-only mode stays quiet.
+  blePhase=enabled&&scanner&&(wardriveBusy()||reconRadio()!=1);schedule.begin(now,blePhase,wifiChannel);
   wifiSweep.begin(now,wifiChannel);
   if(blePhase&&!scanCommand(ScanAction::Start,configuredActive?1000:dragon::RadioSchedule::BleMs)){
     blePhase=false;schedule.begin(now,false,wifiChannel);addAlert("BLE scan failed","Wi-Fi listening resumed");
   }
-  if(enabled&&!blePhase){
+  if(enabled&&!blePhase&&(scanner||reconRadio()!=2)){
     if(channelLock>=1&&channelLock<=11&&esp_wifi_set_channel(channelLock,WIFI_SECOND_CHAN_NONE)==ESP_OK)wifiChannel=channelLock;
     esp_wifi_set_promiscuous(true);
   }
@@ -508,8 +513,9 @@ void radioWardriveStatus(){Serial.println("WARDRIVE_RADIO unavailable");}
 #include "wardrive_radio.inc"
 bool radioWardrive(bool enabled){
   static int previousTracked=-1;static uint8_t previousChannel=0;static bool previousRadio=true;
-  wardriveTransition=true;
   if(enabled){previousTracked=trackedContact;previousChannel=channelLock;previousRadio=radioEnabled;}
+  if(enabled&&!scanner)return false;   // wardrive scans Bluetooth too; wardriveLoop's radioWardrive(false) restores the state saved above
+  wardriveTransition=true;
   setRadio(false);wardriveScanning=enabled;
   trackedContact=enabled?-1:previousTracked;channelLock=enabled?0:previousChannel;
   scanCommand(ScanAction::Configure,0,enabled?false:dragon::modeUsesActiveBle(reconMode(),activeBle));
@@ -661,23 +667,23 @@ void radioLoop(){
   static uint32_t nearTick=0;if(uint32_t(now-nearTick)>=1000){nearTick=now;nearby.tick();}
   // Only time spent listening on a radio counts as a device being away: the
   // same gates as process(), per radio for BLE-only and Wi-Fi-only modes.
-  {const bool on=radioEnabled&&!standby&&!surveyListen&&!wardriveBusy()&&!reconOwnsRadio()&&!bleLabOwnsRadio();maintainVisits(on&&reconRadio()!=2,on&&reconRadio()!=1,now);}
+  {const bool on=radioEnabled&&!standby&&!surveyListen&&!wardriveBusy()&&!reconOwnsRadio()&&!bleLabOwnsRadio();maintainVisits(on&&reconRadio()!=2,on&&scanner&&reconRadio()!=1,now);}
   if(noderadio::owned){noderadio::loop(now);return;}
 #if defined(BOARD_AMOLED_175) || defined(BOARD_WAVESHARE_185B)
   if(wardriveBusy()){driveRadioLoop(now,elapsed);return;}
 #endif
   if(surveyListen){if(now-lastHop>=250){lastHop=now;uint8_t next=wifiChannel%11+1;if(esp_wifi_set_channel(next,WIFI_SECOND_CHAN_NONE)==ESP_OK)wifiChannel=next;}return;}
-  if(!radioEnabled || !scanner)return;
+  if(!radioEnabled)return;
   schedule.focus=trackedContact>=0&&contacts[trackedContact].ble?dragon::RadioSchedule::Bluetooth:channelLock?dragon::RadioSchedule::Wifi:dragon::RadioSchedule::Balanced;
   if(!wardriveBusy()&&reconRadio()){
-    if(reconRadio()==2){if(!scanner->isScanning())scanCommand(ScanAction::Start,10000);bleListenMs+=elapsed;nearby.listen(elapsed,now);return;}
+    if(reconRadio()==2){if(!scanner)return;if(!scanner->isScanning())scanCommand(ScanAction::Start,10000);bleListenMs+=elapsed;nearby.listen(elapsed,now);return;}
     wifiListenMs+=elapsed;channelDwellMs[wifiChannel]+=elapsed;
     if(now-lastHop>=reconHopDwell()){lastHop=now;uint8_t c=channelLock?channelLock:reconNextChannel(wifiChannel);if(esp_wifi_set_channel(c,WIFI_SECOND_CHAN_NONE)==ESP_OK)wifiChannel=c;}
     return;
   }
   if(blePhase && !schedule.due(now) && !scanner->isScanning())scanCommand(ScanAction::Start,configuredActive?1000:dragon::RadioSchedule::BleMs);
   if(blePhase){bleListenMs+=elapsed;nearby.listen(elapsed,now);}else{wifiListenMs+=elapsed;channelDwellMs[wifiChannel]+=elapsed;}
-  if(!blePhase && schedule.due(now) && wifiSweep.full()){
+  if(scanner && !blePhase && schedule.due(now) && wifiSweep.full()){
     esp_wifi_set_promiscuous(false);blePhase=true;schedule.begin(now,true,schedule.firstChannel);
     if(!scanCommand(ScanAction::Start,configuredActive?1000:dragon::RadioSchedule::BleMs)){blePhase=false;schedule.begin(now,false,wifiChannel);esp_wifi_set_promiscuous(true);addAlert("BLE scan failed","Wi-Fi listening resumed");}
   }else if(blePhase && schedule.due(now)){
@@ -728,7 +734,7 @@ bool huntDevice(const dragon::DeviceKey& key,uint8_t channel){
 #ifdef BOARD_WAVESHARE_P4_KNOB
 void setActiveBle(bool) { activeBle=false; }
 void radioApplyMode() {}
-void radioRebindBle() {}
+bool radioRebindBle() { return true; }
 #else
 void setActiveBle(bool enabled){
   if(bleLabOwnsRadio()||reconOwnsRadio())return;
@@ -739,14 +745,17 @@ void setActiveBle(bool enabled){
 }
 
 #ifndef BOARD_RADAR_LITE
-void radioApplyMode(){if(bleLabOwnsRadio()||reconOwnsRadio()||!scanner)return;setRadio(false);scanCommand(ScanAction::Configure,0,dragon::modeUsesActiveBle(reconMode(),activeBle));setRadio(true);}
-void radioRebindBle(){
-#ifdef BOARD_WAVESHARE_P4_KNOB
-  if(!p4CoprocReady()||!scanner)return;   // scanner null: BLE did not come up
-#endif
-  NimBLEDevice::init("");scanner=NimBLEDevice::getScan();scanner->setScanCallbacks(&bleCallbacks,true);
+// Without Bluetooth only the scan setup is skipped: setRadio still applies the mode to the Wi-Fi radar.
+void radioApplyMode(){if(bleLabOwnsRadio()||reconOwnsRadio())return;setRadio(false);if(scanner)scanCommand(ScanAction::Configure,0,dragon::modeUsesActiveBle(reconMode(),activeBle));setRadio(true);}
+// After a BLE Lab session deinitialised NimBLE. A controller that does not
+// start again leaves no host task: drop Bluetooth and keep the Wi-Fi radar.
+bool radioRebindBle(){
+  if(!NimBLEDevice::init("")){scanner=nullptr;blePhase=false;addAlert("Bluetooth unavailable","Bluetooth did not restart; Wi-Fi only until restart");return false;}
+  scanner=NimBLEDevice::getScan();scanner->setScanCallbacks(&bleCallbacks,true);
   configuredActive=dragon::modeUsesActiveBle(reconMode(),activeBle);scanner->setActiveScan(configuredActive);scanner->setInterval(100);scanner->setWindow(100);scanner->setMaxResults(0);
+  if(!scanRequest.done)scanRequest.done=xSemaphoreCreateBinaryStatic(&scanRequest.semaphore);
   ble_npl_event_init(&scanRequest.event,scanOnHost,nullptr);
+  return true;
 }
 #endif
 #endif
