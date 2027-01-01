@@ -55,6 +55,8 @@ const char* bleTimingDescription(AttackMode m){return bleads::description(bleFor
 static ReconMode mode=ReconMode::Radar;static Preferences prefs;static uint32_t modeChanges=0;
 static std::atomic<bool> wifiRecording{false};
 static bool captureModeOwned=false;static ReconMode capturePreviousMode=ReconMode::Radar;static uint8_t capturePreviousLock=0;
+static uint32_t captureSequence=0,toolSequence=0;
+uint32_t toolGeneration(){return toolSequence;}
 static bool resumeRadio=false,captureEapol=false;
 static uint8_t previousLock=0,ownMac[6]{},saeMaterial[96]{},saeClient[6]{},token[128]{};
 static uint8_t customAdvertisement[31]{};static size_t customLength=0;
@@ -138,8 +140,9 @@ static bool captureInit(bool ble,bool eapol){
  uint8_t pcap[24];pcapHeader(pcap);const void* header=ble?(const void*)csvHeader:pcap;status.bytes=ble?strlen(csvHeader):24;
  if(captureOnCard){if(!cardCapture.begin("/captures",ble?"ble":"wifi",ble?"csv":"pcap",header,status.bytes)){say(cardCapture.message);return false;}}
  else memcpy(capture,header,status.bytes);
- captureAt=millis();status.recording=true;wifiRecording=!ble;captureDirty=!captureOnCard;return true;
+ captureAt=millis();status.recording=true;wifiRecording=!ble;captureDirty=!captureOnCard;if(!++captureSequence)++captureSequence;return true;
 }
+uint32_t captureGeneration(){return captureSequence;}
 bool captureStart(bool ble,bool eapol){if(radioStandby()){say("Leave clock or timer to capture");return false;}if(busy()||status.recording||captureDirty){say("Stop and save or discard the current capture first");return false;}
  if(!ble&&captureSelected&&(!target.hasAp||!selected()||millis()-selected()->seen>=30000||selected()->channel!=target.channel)){say("Selected-AP capture requires a fresh selected network");return false;}
  if(!captureInit(ble,eapol))return false;capturePreviousMode=mode;capturePreviousLock=channelLock;captureModeOwned=true;mode=ble?ReconMode::BleCapture:ReconMode::WifiCapture;channelLock=!ble&&captureSelected?target.channel:0;trackedContact=-1;radioApplyMode();say(captureOnCard?"Recording to SD /dragon/captures; Stop to finalize":"Recording to RAM; Stop, then Save");return true;
@@ -164,7 +167,7 @@ bool start(AttackMode m,bool continuous,uint16_t requestedRate){
  else bleSchedule.begin(bleFormat(m),millis(),requestedRate?requestedRate:bleRate);
  if(err!=ESP_OK){stop();status.error=err;say("Radio setup failed");return false;}
  if(m==AttackMode::SaeCommit){esp_fill_random(saeClient,6);saeClient[0]=(saeClient[0]&0xfc)|2;if(sourceConfigured)memcpy(saeClient,configuredSource,6);crypto=1;if(xTaskCreatePinnedToCore(prepareSae,"dd-sae",6144,nullptr,1,nullptr,0)!=pdPASS){crypto=-1;stop();say("SAE worker unavailable");return false;}}
- status.started=millis();lastTx=status.started-1000;say(continuous?"Running until stopped / Home restores radar":"Running timed test / Home stops and restores radar");return true;
+ status.started=millis();lastTx=status.started-1000;if(!++toolSequence)++toolSequence;say(continuous?"Running until stopped / Home restores radar":"Running timed test / Home stops and restores radar");return true;
 }
 void stop(){
  if(!status.active)return;bool ble=attackDefinitions[unsigned(status.attack)].ble;
